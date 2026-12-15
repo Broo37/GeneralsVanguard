@@ -56,9 +56,9 @@
   ],
   "homepage": "http://gcc.gnu.org/",
   "source": "gcc-14",
-  "source_version": "14.2.0-4ubuntu2~24.04.1",
+  "source_version": "14.2.0-4ubuntu2~24.04.2",
   "text": "20390f8a6f3b",
-  "version": "14.2.0-4ubuntu2~24.04.1"
+  "version": "14.2.0-4ubuntu2~24.04.2"
  },
  "libatspi2.0-0t64": {
   "files": [
@@ -451,9 +451,9 @@
   ],
   "homepage": "http://gcc.gnu.org/",
   "source": "gcc-14",
-  "source_version": "14.2.0-4ubuntu2~24.04.1",
+  "source_version": "14.2.0-4ubuntu2~24.04.2",
   "text": "20390f8a6f3b",
-  "version": "14.2.0-4ubuntu2~24.04.1"
+  "version": "14.2.0-4ubuntu2~24.04.2"
  },
  "libgcrypt20": {
   "files": [
@@ -545,9 +545,9 @@
   ],
   "homepage": "http://gcc.gnu.org/",
   "source": "gcc-14",
-  "source_version": "14.2.0-4ubuntu2~24.04.1",
+  "source_version": "14.2.0-4ubuntu2~24.04.2",
   "text": "20390f8a6f3b",
-  "version": "14.2.0-4ubuntu2~24.04.1"
+  "version": "14.2.0-4ubuntu2~24.04.2"
  },
  "libgpg-error0": {
   "files": [
@@ -1343,9 +1343,9 @@
   ],
   "homepage": "http://gcc.gnu.org/",
   "source": "gcc-14",
-  "source_version": "14.2.0-4ubuntu2~24.04.1",
+  "source_version": "14.2.0-4ubuntu2~24.04.2",
   "text": "20390f8a6f3b",
-  "version": "14.2.0-4ubuntu2~24.04.1"
+  "version": "14.2.0-4ubuntu2~24.04.2"
  },
  "libsvtav1enc1d1": {
   "files": [

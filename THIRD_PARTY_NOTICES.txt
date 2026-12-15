@@ -418,10 +418,10 @@ libatk1.0-0t64 2.52.0-1build1
   Source  : at-spi2-core 2.52.0-1build1 (Ubuntu source package)
   Files   : libatk-1.0.so.0
   Text    : [L16]
-libatomic1 14.2.0-4ubuntu2~24.04.1
+libatomic1 14.2.0-4ubuntu2~24.04.2
   Licences named in its copyright file: see text
   Project : http://gcc.gnu.org/
-  Source  : gcc-14 14.2.0-4ubuntu2~24.04.1 (Ubuntu source package)
+  Source  : gcc-14 14.2.0-4ubuntu2~24.04.2 (Ubuntu source package)
   Files   : libatomic.so.1
   Text    : [L17]
 libatspi2.0-0t64 2.52.0-1build1
@@ -640,10 +640,10 @@ libfribidi0 1.0.13-3build1
   Source  : fribidi 1.0.13-3build1 (Ubuntu source package)
   Files   : libfribidi.so.0, libfribidi.so.0.4.0
   Text    : [L47]
-libgcc-s1 14.2.0-4ubuntu2~24.04.1
+libgcc-s1 14.2.0-4ubuntu2~24.04.2
   Licences named in its copyright file: see text
   Project : http://gcc.gnu.org/
-  Source  : gcc-14 14.2.0-4ubuntu2~24.04.1 (Ubuntu source package)
+  Source  : gcc-14 14.2.0-4ubuntu2~24.04.2 (Ubuntu source package)
   Files   : libgcc_s.so.1
   Text    : [L17]
 libgcrypt20 1.10.3-2ubuntu0.2
@@ -682,10 +682,10 @@ libgnutls30t64 3.8.3-1.1ubuntu3.6
   Source  : gnutls28 3.8.3-1.1ubuntu3.6 (Ubuntu source package)
   Files   : libgnutls.so.30, libgnutls.so.30.37.1
   Text    : [L53]
-libgomp1 14.2.0-4ubuntu2~24.04.1
+libgomp1 14.2.0-4ubuntu2~24.04.2
   Licences named in its copyright file: see text
   Project : http://gcc.gnu.org/
-  Source  : gcc-14 14.2.0-4ubuntu2~24.04.1 (Ubuntu source package)
+  Source  : gcc-14 14.2.0-4ubuntu2~24.04.2 (Ubuntu source package)
   Files   : libgomp.so.1, libgomp.so.1.0.0
   Text    : [L17]
 libgpg-error0 1.47-3build2.1
@@ -1114,10 +1114,10 @@ libssl3t64 3.0.13-0ubuntu3.18
   Source  : openssl 3.0.13-0ubuntu3.18 (Ubuntu source package)
   Files   : libcrypto.so.3, libssl.so.3
   Text    : [L114]
-libstdc++6 14.2.0-4ubuntu2~24.04.1
+libstdc++6 14.2.0-4ubuntu2~24.04.2
   Licences named in its copyright file: see text
   Project : http://gcc.gnu.org/
-  Source  : gcc-14 14.2.0-4ubuntu2~24.04.1 (Ubuntu source package)
+  Source  : gcc-14 14.2.0-4ubuntu2~24.04.2 (Ubuntu source package)
   Files   : libstdc++.so.6, libstdc++.so.6.0.33
   Text    : [L17]
 libsvtav1enc1d1 1.7.0+dfsg-2build1

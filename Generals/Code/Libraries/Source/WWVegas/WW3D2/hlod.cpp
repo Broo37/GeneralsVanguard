@@ -2566,9 +2566,22 @@ int HLodClass::Get_Sub_Object_Bone_Index(RenderObjClass * subobj) const
 }
 
 //Custom version of above function for cases where we know the lod/model index. -MW
+// GeneralsX @bugfix E 13/12/2026 Every caller (W3DModelDraw) passes LOD 0 with Get_Sub_Object's index, which runs on
+// through the later LODs and the aggregates. Reading LOD 0 alone went past its end on an HLOD with either and handed
+// doHideShowBoneSubObjs a garbage bone, so HTreeClass::Get_Parent_Index read a wild Pivot (0xC0000005 in the crown32
+// bench, gv-crown32-crash). Walk the order Get_Sub_Object walks; past the end is the root bone, as not-found is above.
 int HLodClass::Get_Sub_Object_Bone_Index(int LodIndex, int ModelIndex)	const
 {
-	return Lod[LodIndex][ModelIndex].BoneIndex;
+	if (LodIndex < 0 || LodIndex >= LodCount || ModelIndex < 0) {
+		return 0;
+	}
+	for (int lod = LodIndex; lod < LodCount; lod++) {
+		if (ModelIndex < Lod[lod].Count()) {
+			return Lod[lod][ModelIndex].BoneIndex;
+		}
+		ModelIndex -= Lod[lod].Count();
+	}
+	return (ModelIndex < AdditionalModels.Count()) ? AdditionalModels[ModelIndex].BoneIndex : 0;
 }
 
 /***********************************************************************************************
@@ -3543,6 +3556,16 @@ void HLodClass::Update_Obj_Space_Bounding_Volumes()
 void HLodClass::Add_Lod_Model(int lod, RenderObjClass * robj, int boneindex)
 {
 	WWASSERT(robj != nullptr);
+
+	// (gth) survive the case where the skeleton for this object no longer has
+	// the bone that we're trying to use.  This happens when a skeleton is re-exported
+	// but the models that depend on it aren't re-exported...
+	// GeneralsX @bugfix E 13/12/2026 Zero Hour's guard, which this twin never had, with the negative
+	// test: a file's uint32 bone of 2^31 or more arrives negative.
+	if (boneindex < 0 || boneindex >= HTree->Num_Pivots()) {
+		WWDEBUG_SAY(("ERROR: Model %s tried to use bone %d in skeleton %s.  Please re-export!",Get_Name(),boneindex,HTree->Get_Name()));
+		boneindex = 0;
+	}
 
 	ModelNodeClass newnode;
 	newnode.Model = robj;

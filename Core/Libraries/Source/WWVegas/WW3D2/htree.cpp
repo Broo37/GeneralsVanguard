@@ -331,9 +331,16 @@ bool HTreeClass::read_pivots(ChunkLoadClass & cload,bool pre30)
 		** Set the parent pointer.  The first pivot will have a parent index
 		** of -1 (in post-3.0 files) so set its parent to nullptr.
 		*/
-		if (piv.ParentIdx == -1) {
+		// GeneralsX @bugfix E 13/12/2026 Only pivot 0 is the root. Every other pivot needs a parent before it: Base_Update,
+		// the animation updates and Get_Parent_Index all walk parent-first, and a later or missing parent (-1, or a
+		// pre-3.0 -2 after the += 1 above) is a wild or null Parent there (r2; every shipped
+		// hierarchy has its parents first and one root). Such a pivot hangs on the root, the way Add_Lod_Model
+		// survives a bone the skeleton lacks.
+		if (pidx == 0) {
 			Pivot[pidx].Parent = nullptr;
-			assert(pidx == 0);
+		} else if ((uint32)piv.ParentIdx >= (uint32)pidx) {
+			WWDEBUG_SAY(("ERROR: HTree %s pivot %d has parent %d.  Please re-export!",Name,pidx,(int)piv.ParentIdx));
+			Pivot[pidx].Parent = &Pivot[0];
 		} else {
 			Pivot[pidx].Parent = &(Pivot[piv.ParentIdx]);
 		}

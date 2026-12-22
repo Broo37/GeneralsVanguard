@@ -92,6 +92,7 @@
 #include "GameClient/MetaEvent.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/DisplayStringManager.h"
+#include "GameClient/GXTooltipDraw.h"	// each part of the tooltip in its own colour
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Module/OverchargeBehavior.h"
 #include "GameLogic/Module/ProductionUpdate.h"
@@ -769,6 +770,7 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
  		win->winSetSize(size.x, size.y + diffSize);
 
 		GadgetStaticTextSetText(win, descrip);
+		win->winSetDrawFunc( GXTooltipDraw::draw );
 	}
 	m_buildToolTipLayout->hide(FALSE);
 }
@@ -788,6 +790,7 @@ void ControlBar::hideBuildTooltipLayout()
 
 void ControlBar::deleteBuildTooltipLayout()
 {
+	GXTooltipDraw::release();	// its strings go before the layout
 	m_showBuildToolTipLayout = FALSE;
 	prevWindow= nullptr;
 	m_buildToolTipLayout->hide(TRUE);

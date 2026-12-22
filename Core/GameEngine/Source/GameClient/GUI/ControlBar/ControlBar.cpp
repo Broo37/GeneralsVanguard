@@ -96,6 +96,50 @@
 
 #include "GameNetwork/GameInfo.h"
 
+// GeneralsX: The special power shortcut bar's second column (initSpecialPowershortcutBar). Its state is file-static, not in
+// ControlBar.h: that header is part of the simulation source digest and must not change for a display-only feature.
+// s_gxShortcutButtons / s_gxShortcutFrames hold EVERY slot, the first column's (a copy of the members) then the second's.
+enum { GX_SHORTCUT_SLOTS = 2 * MAX_SPECIAL_POWER_SHORTCUTS };
+static WindowLayout *s_gxShortcutLayout2 = nullptr;
+static GameWindow *s_gxShortcutParent2 = nullptr;
+static GameWindow *s_gxShortcutButtons[ GX_SHORTCUT_SLOTS ];
+static GameWindow *s_gxShortcutFrames[ GX_SHORTCUT_SLOTS ];
+static Int s_gxShortcutFirstColumn = 0;		// buttons the first column's layout holds
+static Int s_gxShortcutColumn2Offset = 0;	// x of the second column relative to the first
+static Bool s_gxShortcutColumn2Needed = FALSE;	// more powers than the first column holds
+
+static void gxDestroyShortcutColumn2()
+{
+	if( s_gxShortcutLayout2 )
+	{
+		s_gxShortcutLayout2->destroyWindows();
+		deleteInstance( s_gxShortcutLayout2 );
+		s_gxShortcutLayout2 = nullptr;
+	}
+	s_gxShortcutParent2 = nullptr;
+	s_gxShortcutFirstColumn = 0;
+	s_gxShortcutColumn2Needed = FALSE;
+	for( Int i = 0; i < GX_SHORTCUT_SLOTS; ++i )
+	{
+		s_gxShortcutButtons[ i ] = nullptr;
+		s_gxShortcutFrames[ i ] = nullptr;
+	}
+}
+
+// The second column follows the first: beside it wherever its slide animation has it, hidden whenever it is hidden and
+// whenever the first column still has room.
+static void gxSyncShortcutColumn2( GameWindow *parent1 )
+{
+	if( !s_gxShortcutParent2 || !parent1 )
+		return;
+	Int x = 0, y = 0;
+	parent1->winGetPosition( &x, &y );
+	s_gxShortcutParent2->winSetPosition( x + s_gxShortcutColumn2Offset, y );
+	const Bool hide = parent1->winIsHidden() || !s_gxShortcutColumn2Needed;
+	if( s_gxShortcutParent2->winIsHidden() != hide )
+		s_gxShortcutParent2->winHide( hide );
+}
+
 
 // PUBLIC /////////////////////////////////////////////////////////////////////////////////////////
 // GX-SIMID-BEGIN the simulation reads this - resources/gitinfo/simsourcedigest_watcher.cmake
@@ -1775,6 +1819,7 @@ ControlBar::~ControlBar()
 		deleteInstance(m_specialPowerLayout);
 		m_specialPowerLayout = nullptr;
 	}
+	gxDestroyShortcutColumn2();
 
 	m_radarAttackGlowWindow = nullptr;
 
@@ -2232,6 +2277,7 @@ void ControlBar::update()
 					m_specialPowerShortcutParent->winHide(TRUE);
 			}
 		}
+	gxSyncShortcutColumn2( m_specialPowerShortcutParent );	// GeneralsX: the second column slides and hides with the first
 
 
 
@@ -4211,6 +4257,7 @@ void ControlBar::initSpecialPowershortcutBar( Player *player)
 		deleteInstance(m_specialPowerLayout);
 		m_specialPowerLayout = nullptr;
 	}
+	gxDestroyShortcutColumn2();
 	m_specialPowerShortcutParent = nullptr;
 	m_currentlyUsedSpecialPowersButtons = 0;
 	const PlayerTemplate *pt = player->getPlayerTemplate();
@@ -4255,8 +4302,55 @@ void ControlBar::initSpecialPowershortcutBar( Player *player)
 		}
 	}
 
-}
+	// GeneralsX: A second column for the powers the first has no button left for (populateSpecialPowerShortcut appends the
+	// powers of other factions' buildings and used to drop what did not fit). It is a second instance of the same layout, so its
+	// buttons are the mod's own, placed one bar width toward the middle of the screen. Made after the lookups above, which search
+	// by name from the top of the window list. Its buttons go into the slots right after the first column's.
+	Int first = 0;
+	while( first < MAX_SPECIAL_POWER_SHORTCUTS && m_specialPowerShortcutButtons[ first ] && m_specialPowerShortcutButtonParents[ first ] )
+		++first;
+	s_gxShortcutFirstColumn = first;
+	for( i = 0; i < MAX_SPECIAL_POWER_SHORTCUTS; i++ )
+	{
+		s_gxShortcutButtons[ i ] = m_specialPowerShortcutButtons[ i ];
+		s_gxShortcutFrames[ i ] = m_specialPowerShortcutButtonParents[ i ];
+	}
+	if( m_specialPowerShortcutParent && first > 0 )
+	{
+		s_gxShortcutLayout2 = TheWindowManager->winCreateLayout( layoutName );
+		GameWindow *parent2 = s_gxShortcutLayout2 ? s_gxShortcutLayout2->getFirstWindow() : nullptr;
+		if( parent2 && parent2 != m_specialPowerShortcutParent && parent2->winGetWindowId() == m_specialPowerShortcutParent->winGetWindowId() )
+		{
+			s_gxShortcutLayout2->hide( TRUE );
+			s_gxShortcutParent2 = parent2;
+			Int x = 0, y = 0, w = 0, h = 0;
+			m_specialPowerShortcutParent->winGetPosition( &x, &y );
+			m_specialPowerShortcutParent->winGetSize( &w, &h );
+			s_gxShortcutColumn2Offset = ( x + w / 2 > (Int)TheDisplay->getWidth() / 2 ) ? -w : w;
+			for( i = 0; i < first; i++ )
+			{
+				windowName.format( "%s:ButtonCommand%d", layoutName.str(), i+1 );
+				GameWindow *button = TheWindowManager->winGetWindowFromId( parent2->winGetChild(), TheNameKeyGenerator->nameToKey( windowName.str() ) );
+				windowName.format( "%s:ButtonParent%d", layoutName.str(), i+1 );
+				GameWindow *frame = TheWindowManager->winGetWindowFromId( parent2->winGetChild(), TheNameKeyGenerator->nameToKey( windowName.str() ) );
+				if( !button || !frame )
+					break;
+				button->winSetStatus( WIN_STATUS_USE_OVERLAY_STATES );
+				button->winSetStatus( WIN_STATUS_SHORTCUT_BUTTON );
+				s_gxShortcutButtons[ first + i ] = button;
+				s_gxShortcutFrames[ first + i ] = frame;
+			}
+			gxSyncShortcutColumn2( m_specialPowerShortcutParent );
+		}
+		else if( s_gxShortcutLayout2 )
+		{
+			s_gxShortcutLayout2->destroyWindows();
+			deleteInstance( s_gxShortcutLayout2 );
+			s_gxShortcutLayout2 = nullptr;
+		}
+	}
 
+}
 void ControlBar::populateSpecialPowerShortcut( Player *player)
 {
 	const CommandSet *commandSet;
@@ -4265,12 +4359,12 @@ void ControlBar::populateSpecialPowerShortcut( Player *player)
 			|| !player->isLocalPlayer() || m_currentlyUsedSpecialPowersButtons == 0
 			|| m_specialPowerShortcutButtons == nullptr || m_specialPowerShortcutButtonParents == nullptr)
 		return;
-	for( i = 0; i < MAX_SPECIAL_POWER_SHORTCUTS; ++i )
+	for( i = 0; i < GX_SHORTCUT_SLOTS; ++i )
 	{
-		if (m_specialPowerShortcutButtons[i])
-			m_specialPowerShortcutButtons[i]->winHide(TRUE);
-		if (m_specialPowerShortcutButtonParents[i])
-			m_specialPowerShortcutButtonParents[i]->winHide(TRUE);
+		if (s_gxShortcutButtons[i])
+			s_gxShortcutButtons[i]->winHide(TRUE);
+		if (s_gxShortcutFrames[i])
+			s_gxShortcutFrames[i]->winHide(TRUE);
 
 	}
 
@@ -4285,7 +4379,7 @@ void ControlBar::populateSpecialPowerShortcut( Player *player)
 	const CommandButton *commandButton;
 	// GeneralsX: The faction set only spans the faction's own buttons; powers owned through another
 	// faction's buildings are appended below, so the faction loop keeps its own bound while the live count may grow.
-	const Int factionButtons = MIN( player->getPlayerTemplate()->getSpecialPowerShortcutButtonCount(), (Int)MAX_SPECIAL_POWER_SHORTCUTS );
+	const Int factionButtons = MIN( player->getPlayerTemplate()->getSpecialPowerShortcutButtonCount(), MAX_SPECIAL_POWER_SHORTCUTS );
 	std::vector<SpecialPowerType> shownPowers;
 	for( i = 0; i < factionButtons; i++ )
 	{
@@ -4298,7 +4392,7 @@ void ControlBar::populateSpecialPowerShortcut( Player *player)
 		{
 			continue;
 			// hide window on interface
-			//m_specialPowerShortcutButtons[ i ]->winHide( TRUE );
+			//s_gxShortcutButtons[ i ]->winHide( TRUE );
 
 		}
 		else
@@ -4342,7 +4436,7 @@ void ControlBar::populateSpecialPowerShortcut( Player *player)
 					if( player->hasScience( power->getRequiredScience() ) == FALSE )
 					{
 						//Hide the power
-						//m_specialPowerShortcutButtons[ i ]->winHide( TRUE );
+						//s_gxShortcutButtons[ i ]->winHide( TRUE );
 						continue;
 					}
 					else
@@ -4466,19 +4560,19 @@ void ControlBar::populateSpecialPowerShortcut( Player *player)
 				}
 			}
 
-			DEBUG_ASSERTCRASH(m_specialPowerShortcutButtons[ currentButton ] != nullptr, ("m_specialPowerShortcutButtons[%d] is null", currentButton));
-			DEBUG_ASSERTCRASH(m_specialPowerShortcutButtonParents[ currentButton ] != nullptr, ("m_specialPowerShortcutButtonParents[%d] is null", currentButton));
+			DEBUG_ASSERTCRASH(s_gxShortcutButtons[ currentButton ] != nullptr, ("s_gxShortcutButtons[%d] is null", currentButton));
+			DEBUG_ASSERTCRASH(s_gxShortcutFrames[ currentButton ] != nullptr, ("s_gxShortcutFrames[%d] is null", currentButton));
 
 			// make sure the window is not hidden
-			m_specialPowerShortcutButtons[ currentButton ]->winHide( FALSE );
-			m_specialPowerShortcutButtonParents[ currentButton ]->winHide( FALSE );
+			s_gxShortcutButtons[ currentButton ]->winHide( FALSE );
+			s_gxShortcutFrames[ currentButton ]->winHide( FALSE );
 			// enable by default
-			m_specialPowerShortcutButtons[ currentButton ]->winEnable( TRUE );
-			m_specialPowerShortcutButtonParents[ currentButton ]->winEnable( TRUE );
+			s_gxShortcutButtons[ currentButton ]->winEnable( TRUE );
+			s_gxShortcutFrames[ currentButton ]->winEnable( TRUE );
 
 			// populate the visible button with data from the command button
-			setControlCommand( m_specialPowerShortcutButtons[ currentButton ], commandButton );
-			GadgetButtonSetAltSound(m_specialPowerShortcutButtons[ currentButton ], "GUIGenShortcutClick");
+			setControlCommand( s_gxShortcutButtons[ currentButton ], commandButton );
+			GadgetButtonSetAltSound(s_gxShortcutButtons[ currentButton ], "GUIGenShortcutClick");
 			currentButton++;
 			if( commandButton->getSpecialPowerTemplate() )
 				shownPowers.push_back( commandButton->getSpecialPowerTemplate()->getSpecialPowerType() );
@@ -4496,7 +4590,7 @@ void ControlBar::populateSpecialPowerShortcut( Player *player)
 	// as in the faction loop. First button listed per power wins (INI order).
 	{
 		Int capacity = 0;
-		while( capacity < MAX_SPECIAL_POWER_SHORTCUTS && m_specialPowerShortcutButtons[ capacity ] && m_specialPowerShortcutButtonParents[ capacity ] )
+		while( capacity < GX_SHORTCUT_SLOTS && s_gxShortcutButtons[ capacity ] && s_gxShortcutFrames[ capacity ] )
 			++capacity;
 		for( const CommandButton *extra = m_commandButtons; extra != nullptr && currentButton < capacity; extra = extra->getNext() )
 		{
@@ -4520,16 +4614,19 @@ void ControlBar::populateSpecialPowerShortcut( Player *player)
 				continue;
 			if( !gxFindShortcutPowerSource( player, extraPower ) )
 				continue;
-			m_specialPowerShortcutButtons[ currentButton ]->winHide( FALSE );
-			m_specialPowerShortcutButtonParents[ currentButton ]->winHide( FALSE );
-			m_specialPowerShortcutButtons[ currentButton ]->winEnable( TRUE );
-			m_specialPowerShortcutButtonParents[ currentButton ]->winEnable( TRUE );
-			setControlCommand( m_specialPowerShortcutButtons[ currentButton ], extra );
-			GadgetButtonSetAltSound( m_specialPowerShortcutButtons[ currentButton ], "GUIGenShortcutClick" );
+			s_gxShortcutButtons[ currentButton ]->winHide( FALSE );
+			s_gxShortcutFrames[ currentButton ]->winHide( FALSE );
+			s_gxShortcutButtons[ currentButton ]->winEnable( TRUE );
+			s_gxShortcutFrames[ currentButton ]->winEnable( TRUE );
+			setControlCommand( s_gxShortcutButtons[ currentButton ], extra );
+			GadgetButtonSetAltSound( s_gxShortcutButtons[ currentButton ], "GUIGenShortcutClick" );
 			currentButton++;
 			shownPowers.push_back( extraPower->getSpecialPowerType() );
 		}
 		m_currentlyUsedSpecialPowersButtons = MAX( factionButtons, currentButton );
+		// GeneralsX: the second column shows only while a button in it is in use.
+		s_gxShortcutColumn2Needed = currentButton > s_gxShortcutFirstColumn;
+		gxSyncShortcutColumn2( m_specialPowerShortcutParent );
 	}
 	if(m_contextParent[ CP_MASTER ] && !m_contextParent[ CP_MASTER ]->winIsHidden() && m_specialPowerShortcutParent->winIsHidden())
 	{
@@ -4547,7 +4644,7 @@ Bool ControlBar::hasAnyShortcutSelection() const
 		GameWindow *win;
 		const CommandButton *command;
 
-		win = m_specialPowerShortcutButtons[ i ];
+		win = s_gxShortcutButtons[ i ];
 		if( win->winIsHidden() == TRUE )
 			continue;
 
@@ -4628,7 +4725,7 @@ void ControlBar::updateSpecialPowerShortcut()
 		GameWindow *win;
 		const CommandButton *command;
 		// get the window
-		win = m_specialPowerShortcutButtons[ i ];
+		win = s_gxShortcutButtons[ i ];
 
 		if( win->winIsHidden() == TRUE )
 			continue;
@@ -4725,7 +4822,7 @@ void ControlBar::drawSpecialPowerShortcutMultiplierText()
 		GameWindow *win;
 		const CommandButton *command;
 		// get the window
-		win = m_specialPowerShortcutButtons[ i ];
+		win = s_gxShortcutButtons[ i ];
 
 		if( win->winIsHidden() == TRUE )
 			continue;
@@ -4767,7 +4864,7 @@ void ControlBar::animateSpecialPowerShortcut( Bool isOn )
 	Bool dontAnimate = TRUE;
 	for( Int i = 0; i < m_currentlyUsedSpecialPowersButtons; ++i )
 	{
-		if (m_specialPowerShortcutButtons[i]->winGetUserData())
+		if (s_gxShortcutButtons[i]->winGetUserData())
 		{
 			dontAnimate = FALSE;
 			break;
@@ -4795,7 +4892,7 @@ void ControlBar::showSpecialPowerShortcut()
 	Bool dontAnimate = TRUE;
 	for( Int i = 0; i < m_currentlyUsedSpecialPowersButtons; ++i )
 	{
-		if (m_specialPowerShortcutButtons[i]->winGetUserData())
+		if (s_gxShortcutButtons[i]->winGetUserData())
 		{
 			dontAnimate = FALSE;
 			break;
@@ -4814,6 +4911,7 @@ void ControlBar::hideSpecialPowerShortcut()
 		return;
 
 	m_specialPowerShortcutParent->winHide(TRUE);
+	gxSyncShortcutColumn2( m_specialPowerShortcutParent );
 
 }
 

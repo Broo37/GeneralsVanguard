@@ -17,7 +17,8 @@
 */
 
 // GeneralsX: MODS on the main menu: a small button that opens a list of what this start loaded - the mod picked with -mod
-// and its archives (named by the mod folder's optional gxmodlist.txt), Generals Vanguard's own patch archives, and a count
+// and its archives (named by the mod folder's optional gxmodlist.txt, which may also say what each one changes), Generals
+// Vanguard's own patch archives, and a count
 // of the game's. Read only: nothing is switched here. The rows are GameClient/GXModList.h's; this file is the window.
 // The button is a child of the main menu and goes with it; the open panel is a modal root window, as the game's own popups
 // are, so nothing behind it takes a click or a key while it is open (Esc or its X close it). destroy() closes it.
@@ -196,9 +197,9 @@ namespace		// this file's own; inside GXModsPanel so no name meets one of MainMe
 
 		const std::vector<GXModList::Row> rows = currentRows();
 		const Int listY = pad + titleH + gap;
-		// One line per row and one per group heading: never more lines than rows * 2.
+		// One line per row, one for its note and one per group heading: never more lines than rows * 3.
 		GameWindow *list = CodeGuiListbox( s_panel, pad, listY, innerW, h - listY - pad, "GXModsPanel:List",
-			(Int)rows.size() * 2 + 1 );
+			(Int)rows.size() * 3 + 1 );
 		if( list == nullptr )
 			return;
 		GameFont *font = CodeGuiTemplateFont( "LabelRegular" );
@@ -206,6 +207,7 @@ namespace		// this file's own; inside GXModsPanel so no name meets one of MainMe
 			GadgetListBoxSetFont( list, font );
 
 		const Color heading = GameMakeColor( 255, 216, 0, 255 ), plain = GameMakeColor( 255, 255, 255, 255 );
+		const Color dim = GameMakeColor( 160, 168, 184, 255 );		// the note under a row: what it changes
 		std::string group;
 		for( size_t i = 0; i < rows.size(); ++i )
 		{
@@ -220,6 +222,11 @@ namespace		// this file's own; inside GXModsPanel so no name meets one of MainMe
 			else
 				line.format( L"    %hs", rows[i].name.c_str() );
 			GadgetListBoxAddEntryText( list, line, plain, -1, 0 );
+			if( !rows[i].note.empty() )
+			{
+				line.format( L"        %hs", rows[i].note.c_str() );
+				GadgetListBoxAddEntryText( list, line, dim, -1, 0 );
+			}
 		}
 	}
 }

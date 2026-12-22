@@ -230,7 +230,20 @@ namespace GXTooltipSpike
 			rebuild( source, font, wrap );
 
 		const Int left = origin.x + ( data ? data->leftMargin : 0 );
-		Int y = origin.y + ( data ? data->topMargin : 0 );
+		// Rows we draw, without empty rows at the end.
+		size_t used = c.lines.size();
+		while( used > 0 && !c.lines[used - 1].text )
+			--used;
+		Int total = 0;
+		for( size_t i = 0; i < used; ++i )
+			total += c.lines[i].height;
+		// Start where the gadget's own text starts (W3DGadgetStaticTextDraw), then pull up if the last row would leave the box:
+		// the box is exactly as tall as the measured text, so a top margin pushed our last row out of it.
+		Int y = ( data && data->centeredVertically ) ? origin.y + ( size.y - total ) / 2 : origin.y + ( data ? data->topMargin : 0 );
+		if( y + total > origin.y + size.y )
+			y = origin.y + size.y - total;
+		if( y < origin.y )
+			y = origin.y;
 		IRegion2D clip;
 		clip.lo.x = origin.x;
 		clip.lo.y = origin.y;
@@ -254,7 +267,8 @@ namespace GXTooltipSpike
 						TheDisplay->drawImage( line.icons[k].image, x, top, x + c.pictureSize, top + c.pictureSize );
 				}
 			}
-			y += line.height;
+			// still taller than the box: squeeze the rows so the last one stays inside
+			y += ( total > size.y && total > 0 ) ? line.height * size.y / total : line.height;
 		}
 	}
 }

@@ -24,8 +24,9 @@
 //
 //     ; a comment
 //     <archive file name> | <group> | <display name>
+//     <archive file name> | <group> | <display name> | <a note: what it changes>
 //
-// Lines sharing a group and a display name fold into one row that counts its archives. A line whose archive is not mounted
+// Lines sharing a group and a display name fold into one row that counts its archives and keeps the first note given. A line whose archive is not mounted
 // is ignored; a mounted mod archive without a line is listed by its file name under "Other". The file is somebody's text:
 // at most MAX_FILE_BYTES of it are read, MAX_LINES lines kept, each field cut to MAX_FIELD characters, and a byte that is
 // not printable ASCII is shown as '?'.
@@ -44,9 +45,10 @@ namespace GXModList
 	/// An archive the game mounted: its path as the file system keyed it, and whether it is one of Generals Vanguard's own.
 	struct Mounted { std::string path; bool overlay; };
 	/// One line of gxmodlist.txt.
-	struct NameLine { std::string archive, group, name; };
-	/// One row of the list; `archives` is how many mounted archives it stands for (0 for a heading-only row).
-	struct Row { std::string group, name; int archives; };
+	struct NameLine { std::string archive, group, name, note; };
+	/// One row of the list; `archives` is how many mounted archives it stands for (0 for a heading-only row), `note` a
+	/// line on what it changes (may be empty).
+	struct Row { std::string group, name, note; int archives; };
 
 	inline const char *groupMod( void ) { return "Mod"; }
 	inline const char *groupOther( void ) { return "Other"; }
@@ -98,7 +100,8 @@ namespace GXModList
 		return cleanField( text.data(), text.data() + text.size() );
 	}
 
-	/// The name lines of a gxmodlist.txt. Never fails: a line that is not "a | b | c" with three non-empty fields is skipped.
+	/// The name lines of a gxmodlist.txt. Never fails: a line that is not "a | b | c" or "a | b | c | note" with the first
+	/// three fields non-empty is skipped.
 	inline std::vector<NameLine> parseNames( const char *text, size_t length )
 	{
 		std::vector<NameLine> out;
@@ -126,21 +129,34 @@ namespace GXModList
 				++first;
 			if( first < stop && *first != ';' )
 			{
-				const char *bar1 = first;
-				while( bar1 < stop && *bar1 != '|' )
-					++bar1;
-				const char *bar2 = bar1 < stop ? bar1 + 1 : stop;
-				while( bar2 < stop && *bar2 != '|' )
-					++bar2;
-				const char *bar3 = bar2 < stop ? bar2 + 1 : stop;
-				while( bar3 < stop && *bar3 != '|' )
-					++bar3;
-				if( bar1 < stop && bar2 < stop && bar3 == stop )		// exactly two bars
+				// Three fields, or four with the note; anything else is not a name line.
+				const char *from[5] = {};
+				const char *to[5] = {};
+				int fields = 0;
+				const char *q = first;
+				for( ;; )
+				{
+					const char *bar = q;
+					while( bar < stop && *bar != '|' )
+						++bar;
+					if( fields < 5 )
+					{
+						from[fields] = q;
+						to[fields] = bar;
+					}
+					++fields;
+					if( bar == stop )
+						break;
+					q = bar + 1;
+				}
+				if( fields == 3 || fields == 4 )
 				{
 					NameLine line;
-					line.archive = cleanField( first, bar1 );
-					line.group = cleanField( bar1 + 1, bar2 );
-					line.name = cleanField( bar2 + 1, stop );
+					line.archive = cleanField( from[0], to[0] );
+					line.group = cleanField( from[1], to[1] );
+					line.name = cleanField( from[2], to[2] );
+					if( fields == 4 )
+						line.note = cleanField( from[3], to[3] );
 					if( !line.archive.empty() && !line.group.empty() && !line.name.empty() )
 						out.push_back( line );
 				}
@@ -148,6 +164,32 @@ namespace GXModList
 			p = lineEnd < end ? lineEnd + 1 : end;
 		}
 		return out;
+	}
+
+	/// What one of Generals Vanguard's own patch archives changes, by its file name; empty for a name not known here.
+	inline const char *overlayNote( const std::string &archiveLeaf )
+	{
+		static const char *const known[][2] = {
+			{ "500_900_communitypatch_coreini.big", "Community patch: game rules and balance" },
+			{ "!!gxcameohd.big", "HD button pictures" },
+			{ "!!gxemblemhd.big", "HD emblems" },
+			{ "!!gxmodelshd.big", "HD 3D models" },
+			{ "!!gxpropshd.big", "HD props" },
+			{ "!gxui.big", "Generals Vanguard's interface" },
+			{ "!gxuihd.big", "Generals Vanguard's interface, HD" },
+			{ "!gxuiside.big", "Generals Vanguard's interface, side bar" },
+			{ "340_controlbarprozh.big", "Control Bar Pro: the bottom bar" },
+			{ "340_controlbarpro1440zh.big", "Control Bar Pro: the bottom bar at 1440p" },
+			{ "340_controlbarpro-fix1440zh.big", "Control Bar Pro: 1440p fix" },
+			{ "!hotkeysleikezezh.big", "Leikeze hotkeys" },
+			{ "!hotkeysleikezeindicatorszh.big", "Leikeze hotkeys: the letters on the buttons" } };
+		const std::string name = canonPath( archiveLeaf );
+		for( size_t i = 0; i < sizeof( known ) / sizeof( known[0] ); ++i )
+		{
+			if( name == known[i][0] )
+				return known[i][1];
+		}
+		return "";
 	}
 
 	/// Is `canonFile` inside the folder `canonDir` (both from canonPath)?
@@ -222,6 +264,8 @@ namespace GXModList
 					groups.push_back( row.group );
 			}
 			++rows[r].archives;
+			if( rows[r].note.empty() )
+				rows[r].note = names[n].note;
 		}
 
 		// The mod's heading row, when no line gave it one.
@@ -261,6 +305,7 @@ namespace GXModList
 			Row row;
 			row.group = groupVanguard();
 			row.name = cleanField( overlayLeaves[i] );
+			row.note = overlayNote( overlayLeaves[i] );
 			row.archives = 1;
 			rows.push_back( row );
 		}

@@ -27,6 +27,7 @@ namespace GXTooltipSpike
 		Int lineHeight = 0;
 		Int pictureSize = 0;
 		Int pictureSpace = 0;		// width of the blanks a picture stands on
+		Int single = 0;				// height of a lone one-row string
 		std::vector<Line> lines;
 	};
 
@@ -110,7 +111,17 @@ namespace GXTooltipSpike
 		probe->setText( UnicodeString( L"Ag" ) );
 		Int w = 0, h = 0;
 		probe->getSize( &w, &h );
-		c.lineHeight = h > 0 ? h : 12;
+		const Int single = h > 0 ? h : 12;
+		// How far one row sits below the last inside ONE string: the tooltip box is sized from the whole text as one string,
+		// so rows must advance by that, not by a lone string's height (which came out taller and cut the last line).
+		probe->setText( UnicodeString( L"Ag\nAg\nAg" ) );
+		Int w3 = 0, h3 = 0;
+		probe->getSize( &w3, &h3 );
+		Int pitch = ( h3 - single ) / 2;
+		if( pitch < 1 || pitch > single )
+			pitch = single;
+		c.lineHeight = pitch;
+		c.single = single;
 		probe->setText( UnicodeString( L"A    A" ) );
 		Int wide = probe->getWidth();
 		probe->setText( UnicodeString( L"AA" ) );
@@ -185,8 +196,11 @@ namespace GXTooltipSpike
 				line.text->setText( UnicodeString( shown.c_str() ) );
 				Int lw = 0, lh = 0;
 				line.text->getSize( &lw, &lh );
-				if( lh > line.height )
-					line.height = lh;
+				// rows this line wrapped into, each one pitch tall
+				Int rows = 1 + ( lh - c.single + c.lineHeight / 2 ) / c.lineHeight;
+				if( rows < 1 )
+					rows = 1;
+				line.height = rows * c.lineHeight;
 			}
 			c.lines.push_back( line );
 		}
@@ -236,7 +250,7 @@ namespace GXTooltipSpike
 					const Int x = left + ( line.icons[k].chars > 0 ? line.text->getWidth( line.icons[k].chars ) : 0 )
 						+ ( c.pictureSpace - c.pictureSize ) / 2;
 					const Int top = y + ( c.lineHeight - c.pictureSize ) / 2;
-					if( top + c.pictureSize <= clip.hi.y )
+					if( top < clip.hi.y )
 						TheDisplay->drawImage( line.icons[k].image, x, top, x + c.pictureSize, top + c.pictureSize );
 				}
 			}

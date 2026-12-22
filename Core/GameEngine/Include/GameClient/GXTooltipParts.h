@@ -290,16 +290,23 @@ namespace GXTooltipParts
 			anyOurs = anyOurs || detail::isOurs( parts[i] );
 		}
 		// Only a text with our lines gets a role and a description colour; any other text stays stock.
+		// Plain text under the last of our lines is the engine's own: a requirement, "not enough money", "queue full".
 		size_t firstOurs = raws.size();
 		if( anyOurs )
 		{
+			size_t lastOurs = 0;
+			for( size_t i = 0; i < raws.size(); ++i )
+			{
+				if( detail::isOurs( parts[i] ) )
+					lastOurs = i;
+			}
 			bool first = true;
 			for( size_t i = 0; i < raws.size(); ++i )
 			{
 				if( parts[i] == PART_BLANK )
 					continue;
 				if( parts[i] == PART_PLAIN )
-					parts[i] = first ? PART_ROLE : PART_DESCRIPTION;
+					parts[i] = i > lastOurs ? PART_REQUIRES : ( first ? PART_ROLE : PART_DESCRIPTION );
 				else if( firstOurs == raws.size() && parts[i] != PART_REQUIRES )
 					firstOurs = i;
 				first = false;

@@ -192,7 +192,6 @@ namespace GXTooltipDraw
 				lead = TRUE;
 				shown.append( (size_t)c.blanks + 1, L' ' );
 			}
-			const size_t leadLength = shown.size();
 			std::vector<size_t> starts;
 			for( size_t k = 0; k < line.runs.size(); ++k )
 			{
@@ -201,6 +200,20 @@ namespace GXTooltipDraw
 					shown.append( (size_t)c.blanks, L' ' );
 				else
 					shown += line.runs[k].text;
+			}
+			// The blanks are wider than the icon letters the box was measured with. A line they push past the row's end
+			// keeps its letters' own places instead, each picture drawn over its letter's slot.
+			Bool tight = FALSE;
+			if( widthBefore( probe, shown, closer ) > wrap )
+			{
+				tight = TRUE;
+				lead = FALSE;
+				shown.clear();
+				for( size_t k = 0; k < line.runs.size(); ++k )
+				{
+					starts[k] = shown.size();
+					shown += line.runs[k].text;
+				}
 			}
 
 			// Does it fit one row? A line that wraps is drawn as one string in one colour, exactly as the box was measured.
@@ -254,7 +267,9 @@ namespace GXTooltipDraw
 				if( run.picture )
 				{
 					piece.image = imageNamed( run.picture );
-					piece.x = widthBefore( probe, shown.substr( 0, starts[k] ), closer ) + ( c.pictureSpace - c.pictureSize ) / 2;
+					const Int slotLeft = widthBefore( probe, shown.substr( 0, starts[k] ), closer );
+					const Int slot = tight ? widthBefore( probe, shown.substr( 0, starts[k] + 1 ), closer ) - slotLeft : c.pictureSpace;
+					piece.x = slotLeft + ( slot - c.pictureSize ) / 2;
 					if( piece.image )
 						row.pieces.push_back( piece );
 					continue;
@@ -269,7 +284,6 @@ namespace GXTooltipDraw
 				piece.text = newString( font, NO_WRAP, run.text.substr( ink ) );
 				row.pieces.push_back( piece );
 			}
-			(void)leadLength;
 			c.rows.push_back( row );
 		}
 		TheDisplayStringManager->freeDisplayString( probe );

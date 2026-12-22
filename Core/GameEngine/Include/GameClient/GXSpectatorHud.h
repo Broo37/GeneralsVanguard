@@ -88,9 +88,11 @@ struct Settings
 	bool hideDead;					///< hide Dead and Left players from the bar and the board
 	bool playerStrip;				///< PlayerShowStrip: while playing, the economy line on the command bar
 	bool playerTabBoard;		///< PlayerShowTabBoard: while playing, Tab holds the player board (0 = Tab stays Diplomacy)
+	bool playerSoloMaps;		///< PlayerHudInSoloMaps: the player look in a single-player map too (playerLookGame). Off unless the
+													///< player writes it: no panel has a row for it, so writeSettings leaves that line alone
 	int minimapSize;				///< SpectatorMinimapSize: MinimapSize
 	Settings() : generalsx( false ), opacity( OPACITY_DEFAULT ), hideDead( false ), playerStrip( true ), playerTabBoard( true ),
-		minimapSize( MINIMAP_MEDIUM )
+		playerSoloMaps( false ), minimapSize( MINIMAP_MEDIUM )
 	{
 		for (int i = 0; i < SHOW_COUNT; ++i)
 			show[i] = showDefault( i );
@@ -165,6 +167,8 @@ inline Settings parseSettings( const std::string &iniText )
 				s.playerStrip = parseIntOr( value, s.playerStrip ? 1 : 0 ) != 0;
 			else if (equalsNoCase( key, "PlayerShowTabBoard" ))
 				s.playerTabBoard = parseIntOr( value, s.playerTabBoard ? 1 : 0 ) != 0;
+			else if (equalsNoCase( key, "PlayerHudInSoloMaps" ))
+				s.playerSoloMaps = parseIntOr( value, s.playerSoloMaps ? 1 : 0 ) != 0;
 			else if (equalsNoCase( key, "SpectatorMinimapSize" ))
 				s.minimapSize = clampMinimapSize( parseIntOr( value, s.minimapSize ) );
 			else
@@ -576,8 +580,16 @@ inline int nextLevelXP( const int *needed, int levelCount, int rank )
 // ---------------------------------------------------------------------------------------------------------------------
 enum Mode { MODE_LEGACY, MODE_SPECTATOR, MODE_PLAYER };
 
+/// Whether this game may wear the player look: a skirmish, LAN or online game, and - only for a player who asked for it
+/// (soloMapsWanted) - a single-player map started on its own from the Skirmish menu. Never a campaign or challenge mission,
+/// whose scripts hide and force parts of the bar themselves.
+inline bool playerLookGame( bool versusGame, bool soloMap, bool soloMapsWanted )
+{
+	return versusGame || (soloMap && soloMapsWanted);
+}
+
 /// generalsx: the one switch. viewerMaySeeFeed: replay, observer seat or a defeated player (gxViewerMaySeeFeed).
-/// versusGame: skirmish, LAN or online - never the campaign, whose scripts hide and force parts of the bar themselves.
+/// versusGame: playerLookGame() - never the campaign, whose scripts hide and force parts of the bar themselves.
 /// playerBarFits: the bar is Control Bar Pro's, the one the player look is laid out on. It turns the bar art off and
 /// trusts the world to show through (Pro's full-height view); on the retail bar (Pro switched off) that left black
 /// holes, a stretched portrait and the economy row floating over them, so a player there keeps the retail look.

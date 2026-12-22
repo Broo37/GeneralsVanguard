@@ -24,6 +24,7 @@
  */
 
 #include "GameClient/GXSpectatorHud.h"
+#include "GameClient/CampaignManager.h"
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/KeyDefs.h"
 #include "GameClient/MetaEvent.h"
@@ -394,6 +395,26 @@ static Bool sandboxMatch()
 	if (TheGameLogic != nullptr && (TheGameLogic->isInSkirmishGame() || TheGameLogic->isInSinglePlayerGame()))
 		return TRUE;
 	return TheGameInfo != nullptr && TheGameInfo->getStartVerdict() == GameInfo::START_SANDBOX;
+}
+
+/// A single-player map started on its own (the Skirmish menu lists those too), not a mission of a campaign or a challenge.
+static Bool soloMap()
+{
+	return TheGameLogic != nullptr && TheGameLogic->isInSinglePlayerGame()
+		&& (TheCampaignManager == nullptr || TheCampaignManager->getCurrentCampaign() == nullptr);
+}
+
+/// This game may wear the player look (playerLookGame).
+static Bool playerLookHere()
+{
+	return playerLookGame( TheGameLogic->isInMultiplayerGame() || TheGameLogic->isInSkirmishGame(), soloMap(), s_set.playerSoloMaps );
+}
+
+/// The player in a lobby seat. A solo map seats nobody: with the player look on there, the local player takes the first seat.
+static Player *playerInSeat( Int slot )
+{
+	Player *p = ThePlayerList->getPlayerFromSlotIndex( slot );
+	return (p == nullptr && slot == 0 && s_set.playerSoloMaps && soloMap()) ? ThePlayerList->getLocalPlayer() : p;
 }
 
 /// HOST CHEATS (Common/GXHostCheats.h): a chip on a board's top edge, its right end at `right`, in every match the lobby
@@ -893,7 +914,7 @@ static void sampleStatuses()
 	const UnsignedInt frame = TheGameLogic->getFrame();
 	for (Int slot = 0; slot < MAX_SLOTS; ++slot)
 	{
-		Player *p = ThePlayerList->getPlayerFromSlotIndex( slot );
+		Player *p = playerInSeat( slot );
 		if (p == nullptr || p->isPlayerObserver())
 			continue;
 		const GameSlot *gs = TheGameInfo ? TheGameInfo->getConstSlot( slot ) : nullptr;
@@ -947,7 +968,7 @@ static void gatherRows()
 	Int teams[MAX_SLOTS];
 	for (Int slot = 0; slot < MAX_SLOTS; ++slot)
 	{
-		Player *p = ThePlayerList->getPlayerFromSlotIndex( slot );
+		Player *p = playerInSeat( slot );
 		if (p == nullptr || p->isPlayerObserver())
 			continue;
 		const GameSlot *gs = TheGameInfo ? TheGameInfo->getConstSlot( slot ) : nullptr;
@@ -4574,7 +4595,7 @@ static void decide()
 	const Bool feed = gxViewerMaySeeFeed();
 	Player *local = ThePlayerList ? ThePlayerList->getLocalPlayer() : nullptr;
 	const Bool observer = local != nullptr && local->isPlayerObserver();
-	const Bool versus = TheGameLogic->isInMultiplayerGame() || TheGameLogic->isInSkirmishGame();
+	const Bool versus = playerLookHere();
 	const Bool fits = playerBarFits();
 	s_mode = decideMode( s_set.generalsx, feed, local != nullptr, observer, versus, fits );
 	if (s_forceLook >= 0 && decideMode( TRUE, feed, local != nullptr, observer, versus, fits ) == MODE_PLAYER)
@@ -4669,6 +4690,12 @@ static Bool drawPlayerMode()
 	if (TheInGameUI->isQuitMenuVisible())
 		return TRUE;
 
+	if (soloMap())
+	{
+		s_inputLive = TRUE;
+		return TRUE;		// nobody else to list: no PLAYERS bar, and messages and timers keep their retail place
+	}
+
 	const Row *me = ownRow();
 	Rect pbar;
 #if defined(GX_TEST_INSTRUMENTS)
@@ -4717,6 +4744,8 @@ static Bool drawPlayerMode()
 
 static GameMessageDisposition onPlayerKey( Int key, Int mods, Bool down, Bool repeat )
 {
+	if (soloMap())
+		return KEEP_MESSAGE;		// neither the board nor the PLAYERS bar is there to open: Tab stays retail's
 	const Chord &b = s_pchords[PA_BOARD];
 	if (s_set.playerTabBoard && b.valid && key == b.key && down && !repeat && mods == b.mods)		// repeats and the up: ownedKeyDrained
 	{
@@ -5222,6 +5251,7 @@ static void act( const Hit &h )
 			s_set.generalsx = keep.generalsx;			// the switch, and the player rows, are not the spectator panel's
 			s_set.playerStrip = keep.playerStrip;
 			s_set.playerTabBoard = keep.playerTabBoard;
+			s_set.playerSoloMaps = keep.playerSoloMaps;
 			for (Int i = 0; i < MAX_SLOTS; ++i)
 				s_hidden[i] = FALSE;
 			saveSettings();
@@ -5323,7 +5353,7 @@ static Bool spectatorInput()
 	if (!s_loaded)
 		loadMatchState();
 	Player *local = ThePlayerList ? ThePlayerList->getLocalPlayer() : nullptr;
-	const Bool versus = TheGameLogic->isInMultiplayerGame() || TheGameLogic->isInSkirmishGame();
+	const Bool versus = playerLookHere();
 	return decideMode( s_set.generalsx, gxViewerMaySeeFeed(), local != nullptr, local != nullptr && local->isPlayerObserver(), versus,
 		playerBarFits() ) == MODE_SPECTATOR;
 }
@@ -5864,10 +5894,11 @@ GameMessageDisposition BoardGate::translateGameMessage( const GameMessage *msg )
 
 /// The bottom bar's Communicator button: in the GeneralsX player look it
 /// latches the Tab board open and shut - the same rows (mute, ping, fps, team, status) - instead of retail's Diplomacy
-/// window. FALSE = not ours (legacy look, the panels hidden with F11, a spectator, the board switched off): retail's runs.
+/// window. FALSE = not ours (legacy look, the panels hidden with F11, a spectator, the board switched off, a solo map, where
+/// it opens the briefing): retail's runs.
 static Bool communicatorToggle()
 {
-	if (s_mode != MODE_PLAYER || !s_set.playerTabBoard || s_overlayHiddenNow || !inMatch())
+	if (s_mode != MODE_PLAYER || !s_set.playerTabBoard || soloMap() || s_overlayHiddenNow || !inMatch())
 		return FALSE;
 	s_pBoardForced = !s_pBoardForced;
 	return TRUE;

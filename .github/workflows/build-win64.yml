@@ -1,0 +1,74 @@
+name: Build win64
+
+# Manual Windows build of any branch of this fork. It is not part of Generals Vanguard and never goes into a pull request.
+# The steps are the ones in README.md ("Building", Windows x64).
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to build
+        required: true
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: win64 (${{ inputs.ref }})
+    runs-on: windows-2022
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: vcpkg
+        shell: pwsh
+        run: |
+          git clone --quiet https://github.com/microsoft/vcpkg.git C:\vcpkg-gx
+          if ($LASTEXITCODE) { exit 1 }
+          C:\vcpkg-gx\bootstrap-vcpkg.bat -disableMetrics
+          exit $LASTEXITCODE
+
+      # vcvars64 can point VCPKG_ROOT at Visual Studio's own vcpkg, so it is set after it. CC/CXX keep CMake off the
+      # MinGW and Strawberry compilers that are on the runner's PATH.
+      - name: Configure and build
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSDIR=%%i"
+          call "%VSDIR%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          set "VCPKG_ROOT=C:\vcpkg-gx"
+          set "CC=cl"
+          set "CXX=cl"
+          cmake --version
+          cmake --preset win64 || exit /b 1
+          cmake --build --preset win64 --target z_generals || exit /b 1
+
+      - name: Collect
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zh = 'build\win64\GeneralsMD\RelWithDebInfo'
+          New-Item -ItemType Directory out, pdb | Out-Null
+          Copy-Item "$zh\generalszh.exe", "$zh\zlib1.dll", 'build\win64\_deps\openal_soft-build\RelWithDebInfo\OpenAL32.dll' out
+          Copy-Item "$zh\generalszh.pdb" pdb
+          @("ref    : $env:REF", "commit : $(git rev-parse HEAD)", "sha256 : $((Get-FileHash out\generalszh.exe).Hash)") |
+            Tee-Object out\BUILD.txt
+        env:
+          REF: ${{ inputs.ref }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: generalszh-win64
+          path: out
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: generalszh-win64-pdb
+          path: pdb
+          if-no-files-found: error

@@ -1775,6 +1775,13 @@ ControlBar::~ControlBar()
 		deleteInstance(m_specialPowerLayout);
 		m_specialPowerLayout = nullptr;
 	}
+	if(m_gxSpecialPowerLayout2)
+	{
+		m_gxSpecialPowerLayout2->destroyWindows();
+		deleteInstance(m_gxSpecialPowerLayout2);
+		m_gxSpecialPowerLayout2 = nullptr;
+	}
+	m_gxSpecialPowerShortcutParent2 = nullptr;
 
 	m_radarAttackGlowWindow = nullptr;
 
@@ -2232,6 +2239,7 @@ void ControlBar::update()
 					m_specialPowerShortcutParent->winHide(TRUE);
 			}
 		}
+	gxSyncShortcutColumn2();	// GeneralsX: the second column slides and hides with the first
 
 
 
@@ -4211,6 +4219,14 @@ void ControlBar::initSpecialPowershortcutBar( Player *player)
 		deleteInstance(m_specialPowerLayout);
 		m_specialPowerLayout = nullptr;
 	}
+	if(m_gxSpecialPowerLayout2)
+	{
+		m_gxSpecialPowerLayout2->destroyWindows();
+		deleteInstance(m_gxSpecialPowerLayout2);
+		m_gxSpecialPowerLayout2 = nullptr;
+	}
+	m_gxSpecialPowerShortcutParent2 = nullptr;
+	m_gxShortcutColumn2Needed = FALSE;
 	m_specialPowerShortcutParent = nullptr;
 	m_currentlyUsedSpecialPowersButtons = 0;
 	const PlayerTemplate *pt = player->getPlayerTemplate();
@@ -4234,8 +4250,8 @@ void ControlBar::initSpecialPowershortcutBar( Player *player)
 	// GeneralsX: layoutName is the PlayerTemplate's SpecialPowerShortcutWinName, which a custom
 	// map's map.ini can override (PlayerTemplateStore keeps a pristine copy for exactly that). It was concatenated into the
 	// format below, so a name holding "%n" or "%s" read and wrote through missing arguments on every client. It is an argument now.
-	m_currentlyUsedSpecialPowersButtons = MIN(pt->getSpecialPowerShortcutButtonCount(), MAX_SPECIAL_POWER_SHORTCUTS);
-	for( i = 0; i < MAX_SPECIAL_POWER_SHORTCUTS; i++ )
+	m_currentlyUsedSpecialPowersButtons = MIN(pt->getSpecialPowerShortcutButtonCount(), (Int)GX_SPECIAL_POWER_SHORTCUTS_PER_COLUMN);
+	for( i = 0; i < GX_SPECIAL_POWER_SHORTCUTS_PER_COLUMN; i++ )
 	{
 		windowName.format( "%s:ButtonCommand%d", layoutName.str(), i+1 );
 		id = TheNameKeyGenerator->nameToKey( windowName.str() );
@@ -4255,6 +4271,63 @@ void ControlBar::initSpecialPowershortcutBar( Player *player)
 		}
 	}
 
+	// GeneralsX: A second column for the powers the first has no button left for (populateSpecialPowerShortcut appends the
+	// powers of other factions' buildings and used to drop what did not fit). It is a second instance of the same layout, so its
+	// buttons are the mod's own, placed one bar width toward the middle of the screen. Made after the lookups above, which search
+	// by name from the top of the window list. Its buttons go into the slots right after the first column's.
+	Int first = 0;
+	while( first < GX_SPECIAL_POWER_SHORTCUTS_PER_COLUMN && m_specialPowerShortcutButtons[ first ] && m_specialPowerShortcutButtonParents[ first ] )
+		++first;
+	m_gxShortcutFirstColumn = first;
+	if( m_specialPowerShortcutParent && first > 0 )
+	{
+		m_gxSpecialPowerLayout2 = TheWindowManager->winCreateLayout( layoutName );
+		GameWindow *parent2 = m_gxSpecialPowerLayout2 ? m_gxSpecialPowerLayout2->getFirstWindow() : nullptr;
+		if( parent2 && parent2 != m_specialPowerShortcutParent && parent2->winGetWindowId() == m_specialPowerShortcutParent->winGetWindowId() )
+		{
+			m_gxSpecialPowerLayout2->hide( TRUE );
+			m_gxSpecialPowerShortcutParent2 = parent2;
+			Int x = 0, y = 0, w = 0, h = 0;
+			m_specialPowerShortcutParent->winGetPosition( &x, &y );
+			m_specialPowerShortcutParent->winGetSize( &w, &h );
+			m_gxShortcutColumn2Offset = ( x + w / 2 > (Int)TheDisplay->getWidth() / 2 ) ? -w : w;
+			for( i = 0; i < first && first + i < MAX_SPECIAL_POWER_SHORTCUTS; i++ )
+			{
+				windowName.format( "%s:ButtonCommand%d", layoutName.str(), i+1 );
+				GameWindow *button = TheWindowManager->winGetWindowFromId( parent2->winGetChild(), TheNameKeyGenerator->nameToKey( windowName.str() ) );
+				windowName.format( "%s:ButtonParent%d", layoutName.str(), i+1 );
+				GameWindow *frame = TheWindowManager->winGetWindowFromId( parent2->winGetChild(), TheNameKeyGenerator->nameToKey( windowName.str() ) );
+				if( !button || !frame )
+					break;
+				button->winSetStatus( WIN_STATUS_USE_OVERLAY_STATES );
+				button->winSetStatus( WIN_STATUS_SHORTCUT_BUTTON );
+				m_specialPowerShortcutButtons[ first + i ] = button;
+				m_specialPowerShortcutButtonParents[ first + i ] = frame;
+			}
+			gxSyncShortcutColumn2();
+		}
+		else if( m_gxSpecialPowerLayout2 )
+		{
+			m_gxSpecialPowerLayout2->destroyWindows();
+			deleteInstance( m_gxSpecialPowerLayout2 );
+			m_gxSpecialPowerLayout2 = nullptr;
+		}
+	}
+
+}
+
+// GeneralsX: The second column follows the first: beside it wherever its slide animation has it, hidden whenever it is hidden
+// and whenever the first column still has room.
+void ControlBar::gxSyncShortcutColumn2()
+{
+	if( !m_gxSpecialPowerShortcutParent2 || !m_specialPowerShortcutParent )
+		return;
+	Int x = 0, y = 0;
+	m_specialPowerShortcutParent->winGetPosition( &x, &y );
+	m_gxSpecialPowerShortcutParent2->winSetPosition( x + m_gxShortcutColumn2Offset, y );
+	const Bool hide = m_specialPowerShortcutParent->winIsHidden() || !m_gxShortcutColumn2Needed;
+	if( m_gxSpecialPowerShortcutParent2->winIsHidden() != hide )
+		m_gxSpecialPowerShortcutParent2->winHide( hide );
 }
 
 void ControlBar::populateSpecialPowerShortcut( Player *player)
@@ -4285,7 +4358,7 @@ void ControlBar::populateSpecialPowerShortcut( Player *player)
 	const CommandButton *commandButton;
 	// GeneralsX: The faction set only spans the faction's own buttons; powers owned through another
 	// faction's buildings are appended below, so the faction loop keeps its own bound while the live count may grow.
-	const Int factionButtons = MIN( player->getPlayerTemplate()->getSpecialPowerShortcutButtonCount(), (Int)MAX_SPECIAL_POWER_SHORTCUTS );
+	const Int factionButtons = MIN( player->getPlayerTemplate()->getSpecialPowerShortcutButtonCount(), (Int)GX_SPECIAL_POWER_SHORTCUTS_PER_COLUMN );
 	std::vector<SpecialPowerType> shownPowers;
 	for( i = 0; i < factionButtons; i++ )
 	{
@@ -4530,6 +4603,9 @@ void ControlBar::populateSpecialPowerShortcut( Player *player)
 			shownPowers.push_back( extraPower->getSpecialPowerType() );
 		}
 		m_currentlyUsedSpecialPowersButtons = MAX( factionButtons, currentButton );
+		// GeneralsX: the second column shows only while a button in it is in use.
+		m_gxShortcutColumn2Needed = currentButton > m_gxShortcutFirstColumn;
+		gxSyncShortcutColumn2();
 	}
 	if(m_contextParent[ CP_MASTER ] && !m_contextParent[ CP_MASTER ]->winIsHidden() && m_specialPowerShortcutParent->winIsHidden())
 	{
@@ -4814,6 +4890,7 @@ void ControlBar::hideSpecialPowerShortcut()
 		return;
 
 	m_specialPowerShortcutParent->winHide(TRUE);
+	gxSyncShortcutColumn2();
 
 }
 

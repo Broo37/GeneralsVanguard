@@ -420,9 +420,7 @@ enum {
 			};
 enum { MAX_STRUCTURE_INVENTORY_BUTTONS = 10 }; // there are this many physical buttons in "inventory" windows for structures
 enum { MAX_BUILD_QUEUE_BUTTONS = 9 };// physical button count for the build queue
-// GeneralsX: one layout (.wnd) holds at most 11 buttons; a second copy of the layout is a second column beside it.
-enum { GX_SPECIAL_POWER_SHORTCUTS_PER_COLUMN = 11 };
-enum { MAX_SPECIAL_POWER_SHORTCUTS = 22};
+enum { MAX_SPECIAL_POWER_SHORTCUTS = 11};
 class CommandSet : public Overridable
 {
 
@@ -991,13 +989,6 @@ protected:
 
 	WindowLayout *m_specialPowerLayout;
 	GameWindow *m_specialPowerShortcutParent;
-	// GeneralsX: the second column: a second instance of the same layout, shown beside the first when its buttons run out.
-	WindowLayout *m_gxSpecialPowerLayout2 = nullptr;
-	GameWindow *m_gxSpecialPowerShortcutParent2 = nullptr;
-	Int m_gxShortcutColumn2Offset = 0;			///< x of the second column relative to the first
-	Int m_gxShortcutFirstColumn = 0;				///< buttons the first column's layout holds
-	Bool m_gxShortcutColumn2Needed = FALSE;	///< more powers than the first column holds
-	void gxSyncShortcutColumn2();						///< keep the second column beside the first, and as hidden as it
 
 	GameWindow *m_commandWindows[ MAX_COMMANDS_PER_SET ];			///< command window controls for easy access
 	const CommandButton *m_commonCommands[ MAX_COMMANDS_PER_SET ];	///< shared commands we will use for multi-selection

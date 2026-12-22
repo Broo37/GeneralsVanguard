@@ -92,6 +92,7 @@
 #include "GameClient/MetaEvent.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/DisplayStringManager.h"
+#include "GameClient/GXTooltipSpike.h"	// THROWAWAY TEST: coloured tooltip lines with pictures
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Module/OverchargeBehavior.h"
 #include "GameLogic/Module/ProductionUpdate.h"
@@ -769,6 +770,7 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
  		win->winSetSize(size.x, size.y + diffSize);
 
 		GadgetStaticTextSetText(win, descrip);
+		win->winSetDrawFunc( GXTooltipSpike::draw );	// THROWAWAY TEST
 	}
 	m_buildToolTipLayout->hide(FALSE);
 }
@@ -788,6 +790,7 @@ void ControlBar::hideBuildTooltipLayout()
 
 void ControlBar::deleteBuildTooltipLayout()
 {
+	GXTooltipSpike::release();	// THROWAWAY TEST: its strings go before the layout
 	m_showBuildToolTipLayout = FALSE;
 	prevWindow= nullptr;
 	m_buildToolTipLayout->hide(TRUE);

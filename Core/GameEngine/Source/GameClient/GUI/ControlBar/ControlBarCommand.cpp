@@ -55,6 +55,7 @@
 #include "GameClient/InGameUI.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/ControlBar.h"
+#include "GameClient/GXShortcutPower.h"
 #include "GameClient/HintSpy.h"
 #include "GameClient/GameWindow.h"
 #include "GameClient/GameWindowManager.h"
@@ -1043,7 +1044,7 @@ CommandAvailability ControlBar::getCommandAvailability( const CommandButton *com
 	{
 		// GeneralsX: Null template (button names an unknown SpecialPower): no source object. Idea from Generals Online 4fe60fdec, reimplemented.
 		if (ThePlayerList && ThePlayerList->getLocalPlayer() && command->getSpecialPowerTemplate())
-			obj = ThePlayerList->getLocalPlayer()->findMostReadyShortcutSpecialPowerOfType( command->getSpecialPowerTemplate()->getSpecialPowerType() );
+			obj = gxFindShortcutPowerSource( ThePlayerList->getLocalPlayer(), command->getSpecialPowerTemplate() );
 		else
 			obj = nullptr;
 	}

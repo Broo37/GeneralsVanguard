@@ -88,6 +88,7 @@
 #include "GameClient/GadgetListBox.h"
 #include "GameClient/HotKey.h"
 #include "GameClient/GXPurchaseHotKeys.h"
+#include "GameClient/GXShortcutPower.h"
 #include "GameClient/Keyboard.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/GameWindowTransitions.h"
@@ -324,6 +325,86 @@ namespace
 				return;
 		names.push_back( name );
 	}
+}
+
+namespace
+{
+	/// What the two gxShortcutPower walks look for and what they found.
+	struct GXShortcutPowerScan
+	{
+		const SpecialPowerTemplate *power;
+		Object *source;
+		UnsignedInt lowestReadyFrame;
+		Int numReady;
+	};
+
+	/// The module obj fires the power with, or null if obj cannot be its source. readyFrame: 0 once it is ready, and
+	/// almost never for a disabled object, so that its button can still show (Player.cpp, doFindSpecialPowerSourceObject).
+	SpecialPowerModuleInterface *gxShortcutPowerModule( const Object *obj, const SpecialPowerTemplate *power, UnsignedInt &readyFrame )
+	{
+		if( obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) || obj->testStatus( OBJECT_STATUS_SOLD ) || obj->isEffectivelyDead() )
+			return nullptr;
+		// the type mask is the cheap test: most objects have no power of the type at all
+		if( !obj->hasSpecialPower( power->getSpecialPowerType() ) )
+			return nullptr;
+		SpecialPowerModuleInterface *mod = obj->getSpecialPowerModule( power );
+		if( mod == nullptr || mod->isScriptOnly() )
+			return nullptr;
+
+		readyFrame = mod->getReadyFrame();
+#if defined(RTS_DEBUG) || defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
+		if( !TheGlobalData->m_specialPowerUsesDelay )
+			readyFrame = 0;
+#endif
+		if( obj->isDisabled() )
+			readyFrame = UINT_MAX - 10;
+		else if( readyFrame < TheGameLogic->getFrame() )
+			readyFrame = 0;
+		return mod;
+	}
+
+	/// Player::iterateObjects callback: the first ready source, else the one ready soonest.
+	void gxFindShortcutPowerSourceIn( Object *obj, void *userData )
+	{
+		GXShortcutPowerScan *scan = static_cast<GXShortcutPowerScan *>( userData );
+		UnsignedInt readyFrame = 0;
+		if( scan->lowestReadyFrame == 0 || gxShortcutPowerModule( obj, scan->power, readyFrame ) == nullptr )
+			return;
+		if( readyFrame < scan->lowestReadyFrame )
+		{
+			scan->source = obj;
+			scan->lowestReadyFrame = readyFrame;
+		}
+	}
+
+	/// Player::iterateObjects callback: counts the sources that are ready now.
+	void gxCountReadyShortcutPowersIn( Object *obj, void *userData )
+	{
+		GXShortcutPowerScan *scan = static_cast<GXShortcutPowerScan *>( userData );
+		if( scan->numReady == 1 && scan->power->isSharedNSync() )
+			return;
+		UnsignedInt readyFrame = 0;
+		if( gxShortcutPowerModule( obj, scan->power, readyFrame ) != nullptr && readyFrame == 0 )
+			++scan->numReady;
+	}
+}
+
+Object *gxFindShortcutPowerSource( const Player *player, const SpecialPowerTemplate *power )
+{
+	if( player == nullptr || power == nullptr )
+		return nullptr;
+	GXShortcutPowerScan scan = { power, nullptr, UINT_MAX, 0 };
+	player->iterateObjects( gxFindShortcutPowerSourceIn, &scan );
+	return scan.source;
+}
+
+Int gxCountReadyShortcutPowers( const Player *player, const SpecialPowerTemplate *power )
+{
+	if( player == nullptr || power == nullptr )
+		return 0;
+	GXShortcutPowerScan scan = { power, nullptr, UINT_MAX, 0 };
+	player->iterateObjects( gxCountReadyShortcutPowersIn, &scan );
+	return scan.numReady;
 }
 
 /// GeneralsX: a superweapon you own from ANOTHER faction takes the key of that power's normal command.
@@ -4250,7 +4331,7 @@ void ControlBar::populateSpecialPowerShortcut( Player *player)
 				}
 
 				//We just need to find something that has the power.
-				Object *obj = ThePlayerList->getLocalPlayer()->findMostReadyShortcutSpecialPowerOfType( commandButton->getSpecialPowerTemplate()->getSpecialPowerType() );
+				Object *obj = gxFindShortcutPowerSource( ThePlayerList->getLocalPlayer(), power );
 				if( !obj )
 				{
 					continue;
@@ -4409,7 +4490,7 @@ void ControlBar::populateSpecialPowerShortcut( Player *player)
 	// GeneralsX: A power the player can fire from a building it owns, whatever faction the building comes
 	// from (Scud Storm for a non-GLA, Particle Cannon for a non-USA, a captured or admin-spawned superweapon), gets the same shortcut
 	// button as the building's own faction: the stock FROM_SHORTCUT CommandButton, so it fires through the unchanged command path
-	// (ControlBarCommandProcessing -> findMostReadyShortcutSpecialPowerOfType) and takes its hotkey/countdown from the same code.
+	// (ControlBarCommandProcessing -> gxFindShortcutPowerSource) and takes its hotkey/countdown from the same code.
 	// Hotkeys are the button's own, bound by setControlCommand -> addHotKey, which refuses a key another visible button already
 	// holds; a refused button keeps its letter greyed, so no bind is ever stolen. A power that needs a science the player lacks stays off,
 	// as in the faction loop. First button listed per power wins (INI order).
@@ -4437,7 +4518,7 @@ void ControlBar::populateSpecialPowerShortcut( Player *player)
 			// so a foreign Command Center's General powers stay off the bar exactly as the faction loop hides them.
 			if( extraPower->getRequiredScience() != SCIENCE_INVALID && !player->hasScience( extraPower->getRequiredScience() ) )
 				continue;
-			if( !player->findMostReadyShortcutSpecialPowerOfType( extraPower->getSpecialPowerType() ) )
+			if( !gxFindShortcutPowerSource( player, extraPower ) )
 				continue;
 			m_specialPowerShortcutButtons[ currentButton ]->winHide( FALSE );
 			m_specialPowerShortcutButtonParents[ currentButton ]->winHide( FALSE );
@@ -4575,7 +4656,7 @@ void ControlBar::updateSpecialPowerShortcut()
 			const GUICommandType commandType = command->getCommandType();
 			if( commandType != GUI_COMMAND_SPECIAL_POWER_FROM_SHORTCUT
 					&& commandType != GUI_COMMAND_SPECIAL_POWER_CONSTRUCT_FROM_SHORTCUT )
-				obj = ThePlayerList->getLocalPlayer()->findMostReadyShortcutSpecialPowerOfType( command->getSpecialPowerTemplate()->getSpecialPowerType() );
+				obj = gxFindShortcutPowerSource( ThePlayerList->getLocalPlayer(), spTemplate );
 			availability = getCommandAvailability( command, obj, win );
 		}
 		else if( command->getCommandType() == GUI_COMMAND_SELECT_ALL_UNITS_OF_TYPE )
@@ -4662,7 +4743,7 @@ void ControlBar::drawSpecialPowerShortcutMultiplierText()
 		Int numReady = 0;
 		if( spTemplate )
 		{
-			numReady = ThePlayerList->getLocalPlayer()->countReadyShortcutSpecialPowersOfType( spTemplate->getSpecialPowerType() );
+			numReady = gxCountReadyShortcutPowers( ThePlayerList->getLocalPlayer(), spTemplate );
 		}
 		if( numReady > 1 ) // Lorenzen changed... Displaying a "1" is superfluous
 		{

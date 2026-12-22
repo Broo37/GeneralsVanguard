@@ -64,6 +64,7 @@
 #include "GameClient/GXMsgLayout.h"
 #include "GameClient/Anim2D.h"
 #include "GameClient/ControlBar.h"
+#include "GameClient/GXShortcutPower.h"
 #include "GameClient/HotKey.h"
 #include "GameClient/DisplayStringManager.h"
 #include "GameClient/Diplomacy.h"
@@ -2066,7 +2067,7 @@ void InGameUI::setRadiusCursor(RadiusCursorType cursorType, const SpecialPowerTe
 	{
 		if( ThePlayerList && ThePlayerList->getLocalPlayer() && specPowTempl != nullptr )
 		{
-			obj = ThePlayerList->getLocalPlayer()->findMostReadyShortcutSpecialPowerOfType( specPowTempl->getSpecialPowerType() );
+			obj = gxFindShortcutPowerSource( ThePlayerList->getLocalPlayer(), specPowTempl );
 		}
 	}
 	else

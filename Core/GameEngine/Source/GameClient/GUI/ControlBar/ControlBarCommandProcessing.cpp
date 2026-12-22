@@ -44,6 +44,7 @@
 
 #include "GameClient/CommandXlat.h"
 #include "GameClient/ControlBar.h"
+#include "GameClient/GXShortcutPower.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/Eva.h"
 #include "GameClient/GameClient.h"
@@ -335,8 +336,7 @@ CBCommandStatus ControlBar::processCommandUI( GameWindow *control,
 			const SpecialPowerTemplate *spTemplate = commandButton->getSpecialPowerTemplate();
 			DEBUG_ASSERTCRASH(spTemplate != nullptr, ("Special Power Button is missing Special Power template"));
 
-			SpecialPowerType spType = spTemplate->getSpecialPowerType();
-			Object* obj = ThePlayerList->getLocalPlayer()->findMostReadyShortcutSpecialPowerOfType( spType );
+			Object* obj = gxFindShortcutPowerSource( ThePlayerList->getLocalPlayer(), spTemplate );
 			if( !obj )
 				break;
 			Drawable *draw = obj->getDrawable();
@@ -917,9 +917,8 @@ CBCommandStatus ControlBar::processCommandUI( GameWindow *control,
 			// Idea from Generals Online 4fe60fdec, reimplemented.
 			if( !spTemplate )
 				break;
-			SpecialPowerType spType = spTemplate->getSpecialPowerType();
 
-			Object* obj = ThePlayerList->getLocalPlayer()->findMostReadyShortcutSpecialPowerOfType( spType );
+			Object* obj = gxFindShortcutPowerSource( ThePlayerList->getLocalPlayer(), spTemplate );
 			if( !obj )
 				break;
 

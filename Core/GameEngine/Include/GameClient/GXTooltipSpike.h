@@ -198,7 +198,11 @@ namespace GXTooltipSpike
 		if( !window || !TheDisplayStringManager || !TheDisplay )
 			return;
 		const UnicodeString source = GadgetStaticTextGetText( window );
-		GameFont *font = window->winGetFont();
+		// The font the gadget's own text draws with (the tooltip code sets it there), not the window's .wnd font.
+		const TextData *data = (const TextData *)window->winGetUserData();
+		GameFont *font = ( data && data->text ) ? data->text->getFont() : nullptr;
+		if( !font )
+			font = window->winGetFont();
 		if( source.isEmpty() || !font )
 			return;
 
@@ -211,7 +215,6 @@ namespace GXTooltipSpike
 		if( c.font != font || c.wrap != wrap || c.source.compare( source ) != 0 )
 			rebuild( source, font, wrap );
 
-		const TextData *data = (const TextData *)window->winGetUserData();
 		const Int left = origin.x + ( data ? data->leftMargin : 0 );
 		Int y = origin.y + ( data ? data->topMargin : 0 );
 		IRegion2D clip;

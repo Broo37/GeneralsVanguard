@@ -26,6 +26,11 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # The native renderer is compiled into the win64 preset and takes its Vulkan headers from this submodule.
+      - name: DXVK submodule (Vulkan headers)
+        shell: pwsh
+        run: git submodule update --init --recursive --jobs 4 references/fbraz3-dxvk
+
       - name: vcpkg
         shell: pwsh
         run: |

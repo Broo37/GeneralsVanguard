@@ -55,6 +55,7 @@
 #include "GameClient/DisplayString.h"
 #include "GameClient/DisplayStringManager.h"
 #include "GameClient/CodeGui.h"			// the wordmark and update button sit in EA's 800x600 rects
+#include "GameClient/GXModsPanel.h"		// MODS: the list of what this start loaded
 #include "GameClient/GXProductLabel.h"	// the wordmark's text: title, release version or dev sha, commit date
 #include "GameClient/MapUtil.h"
 #include "GameClient/Shell.h"
@@ -733,6 +734,7 @@ void MainMenuInit( WindowLayout *layout, void *userData )
 
 	// get pointers to the window buttons
 	parentMainMenu = TheWindowManager->winGetWindowFromId( nullptr, mainMenuID );
+	GXModsPanel::createButton( parentMainMenu );	// GeneralsX: MODS, bottom left
 	//buttonCampaign = TheWindowManager->winGetWindowFromId( parentMainMenu, campaignID );
 	buttonSinglePlayer = TheWindowManager->winGetWindowFromId( parentMainMenu, buttonSinglePlayerID );
 	buttonMultiPlayer = TheWindowManager->winGetWindowFromId( parentMainMenu, buttonMultiPlayerID );
@@ -928,6 +930,9 @@ void MainMenuShutdown( WindowLayout *layout, void *userData )
 		updateNotifyButton = nullptr;
 	}
 #endif
+
+	// GeneralsX: the MODS button and its open panel (a root window: it does not go with the menu)
+	GXModsPanel::destroy();
 
 	CancelPatchCheckCallback();
 
@@ -1956,6 +1961,10 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 				SDL_OpenURL("https://wh1ter0se.dev/generals/download/");
 			}
 #endif
+			else if( GXModsPanel::handleSelected( control ) )
+			{
+				// GeneralsX: MODS opened its list
+			}
 			else if( controlID == exitID )
 			{
 				// If we ever want to add a dialog before we exit out of the game, uncomment this line and kill the quitCallback() line below.

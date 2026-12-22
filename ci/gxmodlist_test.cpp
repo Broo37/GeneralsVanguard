@@ -186,7 +186,7 @@ static void damagedNamesFile( void )
 	CHECK( n.size() == 2 && n[1].archive == "b.big" && n[1].group == "Add-ons" && n[1].name == "Second" );
 
 	CHECK( parse( "a.big | Mod\n" ).empty() );						// two fields
-	CHECK( parse( "a.big | Mod | x | y\n" ).empty() );		// four fields
+	CHECK( parse( "a.big | Mod | x | y | z\n" ).empty() );	// five fields
 	CHECK( parse( "a.big |  | x\n" ).empty() );						// an empty field
 	CHECK( parse( "" ).empty() );
 	CHECK( parseNames( nullptr, 10 ).empty() );
@@ -221,6 +221,35 @@ static void damagedNamesFile( void )
 	CHECK( show( build( chaosLike(), MOD, "", "Shockwave Chaos", parseNames( junk.data(), junk.size() ) ) ).find( "Other/V006_VanguardFixes.big/1\n" ) != std::string::npos );
 }
 
+static void notes( void )
+{
+	// A fourth field says what the archive changes. Rows that fold keep the first note given; a line may leave it out.
+	std::vector<NameLine> n = parse( "a.big | Mod | X | Units and maps\nb.big | Mod | X\nc.big | Add-ons | Y |\nd.big|Add-ons|Z|  " + std::string( 200, 'n' ) + "\xE9\n" );
+	CHECK( n.size() == 4 );
+	CHECK( n.size() == 4 && n[0].note == "Units and maps" && n[1].note.empty() && n[2].note.empty() );
+	CHECK( n.size() == 4 && n[3].note == std::string( 96, 'n' ) );
+
+	const std::string names =
+		"V001_!ShwW3D.big | Mod | Shockwave Chaos 49\n"
+		"V002_!ShwVoice.big | Mod | Shockwave Chaos 49 | The mod itself\n"
+		"V003_!Shw_ini.big | Mod | Shockwave Chaos 49 | Not this one\n"
+		"V004_!!ChaosZoomOut.big | Add-ons | Chaos Zoom Out | Camera goes higher\n"
+		"V005_!!!ChaosPrivateTweaks.big | Add-ons | Chaos Private Tweaks\n";
+	const std::vector<Row> rows = build( chaosLike(), MOD, "", "Shockwave Chaos", parse( names ) );
+	CHECK( rows.size() == 7 );
+	CHECK( rows.size() == 7 && rows[0].name == "Shockwave Chaos 49" && rows[0].archives == 3 && rows[0].note == "The mod itself" );
+	CHECK( rows.size() == 7 && rows[1].note == "Camera goes higher" && rows[2].note.empty() );
+	CHECK( rows.size() == 7 && rows[3].group == "Other" && rows[3].note.empty() );
+	// Generals Vanguard's own archives carry a note by name, whatever the case; one it does not know has none.
+	CHECK( rows.size() == 7 && rows[4].name == "!!GXCameoHD.big" && rows[4].note == "HD button pictures" );
+	CHECK( rows.size() == 7 && rows[5].note == "Community patch: game rules and balance" );
+	CHECK( rows.size() == 7 && rows[6].group == "Game" && rows[6].note.empty() );
+	CHECK( std::string( overlayNote( "!!GXMODELSHD.BIG" ) ) == "HD 3D models" );
+	CHECK( std::string( overlayNote( "SomethingNew.big" ) ).empty() );
+	// The heading row made for a mod without a names file has no note.
+	CHECK( build( chaosLike(), MOD, "", "Shockwave Chaos", std::vector<NameLine>() )[0].note.empty() );
+}
+
 static void shownTextIsClean( void )
 {
 	std::vector<Mounted> m;
@@ -240,6 +269,7 @@ int main( void )
 	singleArchiveMod();
 	groupsStayTogether();
 	damagedNamesFile();
+	notes();
 	shownTextIsClean();
 	if( s_failed )
 	{

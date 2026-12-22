@@ -248,6 +248,22 @@ static void requires_line_orange( void )
 	}
 }
 
+static void status_lines_after_ours_are_orange( void )
+{
+	// the engine adds its own lines under the description: a requirement, "not enough money", "queue full"
+	const std::vector<Line> lines = parse( L"Tank.\n Armed.\n\n \x00AC HP 480\n Ground: Range 150\n\nNot enough money to build\nBuild queue is full", yes );
+	CHECK( lines.size() == 8 );
+	if( lines.size() != 8 )
+		return;
+	CHECK( lines[1].part == PART_DESCRIPTION && lines[1].main == TONE_GREY );
+	CHECK( lines[5].part == PART_BLANK && !lines[5].divider );
+	CHECK( lines[6].part == PART_REQUIRES && lines[6].main == TONE_ORANGE );
+	CHECK( lines[7].part == PART_REQUIRES && lines[7].runs.size() == 1 && lines[7].runs[0].tone == TONE_ORANGE );
+	CHECK( lines[2].divider );
+	// text above our lines stays the description, and a text without our lines stays stock
+	const std::vector<Line> plain = parse( L"Tank.\n\nNot enough money to build", yes );
+	CHECK( plain.size() == 3 && plain[2].part == PART_PLAIN && plain[2].main == TONE_STOCK );
+}
 static void parse_unknown_text_is_all_stock( void )
 {
 	const wchar_t *const text = L"Builds the Crusader tank.\n\nGood against vehicles.\nHP is high. \x00A9 EA";
@@ -360,6 +376,7 @@ int main( void )
 	arrow_cases();
 	extra_lines();
 	requires_line_orange();
+	status_lines_after_ours_are_orange();
 	parse_unknown_text_is_all_stock();
 	missing_picture_keeps_letter();
 	divider_only_first_blank_after_description();

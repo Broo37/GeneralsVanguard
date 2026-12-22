@@ -143,6 +143,7 @@ set(GAMEENGINE_SRC
 #    Include/GameClient/ClientRandomValue.h
     Include/GameClient/CodeGui.h
     Include/GameClient/CodeGuiSearchField.h
+    Include/GameClient/GXModList.h
     Include/GameClient/GXProRulesPanel.h
 #    Include/GameClient/Color.h
 #    Include/GameClient/CommandXlat.h

@@ -19,7 +19,7 @@
 namespace gxhiccup
 {
 
-enum { PARTS = 7, TOP = 5 };
+enum { PARTS = 7, TOP = 10 };
 const double SLOW_TICK_MS = 20.0;
 const double WORTH_NOTING_MS = 1.0;
 

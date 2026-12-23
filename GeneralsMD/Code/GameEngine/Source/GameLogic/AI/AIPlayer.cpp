@@ -2331,6 +2331,7 @@ void AIPlayer::gxAirLogTeam(const TeamPrototype *proto, const char *state)
 // ------------------------------------------------------------------------------------------------
 Bool AIPlayer::isAGoodIdeaToBuildTeam( TeamPrototype *proto )
 {
+	gxhiccup::Scope gxScope("team-check", nullptr, proto->getName().str());
 	if (!gxAirTeamAllowed(proto, FALSE))	// the AA team only while a hostile airfield stands
 		return false;
 	// Check condition.
@@ -4391,7 +4392,8 @@ void AIPlayer::queueUnits()
 			}
 			while (!searched && order->isWaitingToBuild()) {
 
-				Object *unit = team->m_team->tryToRecruit(order->m_thing, &home, TheAI->getAiData()->m_maxRecruitDistance);
+				Object *unit = nullptr;
+				{ gxhiccup::Scope gxScope("recruit-search", nullptr, order->m_thing->getName().str()); unit = team->m_team->tryToRecruit(order->m_thing, &home, TheAI->getAiData()->m_maxRecruitDistance); }
 				if (unit)
 				{
 					order->m_numCompleted++;
@@ -4424,7 +4426,7 @@ void AIPlayer::queueUnits()
 			{
 
 				// start the creation of a new unit
-				startTraining( order, team->m_priorityBuild, team->m_team->getName());
+				{ gxhiccup::Scope gxScope("start-training", nullptr, order->m_thing->getName().str()); startTraining( order, team->m_priorityBuild, team->m_team->getName()); }
 			}
 			else
 			{
@@ -4634,8 +4636,9 @@ void AIPlayer::doTeamBuilding()
 		// happens, like a building is added or a unit finished, the timers are shortcut.
 		m_teamDelay--;
 		if (m_teamDelay<1) {
-			queueUnits(); // update the queues.
+			{ gxhiccup::Scope gxScope("team-step", nullptr, "queueUnits"); queueUnits(); } // update the queues.
 			if (m_readyToBuildTeam) {
+				gxhiccup::Scope gxScope("team-step", nullptr, "processTeamBuilding");
 				processTeamBuilding();
 			}
 			m_teamDelay = 5*LOGICFRAMES_PER_SECOND; // check again in 5 seconds.

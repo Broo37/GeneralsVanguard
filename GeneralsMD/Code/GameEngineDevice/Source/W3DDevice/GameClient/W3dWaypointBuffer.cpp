@@ -53,6 +53,7 @@
 //-----------------------------------------------------------------------------
 
 #include "W3DDevice/GameClient/W3DWaypointBuffer.h"
+#include "W3DDevice/GameClient/GXRangeRings.h"	// THROWAWAY TEST: attack-range rings
 
 #include <WW3D2/assetmgr.h>
 #include <WW3D2/texture.h>
@@ -531,6 +532,17 @@ void W3DWaypointBuffer::drawWaypoints(RenderInfoClass &rinfo)
 			}
 		}
 
+	}
+
+	// THROWAWAY TEST: attack-range rings on the ground (GXRangeRings.h), with this buffer's line.
+	{
+		LightEnvironmentClass ringLight;
+		ringLight.Reset(Vector3(0,0,0), Vector3(1.0f,1.0f,1.0f));
+		ringLight.Pre_Render_Update(rinfo.Camera.Get_Transform());
+		RenderInfoClass ringInfo(rinfo.Camera);
+		ringInfo.light_environment=&ringLight;
+		setDefaultLineStyle();
+		gxrings::draw(m_line, ringInfo);
 	}
 }
 

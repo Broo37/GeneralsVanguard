@@ -41,6 +41,8 @@ struct State
 	Entry top[TOP];
 	int count;
 	int noted;			///< things of 1 ms or more this tick, kept or not
+	double sum[4];		///< added-up time of many small things: 0 team rule, 1 can-build check, 2 factory search, 3 make-unit test
+	int sumCount[4];
 	bool running;
 };
 
@@ -76,6 +78,7 @@ inline void begin()
 		s.part[i] = 0.0;
 	s.count = 0;
 	s.noted = 0;
+	for( int i = 0; i < 4; ++i ) { s.sum[i] = 0.0; s.sumCount[i] = 0; }
 	s.running = true;
 }
 
@@ -145,6 +148,15 @@ struct Scope
 	~Scope() { note( what, obj, extra, msSince( start ) ); }
 };
 
+/// Adds its lifetime to sum index: for things too small to note one by one.
+struct Sum
+{
+	int index;
+	std::chrono::steady_clock::time_point start;
+	explicit Sum( int i ) : index( i ), start( clockNow() ) {}
+	~Sum() { State &s = state(); if( s.running ) { s.sum[index] += msSince( start ); ++s.sumCount[index]; } }
+};
+
 inline void endTick( unsigned frame )
 {
 	State &s = state();
@@ -162,6 +174,8 @@ inline void endTick( unsigned frame )
 		fprintf( stderr, "[GXHICCUP]   %.1f ms %s %s%s%s id=%u owner=%s at=%.0f,%.0f\n",
 			e.ms, e.what, e.name, e.extra[0] ? " / " : "", e.extra, e.id, e.side, e.x, e.y );
 	}
+	fprintf( stderr, "[GXHICCUP]   sums: team-rule=%.1f ms (%d) can-build=%.1f ms (%d) factory-search=%.1f ms (%d) make-unit-test=%.1f ms (%d)\n",
+		s.sum[0], s.sumCount[0], s.sum[1], s.sumCount[1], s.sum[2], s.sumCount[2], s.sum[3], s.sumCount[3] );
 	fflush( stderr );
 }
 

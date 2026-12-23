@@ -2145,6 +2145,7 @@ Bool AIPlayer::isHoarding()
 // ------------------------------------------------------------------------------------------------
 Object *AIPlayer::findFactory(const ThingTemplate *thing, Bool busyOK)
 {
+	gxhiccup::Sum gxSumFactory(2);
 	Object *busyFactory = nullptr; // We prefer a factory that isn't busy.
 	for( BuildListInfo *info = m_player->getBuildList(); info; info = info->getNext() )
 	{
@@ -2165,8 +2166,11 @@ Object *AIPlayer::findFactory(const ThingTemplate *thing, Bool busyOK)
 			// If it doesn't produce, continue.
 			if (!pu) continue;
 			// if we can't create the unit do nothing
-			if( TheBuildAssistant->isPossibleToMakeUnit( factory, thing ) == FALSE )
-				continue;
+			{
+				gxhiccup::Sum gxSumMake(3);
+				if( TheBuildAssistant->isPossibleToMakeUnit( factory, thing ) == FALSE )
+					continue;
+			}
 			// If the factory is not busy, return it.
 			Bool busy = pu->getProductionCount()>0;
 			if (!busy) return factory; // found a not busy factory.
@@ -2335,8 +2339,11 @@ Bool AIPlayer::isAGoodIdeaToBuildTeam( TeamPrototype *proto )
 	if (!gxAirTeamAllowed(proto, FALSE))	// the AA team only while a hostile airfield stands
 		return false;
 	// Check condition.
-	if (!proto->evaluateProductionCondition()) {
-		return false;
+	{
+		gxhiccup::Sum gxSum(0);
+		if (!proto->evaluateProductionCondition()) {
+			return false;
+		}
 	}
 	// check build limit
 	if (proto->countTeamInstances() >= proto->getTemplateInfo()->m_maxInstances){
@@ -2356,6 +2363,7 @@ Bool AIPlayer::isAGoodIdeaToBuildTeam( TeamPrototype *proto )
 		}
 	}
 	Bool needMoney;
+	gxhiccup::Sum gxSumBuild(1);
 	if (!isPossibleToBuildTeam( proto, true, needMoney)) {
 		if (TheGlobalData->m_debugAI) {
 			AsciiString str;

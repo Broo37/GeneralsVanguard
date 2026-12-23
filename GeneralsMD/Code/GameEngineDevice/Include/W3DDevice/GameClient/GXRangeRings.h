@@ -38,8 +38,8 @@
 #include "Common/PlayerList.h"
 #include "Common/ThingTemplate.h"
 
+#include "GameClient/Drawable.h"
 #include "GameClient/InGameUI.h"
-#include "GameClient/Keyboard.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/View.h"
 
@@ -197,6 +197,16 @@ inline void addOwnStructure( Object *obj, void *userData )
 	addReach( *want->frame, *pos, reach, TRUE, want->brightness, want->width );
 }
 
+/// Caps Lock held right now. Asked of the system, because the game's own key table is not public.
+inline Bool holdKeyDown( void )
+{
+#if defined(_WIN32)
+	return ( GetAsyncKeyState( VK_CAPITAL ) & 0x8000 ) != 0;
+#else
+	return FALSE;
+#endif
+}
+
 inline void collect( Frame &frame )
 {
 	frame.count = 0;
@@ -229,7 +239,7 @@ inline void collect( Frame &frame )
 	}
 
 	// HOLD KEY
-	if( TheKeyboard != nullptr && ( TheKeyboard->getKeyStatusData( KEY_CAPS ) & KEY_STATE_DOWN ) != 0 )
+	if( holdKeyDown() )
 	{
 		OwnStructures want;
 		want.frame = &frame;

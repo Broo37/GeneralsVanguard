@@ -27,6 +27,7 @@
 // Author: John Ahlquist, Nov. 2001
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "GameLogic/GXHiccupProbe.h"	// THROWAWAY TEST
 #include "Common/RandomValue.h"	// GeneralsX : GetGameLogicRandomSeedCRC for the desync bisect
 
 #include "Common/DataChunk.h"
@@ -7313,6 +7314,7 @@ void ScriptEngine::checkConditionsForTeamNames(Script *pScript)
 //-------------------------------------------------------------------------------------------------
 void ScriptEngine::executeScript( Script *pScript )
 {
+	gxhiccup::Scope gxScope( "script", nullptr, pScript->getName().str() );	// THROWAWAY TEST
 
 	pScript->setCurTime(0);
 	// If script is not active, return.

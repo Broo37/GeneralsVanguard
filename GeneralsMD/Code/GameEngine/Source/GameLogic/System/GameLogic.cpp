@@ -91,6 +91,7 @@
 #include "GameLogic/ScriptedCamera.h"
 #include "GameLogic/AI.h"
 #include "GameLogic/AIPathfind.h"
+#include "GameLogic/GXHiccupProbe.h"	// THROWAWAY TEST
 #include "GameLogic/CaveSystem.h"
 #include "GameLogic/CrateSystem.h"
 #include "GameLogic/FPUControl.h"
@@ -4607,6 +4608,7 @@ void GameLogic::update()
 	// send the current time to the GameClient
 	UnsignedInt now = getFrame();
 	TheGameClient->setFrame(now);
+	gxhiccup::begin();	// THROWAWAY TEST
 
 	PROFILER_PLOT("LogicFrame", static_cast<int64_t>(now));
 #if defined(GX_TEST_INSTRUMENTS)
@@ -4621,6 +4623,7 @@ void GameLogic::update()
 	{
 		TheScriptEngine->UPDATE();
 	}
+	gxhiccup::mark( 0 );
 
 	// TheSuperHackers @info Updates the frozen time status because it may have changed after the script engine update.
 	TheFramePacer->setTimeFrozen(TheGameEngine->isTimeFrozen());
@@ -4636,6 +4639,7 @@ void GameLogic::update()
 	{
 		TheTerrainLogic->UPDATE();
 	}
+	gxhiccup::mark( 1 );
 
 	// force CRC calculation, so we can keep a cache of the last N CRCs.  We do this right where the recorder
 	// would be getting the CRC anyway, so replays can get the CRCs from the exact instant in time as the original.
@@ -4879,6 +4883,7 @@ void GameLogic::update()
 	gxTestEnterQueueFrame();	// GeneralsX: WAYPOINT ENTER @frame actions (GX_TEST_ENTERQ_SIM), after this frame's orders
 #endif
 
+	gxhiccup::mark( 2 );
 #ifdef ALLOW_NONSLEEPY_UPDATES
 	{
 		for (std::list<UpdateModulePtr>::const_iterator it = m_normalUpdates.begin(); it != m_normalUpdates.end(); ++it)
@@ -4903,7 +4908,13 @@ void GameLogic::update()
 					UpdateSleepTime sleep = u->update();
 					DEBUG_ASSERTCRASH(sleep == UPDATE_SLEEP_NONE, ("you must return SLEEPNONE from all nonsleepy modules"));
 				#else
-					u->update();
+					{
+						const std::chrono::steady_clock::time_point gxStart = gxhiccup::clockNow();
+						u->update();
+						const double gxMs = gxhiccup::msSince( gxStart );
+						if( gxMs >= gxhiccup::WORTH_NOTING_MS )
+							gxhiccup::note( "update", u->friend_getObject(), KEYNAME( u->getModuleNameKey() ).str(), gxMs );
+					}
 				#endif
 
 				m_curUpdateModule = nullptr;
@@ -4947,7 +4958,11 @@ void GameLogic::update()
 				//DEBUG_LOG(("calling update %08lx (%d %d)...",u,u->friend_getNextCallFrame(),u->friend_getNextCallPhase()));
 				m_curUpdateModule = u;
 
+				const std::chrono::steady_clock::time_point gxStart = gxhiccup::clockNow();
 				sleepLen = u->update();
+				const double gxMs = gxhiccup::msSince( gxStart );
+				if( gxMs >= gxhiccup::WORTH_NOTING_MS )
+					gxhiccup::note( "update", u->friend_getObject(), KEYNAME( u->getModuleNameKey() ).str(), gxMs );
 				DEBUG_ASSERTCRASH(sleepLen > 0, ("you may not return 0 from update"));
 				if (sleepLen < 1)
 					sleepLen = UPDATE_SLEEP_NONE;
@@ -4971,6 +4986,7 @@ void GameLogic::update()
 	}
 
 	validateSleepyUpdate();
+	gxhiccup::mark( 3 );
 #if defined(GX_TEST_INSTRUMENTS)
 	gxSleepyTestTick(now);
 #endif
@@ -4984,6 +5000,7 @@ void GameLogic::update()
 	{
 		TheBuildAssistant->UPDATE();
 	}
+	gxhiccup::mark( 4 );
 
 	// update partition info
 	{
@@ -4992,6 +5009,7 @@ void GameLogic::update()
 #endif
 		ThePartitionManager->UPDATE();
 	}
+	gxhiccup::mark( 5 );
 
 	//
 	// End of frame clean-up
@@ -5029,6 +5047,9 @@ void GameLogic::update()
 
 
 
+
+	gxhiccup::mark( 6 );
+	gxhiccup::endTick( now );
 
 	// increment world time
 	if (!m_startNewGame)

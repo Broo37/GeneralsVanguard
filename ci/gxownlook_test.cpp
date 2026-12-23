@@ -2,6 +2,8 @@
 // picture's crop) and of the three GXHud.ini keys that switch it (GXSpectatorHud.h). Not part of Generals Vanguard and
 // never in a pull request. Built and run by .github/workflows/test-own-look.yml against any branch's headers.
 
+#define _CRT_SECURE_NO_WARNINGS		// GXSpectatorHud.h reads its file with fopen
+
 #include "GameClient/GXOwnLook.h"
 #include "GameClient/GXSpectatorHud.h"
 

@@ -4095,6 +4095,29 @@ static void drawOwnPowerBar( const Row &me )
 	fill( track.x, track.y, GXOwnLook::powerFill( track.w, me.use, me.prod ), track.h, c );
 }
 
+/// THROWAWAY TEST (GXHud.ini PlayerHudSymbolTest = 1): can this game draw an icon font's symbols? Nine Font Awesome
+/// code points every Nerd Font carries (bolt, dollar, money, star, shield, gear, warning, gauge, powerline arrow), at
+/// two sizes, on a dark plate a fifth down the screen. With a font that lacks them, boxes or blanks show.
+static void drawSymbolTest()
+{
+	static const wchar_t *const SYMBOLS = L"\uF0E7  \uF155  \uF0D6  \uF005  \uF132  \uF013  \uF071  \uF0E4  \uE0B0";
+	DisplayString *label = fixed( "st.label", 13, TRUE, L"SYMBOL TEST" );
+	DisplayString *big = fixed( "st.big", 26, FALSE, SYMBOLS );
+	DisplayString *small = fixed( "st.small", 14, FALSE, SYMBOLS );
+	const Int pad = S( 10.0f );
+	const Int w = max( tw( big ), max( tw( small ), tw( label ) ) ) + 2 * pad;
+	const Int h = th( 13 ) + th( 26 ) + th( 14 ) + 4 * pad;
+	const Int x = (TheDisplay->getWidth() - w) / 2;
+	const Int y = TheDisplay->getHeight() / 5;
+	fill( x, y, w, h, GameMakeColor( 8, 12, 20, 225 ) );
+	Int row = y + pad;
+	putC( label, x + w / 2, row, white() );
+	row += th( 13 ) + pad;
+	putC( big, x + w / 2, row, white() );
+	row += th( 26 ) + pad;
+	putC( small, x + w / 2, row, white() );
+}
+
 /// The player's own picture in the portrait box while nothing is selected (PlayerPicture: its width over its height,
 /// times 1000). A launcher puts it in the user's Textures folder as GXOwnPicture.tga, stretched over a 512 square; here
 /// it is cropped back so it fills the box unsquashed (GXOwnLook::coverCrop). Looked for once per run.
@@ -4926,6 +4949,8 @@ static Bool drawPlayerMode()
 		drawOwnMoney( *ownRow() );
 	drawGeneralButton();
 	drawOwnPicture();
+	if (s_set.playerSymbolTest)
+		drawSymbolTest();
 	drawTrayFrames();
 	if (TheInGameUI->isQuitMenuVisible())
 		return TRUE;

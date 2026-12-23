@@ -102,8 +102,9 @@ struct Settings
 	int playerPowerBar;			///< PlayerPowerBar: PowerBar
 	int playerPicture;				///< PlayerPicture: the player's own picture in the portrait box while nothing is
 													///< selected; its width over its height, times 1000 (0 = none)
+	bool playerSymbolTest;	///< PlayerHudSymbolTest: THROWAWAY TEST, a line of icon-font symbols under the top of the screen
 	Settings() : generalsx( false ), opacity( OPACITY_DEFAULT ), hideDead( false ), playerStrip( true ), playerTabBoard( true ),
-		playerSoloMaps( false ), minimapSize( MINIMAP_MEDIUM ), playerIcons( false ), playerPowerBar( POWERBAR_OLD ), playerPicture( 0 )
+		playerSoloMaps( false ), minimapSize( MINIMAP_MEDIUM ), playerIcons( false ), playerPowerBar( POWERBAR_OLD ), playerPicture( 0 ), playerSymbolTest( false )
 	{
 		for (int i = 0; i < SHOW_COUNT; ++i)
 			show[i] = showDefault( i );
@@ -184,6 +185,8 @@ inline Settings parseSettings( const std::string &iniText )
 				s.playerIcons = parseIntOr( value, s.playerIcons ? 1 : 0 ) != 0;
 			else if (equalsNoCase( key, "PlayerPowerBar" ))
 				s.playerPowerBar = clampPowerBar( parseIntOr( value, s.playerPowerBar ) );
+			else if (equalsNoCase( key, "PlayerHudSymbolTest" ))
+				s.playerSymbolTest = parseIntOr( value, 0 ) != 0;
 			else if (equalsNoCase( key, "PlayerPicture" ))
 				s.playerPicture = parseIntOr( value, s.playerPicture ) > 0 ? parseIntOr( value, s.playerPicture ) : 0;
 			else if (equalsNoCase( key, "SpectatorMinimapSize" ))

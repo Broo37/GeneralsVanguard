@@ -1386,7 +1386,11 @@ FontCharsClass::Get_Char_Font (WCHAR ch) const
 	//	followed down the alternate's own alternate as Get_Char_Data's recursion is (upstream stops at one
 	//	level), so this always names the font that stored the glyph Get_Char_Data returns.
 	//
-	if ( static_cast<uint16>(ch) >= 256 && AlternateUnicodeFont && this != AlternateUnicodeFont ) {
+	//	THROWAWAY TEST: the private-use block (U+E000..U+F8FF) is where icon fonts keep their symbols, and no
+	//	fallback font has anything there, so those come from the font itself.
+	const uint16 unit = static_cast<uint16>(ch);
+	const bool privateUse = unit >= 0xE000 && unit <= 0xF8FF;
+	if ( unit >= 256 && !privateUse && AlternateUnicodeFont && this != AlternateUnicodeFont ) {
 		return AlternateUnicodeFont->Get_Char_Font( ch );
 	}
 

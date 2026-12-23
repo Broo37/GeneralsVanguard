@@ -62,6 +62,10 @@
 
 #include "GameClient/Display.h"
 #include "GameClient/GlobalLanguage.h"
+#if defined(_WIN32)
+#define GXFONTFILE_WITH_LOADER
+#include "GameClient/GXFontFile.h"	// GeneralsX: one font for the whole game, from a file the player names
+#endif
 
 //-----------------------------------------------------------------------------
 // DEFINES ////////////////////////////////////////////////////////////////////
@@ -251,6 +255,11 @@ void GlobalLanguage::init()
 			fprintf(stderr, "[GXFONT] bundled face Russo One file=%s %s\n", utf8, added > 0 ? "OK" : "MISSING");
 		}
 	}
+
+	// GeneralsX @feature The player's own font file, named in <user data>/GXFont.ini (GameClient/GXFontFile.h).
+	// FontLibrary::getFont then asks for its face instead of the one a window or Language.ini names.
+	if (TheGlobalData != nullptr)
+		gxfont::loadUserFont(TheGlobalData->getPath_UserData().str());
 #endif
 
 	// override values with user preferences

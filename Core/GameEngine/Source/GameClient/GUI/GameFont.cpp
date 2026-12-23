@@ -30,6 +30,9 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "GameClient/GameFont.h"
+#if defined(_WIN32)
+#include "GameClient/GXFontFile.h"	// GeneralsX: one font for the whole game, from a file the player names
+#endif
 
 // PUBLIC DATA ////////////////////////////////////////////////////////////////////////////////////
 FontLibrary *TheFontLibrary = nullptr;
@@ -191,6 +194,13 @@ GameFont *FontLibrary::getFont( AsciiString name, Int pointSize, Bool bold )
 	{
 		pointSize = FONT_POINT_SIZE_MAX;
 	}
+
+#if defined(_WIN32)
+	// GeneralsX @feature The player's own font file (GXFont.ini) replaces every face but the kept ones, here, so the
+	// font list below caches under the face really drawn.
+	if( !gxfont::activeFace().empty() )
+		name = gxfont::choose( name.str(), gxfont::activeFace(), gxfont::activeKeep() ).c_str();
+#endif
 
 	GameFont *font;
 

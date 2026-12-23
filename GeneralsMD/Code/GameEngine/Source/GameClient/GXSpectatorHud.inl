@@ -23,6 +23,7 @@
 **	Player mode ("C"): gatherRows() reads another player's private numbers only when maySeePrivate() allows it.
  */
 
+#include "GameClient/GXOwnRowFit.h"
 #include "GameClient/GXSpectatorHud.h"
 #include "GameClient/CampaignManager.h"
 #include "GameClient/GUICallbacks.h"
@@ -3965,6 +3966,25 @@ static void drawOwnStrip( const Row &me )
 	// share their half evenly: POWER | XP in a real match, INCOME POWER | XP in a sandbox.
 	const Bool showIncome = sandboxMatch();
 	const auto active = [showIncome]( Int j ) { return j == 1 || j == 4 || (j == 0 && showIncome); };
+	// INCOME and POWER share the left half by what their text needs, not evenly (GXOwnRowFit::split): a five-figure income
+	// beside "127 / 210" ran the power figure under the $ box. The strings are the cached ones the loop below draws.
+	Int incomeW = -1;			// width of the INCOME cell; -1: the even split
+	Bool shortPower = FALSE;
+	if (showIncome)
+	{
+		const Int padL = S( 10 ), gap = S( 7 ), padR = S( 8 );
+		const Int u = me.use, p = me.prod;
+		DisplayString *pv = !me.grid ? fixed( "ps.nogrid", 16, TRUE, L"0 / 0" )
+			: txt( "ps.pw", 0, 16, TRUE, ((long long)u << 32) | (UnsignedInt)p, [u, p]() { UnicodeString s; s.format( L"%d / %d", u, p ); return s; } );
+		const Int needIncome = padL + tw( fixed( ids[0], 11, TRUE, heads[0] ) ) + gap + tw( number( "ps.cpm", 0, 16, TRUE, me.cpm, TRUE ) )
+			+ S( 3 ) + tw( fixed( "ps.pm", 11, TRUE, L"/MIN" ) ) + padR;
+		const Int powerLong = me.deficit ? tw( fixed( "ps.h1off", 11, TRUE, L"OFFLINE" ) ) : tw( fixed( ids[1], 11, TRUE, heads[1] ) );
+		const Int powerShort = me.deficit ? powerLong : tw( fixed( "ps.h1s", 11, TRUE, L"POWER" ) );
+		const GXOwnRowFit::Split fit = GXOwnRowFit::split( halves[0].w, needIncome,
+			padL + powerLong + gap + tw( pv ) + padR, padL + powerShort + gap + tw( pv ) + padR );
+		incomeW = fit.first;
+		shortPower = fit.shortHead && !me.deficit;
+	}
 	for (Int i = 0; i < 5; ++i)
 	{
 		if (!active( i ))
@@ -3979,14 +3999,16 @@ static void drawOwnStrip( const Row &me )
 				++cells;
 			}
 		const Rect &h = halves[block];
-		const Int cellW = h.w / cells, x0 = h.x + nth * cellW;
+		const Int cellW = h.w / cells;
+		const Int x0 = (block == 0 && incomeW >= 0 && nth == 1) ? h.x + incomeW : h.x + nth * cellW;
 		if (nth > 0)
 			fill( x0, row.y + S( 5 ), 1, row.h - S( 10 ), steelDim() );
 		const Int cx = x0 + S( 10 );
 		// Short of power (the engine's own test, Energy::hasSufficientPower - also true while the grid is sabotaged): the
 		// label itself reads OFFLINE in red, the figure beside it stays red as before. Own row only.
 		const Bool offline = i == 1 && me.deficit;
-		DisplayString *hd = offline ? fixed( "ps.h1off", 11, TRUE, L"OFFLINE" ) : fixed( ids[i], 11, TRUE, heads[i] );
+		DisplayString *hd = offline ? fixed( "ps.h1off", 11, TRUE, L"OFFLINE" )
+			: (i == 1 && shortPower) ? fixed( "ps.h1s", 11, TRUE, L"POWER" ) : fixed( ids[i], 11, TRUE, heads[i] );
 		put( hd, cx, ly, offline ? red() : label() );
 		const Int vx = cx + tw( hd ) + S( 7 );
 		if (i == 0)

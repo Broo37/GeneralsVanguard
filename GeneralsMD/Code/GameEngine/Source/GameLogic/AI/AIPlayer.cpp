@@ -360,6 +360,8 @@ m_curWarehouseID(INVALID_ID)
 	m_gxFaceFront = FALSE;	// AI_PLAYER_FACE_FRONT, off until the scb turns it on
 	m_gxAirWatchRadius = 0;	// off until the scb turns it on
 	m_gxAirGuardCount = 0;	// no AA guard sent out, C not evaluated yet
+	m_gxFactoryMemoCount = 0;
+	m_gxFactoryMemoOn = false;
 	m_gxAirC = FALSE;
 	m_gxAirCAirfield = FALSE;
 	m_gxAirCKnown = FALSE;
@@ -2145,6 +2147,40 @@ Bool AIPlayer::isHoarding()
 // ------------------------------------------------------------------------------------------------
 Object *AIPlayer::findFactory(const ThingTemplate *thing, Bool busyOK)
 {
+	// GeneralsX: Inside selectTeamToBuild's team loop the same unit is asked for once per team that lists it,
+	// and each search runs isPossibleToMakeUnit on every building of the build list (seen: 200 searches, 9000 tests,
+	// 40 ms in one frame, every 40 frames). Nothing in that loop builds, sells, captures or queues, so a repeated
+	// search returns what the first did; the one thing a search changes (a lost building's entry is cleared) it
+	// changes on the first search of that unit.
+	if (!m_gxFactoryMemoOn || !busyOK)
+		return gxScanForFactory(thing, busyOK);
+	for (Int i = 0; i < m_gxFactoryMemoCount; ++i)
+		if (m_gxFactoryMemo[i].thing == thing)
+		{
+			// PROBE ONLY: with GX_FACTMEMO_VERIFY set, search again and compare with the remembered answer.
+			static int s_verify = -1; static unsigned s_hits = 0, s_bad = 0;
+			if (s_verify < 0) { const char *e = getenv("GX_FACTMEMO_VERIFY"); s_verify = (e != nullptr && e[0] == '1') ? 1 : 0; }
+			++s_hits;
+			if (s_verify)
+			{
+				if (gxScanForFactory(thing, busyOK) != m_gxFactoryMemo[i].factory) ++s_bad;
+				if ((s_hits % 2000) == 0 || s_bad) { fprintf(stderr, "[GXFACTMEMO] f=%u hits=%u bad=%u\n", (unsigned)TheGameLogic->getFrame(), s_hits, s_bad); fflush(stderr); }
+			}
+			else if ((s_hits % 20000) == 0) { fprintf(stderr, "[GXFACTMEMO] f=%u hits=%u (not verified)\n", (unsigned)TheGameLogic->getFrame(), s_hits); fflush(stderr); }
+			return m_gxFactoryMemo[i].factory;
+		}
+	Object *found = gxScanForFactory(thing, busyOK);
+	if (m_gxFactoryMemoCount < GX_FACTORY_MEMO_MAX)
+	{
+		m_gxFactoryMemo[m_gxFactoryMemoCount].thing = thing;
+		m_gxFactoryMemo[m_gxFactoryMemoCount].factory = found;
+		++m_gxFactoryMemoCount;
+	}
+	return found;
+}
+
+Object *AIPlayer::gxScanForFactory(const ThingTemplate *thing, Bool busyOK)
+{
 	gxhiccup::Sum gxSumFactory(2);
 	Object *busyFactory = nullptr; // We prefer a factory that isn't busy.
 	for( BuildListInfo *info = m_player->getBuildList(); info; info = info->getNext() )
@@ -2510,6 +2546,8 @@ Bool AIPlayer::selectTeamToBuild()
 	Int hiPri = invalidPri;
 	// collect all teams that are possible to build, and are at the highest priority
 	Player::PlayerTeamList candidateList1;
+	m_gxFactoryMemoCount = 0;	// GeneralsX: findFactory answers are remembered for this loop only - see findFactory
+	m_gxFactoryMemoOn = true;
 	for (t = m_player->getPlayerTeams()->begin(); t != m_player->getPlayerTeams()->end(); ++t)
 	{
 		if (isAGoodIdeaToBuildTeam(*t))
@@ -2523,6 +2561,7 @@ Bool AIPlayer::selectTeamToBuild()
 			}
 		}
 	}
+	m_gxFactoryMemoOn = false;
 
 	if (selectTeamToReinforce(hiPri)) {
 		return true;

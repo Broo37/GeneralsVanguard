@@ -23,6 +23,7 @@
 **	Player mode ("C"): gatherRows() reads another player's private numbers only when maySeePrivate() allows it.
  */
 
+#include "GameClient/GXRankMark.h"
 #include "GameClient/GXSpectatorHud.h"
 #include "GameClient/CampaignManager.h"
 #include "GameClient/GUICallbacks.h"
@@ -2096,6 +2097,41 @@ static void drawStars( Int x, Int y, Int size, Int rank, Color tint = 0xFFFFFFFF
 			TheDisplay->drawImage( s_star, x + i * size, y, x + i * size + size - S( 1 ), y + size - S( 1 ), tint );
 }
 
+/// A general's rank as one short insignia and its level number, where a row of one star per level used to be (ten stars
+/// on a ten-level data set). GXRankMark picks the mark: one to three stripes, bars or stars, and three framed stars for
+/// the top of a long ladder. `word` writes "RANK 7" where no column head says what the number is. Returns the width drawn.
+static Int drawRank( const char *id, Int sub, Int x, Int y, Int size, Int rank, Int px, Bool word )
+{
+	const GXRankMark::Mark m = GXRankMark::mark( rank, s_levels );
+	if (m.count <= 0)
+		return 0;
+	const Color gold = GameMakeColor( 236, 196, 84, 255 );
+	const Int w = GXRankMark::slots( m ) * size;
+	if (m.kind == GXRankMark::STRIPES)
+	{
+		const Int t = max( 1, size / 6 ), h = m.count * t + (m.count - 1) * t;
+		for (Int i = 0; i < m.count; ++i)
+			fill( x + 1, y + (size - h) / 2 + i * 2 * t, size - 2, t, gold );
+	}
+	else if (m.kind == GXRankMark::BARS)
+	{
+		const Int bw = max( 2, size / 5 ), gap = max( 1, size / 8 ), total = m.count * bw + (m.count - 1) * gap;
+		for (Int i = 0; i < m.count; ++i)
+			fill( x + (size - total) / 2 + i * (bw + gap), y + 1, bw, size - 2, gold );
+	}
+	else
+	{
+		drawStars( x, y, size, m.count );
+		if (m.kind == GXRankMark::TOP)
+			box( Rect{ x - 2, y - 2, w + 3, size + 3 }, gold );
+	}
+	DisplayString *n = txt( id, sub, px, TRUE, rank * 2 + (word ? 1 : 0), [rank, word]() {
+		UnicodeString s;
+		s.format( word ? L"RANK %d" : L"%d", rank );
+		return s; } );
+	put( n, x + w + S( 5 ), y + (size - th( px )) / 2, label() );
+	return w + S( 5 ) + tw( n );
+}
 // ---- the inspected object: a spectator's battlefield click (inspectAt) -----------------------------------------------
 /// The object the spectator clicked, while it lives: a dead, sold or captured-and-gone object clears the card.
 static Object *inspectedObject()
@@ -2550,7 +2586,7 @@ static void drawFocus( const Rect &mapRect )
 				return u; } );
 			const Int gy = r.y + S( 16 ) + th( 30 ) + S( 6 );
 			put( g, tx, gy, label() );
-			drawStars( tx + tw( g ) + S( 10 ), gy + S( 1 ), S( 14 ), f->rank );
+			drawRank( "focus.rk", f->slot, tx + tw( g ) + S( 10 ), gy + S( 1 ), S( 14 ), f->rank, 12, TRUE );
 			if (two && team >= 0)
 				put( txt( "focus.team", f->slot, 15, FALSE, team, [team]() { UnicodeString u; u.format( L"Team %d", team + 1 ); return u; } ),
 					tx + tw( g ) + S( 20 ) + f->rank * S( 14 ), gy, label() );
@@ -2827,10 +2863,10 @@ static void drawBoard()
 				UnicodeString s;
 				s.format( L"%.1f", d > 0 ? (Real)k / (Real)d : (Real)k );
 				return s; } ), b.x + colX[C_KD] + S( (Real)kColW[C_KD] ), cy, tc );
-			// Rank stars: hovering them shows what this general bought.
+			// The rank mark: hovering it shows what this general bought.
 			const Int sz = S( 15 );
-			const Rect sr = { b.x + colX[C_RANK] - S( 3 ), y + S( 4 ), max( sz * max( 1, r.rank ) + S( 6 ), S( 40 ) ), rh - S( 8 ) };
-			drawStars( b.x + colX[C_RANK], y + (rh - sz) / 2, sz, r.rank );
+			const Int rkW = drawRank( "b.rk", r.slot, b.x + colX[C_RANK], y + (rh - sz) / 2, sz, r.rank, 13, FALSE );
+			const Rect sr = { b.x + colX[C_RANK] - S( 3 ), y + S( 4 ), max( rkW + S( 6 ), S( 40 ) ), rh - S( 8 ) };
 			addHit( sr, H_STARS, r.slot, PANEL_BOARD );
 			if (mouseIn( sr ) || r.slot == s_forceHover)
 			{
@@ -2945,8 +2981,8 @@ static void drawBoard()
 	const Int fy = b.y + b.h - footH + (footH - th( 10 )) / 2;
 	// The first hint says how THIS board closes: held on the key, or pinned open from its tab.
 	put( s_dock.panel[PANEL_BOARD].open
-			? fixed( "b.hintp", 10, TRUE, L"CLOSE TO HIDE   |   CLICK A ROW TO FOLLOW   |   HOVER THE STARS: WHAT THEY BOUGHT" )
-			: fixed( "b.hint", 10, TRUE, L"RELEASE TAB TO CLOSE   |   CLICK A ROW TO FOLLOW   |   HOVER THE STARS: WHAT THEY BOUGHT" ),
+			? fixed( "b.hintp", 10, TRUE, L"CLOSE TO HIDE   |   CLICK A ROW TO FOLLOW   |   HOVER THE RANK: WHAT THEY BOUGHT" )
+			: fixed( "b.hint", 10, TRUE, L"RELEASE TAB TO CLOSE   |   CLICK A ROW TO FOLLOW   |   HOVER THE RANK: WHAT THEY BOUGHT" ),
 		b.x + S( 22 ), fy, label() );
 	const Int op = s_set.opacity;
 	putR( txt( "b.op", 0, 10, TRUE, op, [op]() { UnicodeString u; u.format( L"PANEL OPACITY %d%%", op ); return u; } ),
@@ -3002,7 +3038,7 @@ static void drawHoverCard()
 	put( txt( "h.gen", r->slot, 12, FALSE, rnd, [gen, rnd]() { UnicodeString u = gen; if (!rnd) u.concat( L" General" ); return u; } ),
 		tx, c.y + S( 14 ) + th( 18 ) + S( 2 ), label() );
 	// an ally's rank is not in the private block (cleared for everyone but me): his own player object, read here for an ally
-	drawStars( tx, c.y + S( 14 ) + th( 18 ) + th( 12 ) + S( 6 ), S( 13 ), (r->own || s_mode == MODE_SPECTATOR) ? r->rank : pl->getRankLevel() );
+	drawRank( "h.rk", r->slot, tx, c.y + S( 14 ) + th( 18 ) + th( 12 ) + S( 6 ), S( 13 ), (r->own || s_mode == MODE_SPECTATOR) ? r->rank : pl->getRankLevel(), 11, TRUE );
 	putR( fixed( "h.ps", 10, TRUE, L"POINTS SPENT" ), c.x + w - S( 14 ), c.y + S( 16 ), label() );
 	const Int sp = s_buySpent[r->slot], tot = s_buyTotal[r->slot];
 	putR( txt( "h.pts", 0, 16, TRUE, (sp << 16) ^ tot, [sp, tot]() { UnicodeString s; s.format( L"%d of %d", sp, tot ); return s; } ),
@@ -4017,7 +4053,7 @@ static void drawOwnStrip( const Row &me )
 			const Int xp = me.xp, nx = me.xpNext;
 			DisplayString *v = txt( "ps.xp", 0, 16, TRUE, ((long long)xp << 32) | (UnsignedInt)nx, [xp, nx]() { return xpText( xp, nx ); } );
 			put( v, vx, vy, white() );
-			drawStars( vx + tw( v ) + S( 8 ), row.y + (row.h - S( 13 )) / 2, S( 13 ), me.rank );
+			drawRank( "ps.rk", 0, vx + tw( v ) + S( 8 ), row.y + (row.h - S( 13 )) / 2, S( 13 ), me.rank, 11, TRUE );
 		}
 	}
 }
@@ -4314,8 +4350,8 @@ static void drawPlayerBoard( const Row *me )
 		const Int gy = y + S( 8 ) + th( 26 ) + S( 4 );
 		put( g, tx, gy, label() );
 		const Int sz = S( 15 );
-		const Rect sr = { tx + tw( g ) + S( 7 ), gy - S( 2 ), max( sz * max( 1, me->rank ) + S( 6 ), S( 40 ) ), sz + S( 4 ) };
-		drawStars( sr.x + S( 3 ), gy + S( 1 ), sz, me->rank );
+		const Int rkW = drawRank( "pb.rk", 0, tx + tw( g ) + S( 10 ), gy + S( 1 ), sz, me->rank, 13, TRUE );
+		const Rect sr = { tx + tw( g ) + S( 7 ), gy - S( 2 ), max( rkW + S( 6 ), S( 40 ) ), sz + S( 4 ) };
 		if (s_pHoverForced || mouseIn( sr ))
 		{
 			box( sr, accent() );
@@ -4568,7 +4604,7 @@ static void drawPlayerBoard( const Row *me )
 	if (sbW > 0)
 		drawListScroll( b.x + b.w - S( 16 ), listTop, b.y + b.h - footH );
 	const Int fy = b.y + b.h - footH + (footH - th( 10 )) / 2;
-	put( fixed( "pb.hint", 10, TRUE, L"HOLD TAB AND CLICK TO MUTE   |   RELEASE TAB TO CLOSE   |   HOVER YOUR STARS: WHAT YOU BOUGHT" ),
+	put( fixed( "pb.hint", 10, TRUE, L"HOLD TAB AND CLICK TO MUTE   |   RELEASE TAB TO CLOSE   |   HOVER YOUR RANK: WHAT YOU BOUGHT" ),
 		b.x + S( 22 ), fy, label() );
 	drawHostCheatsChip( b.x + b.w - S( 10 ), b.y - S( 21 ) );
 	drawBoardTip();

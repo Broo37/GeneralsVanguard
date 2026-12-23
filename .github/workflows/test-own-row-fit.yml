@@ -1,0 +1,41 @@
+name: Test own row fit
+
+# Manual: compiles ci/gxownrowfit_test.cpp (this branch) against GameClient/GXOwnRowFit.h of any branch and runs it.
+# It is not part of Generals Vanguard and never goes into a pull request.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit whose GXOwnRowFit.h is tested
+        required: true
+        default: hud-row-fit
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: GXOwnRowFit.h (${{ inputs.ref }})
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: ci
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          path: src
+          persist-credentials: false
+          sparse-checkout: Core/GameEngine/Include/GameClient
+
+      - name: Build and run
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSDIR=%%i"
+          call "%VSDIR%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          cl /nologo /std:c++20 /W4 /WX /EHsc /I src\Core\GameEngine\Include /Fe:gxownrowfit_test.exe ci\gxownrowfit_test.cpp || exit /b 1
+          gxownrowfit_test.exe

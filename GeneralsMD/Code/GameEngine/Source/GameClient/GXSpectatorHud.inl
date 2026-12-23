@@ -23,6 +23,7 @@
 **	Player mode ("C"): gatherRows() reads another player's private numbers only when maySeePrivate() allows it.
  */
 
+#include "GameClient/GXIncomeRate.h"
 #include "GameClient/GXOwnRowFit.h"
 #include "GameClient/GXSpectatorHud.h"
 #include "GameClient/CampaignManager.h"
@@ -292,13 +293,30 @@ static DisplayString *fixed( const char *id, Int px, Bool bold, const wchar_t *t
 static DisplayString *number( const char *id, Int sub, Int px, Bool bold, Int v, Bool plus = FALSE, Bool dollar = FALSE )
 {
 	return txt( id, sub, px, bold, v, [v, plus, dollar]() {
-		// `plus` is the income figure ("+$1,800 /MIN"; a negative one reads "-$1,800"), `dollar` an amount ("$180,424"): cashPrefix
+		// `plus` is the income figure ("+$1,800"; a negative one reads "-$1,800"), `dollar` an amount ("$180,424"): cashPrefix
 		UnicodeString p( cashPrefix( v, plus, dollar ) );
 		p.concat( formatGroupedValue( (UnsignedInt)(plus ? (v < 0 ? -v : v) : max( 0, v )) ) );
 		return p;
 	} );
 }
 
+/// The income figure, per second, from the engine's last-minute total (GXIncomeRate): "+$189", and "+$2.5" under $100
+/// a second so a small income does not read as nothing.
+static DisplayString *rate( const char *id, Int sub, Int px, Bool bold, Int perMinute )
+{
+	const Int t = GXIncomeRate::tenthsPerSecond( perMinute );
+	return txt( id, sub, px, bold, t, [t]() {
+		UnicodeString p( cashPrefix( t, TRUE, FALSE ) );
+		p.concat( formatGroupedValue( (UnsignedInt)GXIncomeRate::whole( t ) ) );
+		if (GXIncomeRate::showsTenth( t ))
+		{
+			UnicodeString d;
+			d.format( L".%d", GXIncomeRate::tenth( t ) );
+			p.concat( d );
+		}
+		return p;
+	} );
+}
 static Int tw( DisplayString *ds ) { return ds ? ds->getWidth() : 0; }
 static Int th( Int px ) { GameFont *f = font( px, FALSE ); return f ? f->height : S( (Real)px ); }
 static void put( DisplayString *ds, Int x, Int y, Color c ) { if (ds) ds->draw( x, y, c, 0 ); }
@@ -1533,7 +1551,7 @@ static void drawCard( const Row &r, Int x, Int y, Int w, Int h, Bool followed )
 	// A PLAYER's own card: income only in sandbox play, never units/buildings. Spectators keep both.
 	if (shown( SHOW_INCOME ) && (s_mode != MODE_PLAYER || sandboxMatch()))
 	{
-		put( number( "card.cpm", r.slot, 11, FALSE, r.cpm, TRUE ), tx, ty, label() );
+		put( rate( "card.cpm", r.slot, 11, FALSE, r.cpm ), tx, ty, label() );
 		ty += th( 11 ) + S( 1 );
 	}
 	if (shown( SHOW_UNITS_BUILDINGS ) && s_mode != MODE_PLAYER)
@@ -2502,7 +2520,7 @@ static void drawFocus( const Rect &mapRect )
 		const Int cw = max( S( 40 ), (r.x + r.w - S( 16 ) - cx) / 5 );
 		for (Int i = 0; i < 5; ++i)
 		{
-			static const wchar_t *const heads[5] = { L"CASH", L"INCOME / MIN", L"POWER USED", L"UNITS", L"BUILDINGS" };
+			static const wchar_t *const heads[5] = { L"CASH", L"INCOME / SEC", L"POWER USED", L"UNITS", L"BUILDINGS" };
 			static const char *const ids[5] = { "c.h0", "c.h1", "c.h2", "c.h3", "c.h4" };
 			const Int px = cx + i * cw, py = r.y + S( 8 );
 			put( fixed( ids[i], 10, TRUE, heads[i] ), px, py, label() );
@@ -2512,7 +2530,7 @@ static void drawFocus( const Rect &mapRect )
 			switch (i)
 			{
 				case 0: v = number( "c.cash", 0, 21, TRUE, f->cash, FALSE, TRUE ); break;
-				case 1: v = number( "c.cpm", 0, 21, TRUE, f->cpm, TRUE ); break;
+				case 1: v = rate( "c.cpm", 0, 21, TRUE, f->cpm ); break;
 				case 2:
 				{
 					const Int pr = f->prod, u = f->use;
@@ -2585,7 +2603,7 @@ static void drawFocus( const Rect &mapRect )
 			for (Int i = 0; i < 8; ++i)
 			{
 				const Int cx = gx + (i % 4) * cw, cy = r.y + S( 30 ) + (i / 4) * S( 54 );
-				static const wchar_t *const heads[8] = { L"CASH", L"INCOME / MIN", L"POWER USED", L"K / D", L"UNITS", L"BUILDINGS", L"XP", L"GEN. POINTS" };
+				static const wchar_t *const heads[8] = { L"CASH", L"INCOME / SEC", L"POWER USED", L"K / D", L"UNITS", L"BUILDINGS", L"XP", L"GEN. POINTS" };
 				static const char *const ids[8] = { "f.h0", "f.h1", "f.h2", "f.h3", "f.h4", "f.h5", "f.h6", "f.h7" };
 				if (i == 6 && !s_set.show[SHOW_XP])
 					continue;
@@ -2596,7 +2614,7 @@ static void drawFocus( const Rect &mapRect )
 				switch (i)
 				{
 					case 0: v = number( "f.cash", 0, 21, TRUE, f->cash, FALSE, TRUE ); break;
-					case 1: v = number( "f.cpm", 0, 21, TRUE, f->cpm, TRUE ); break;
+					case 1: v = rate( "f.cpm", 0, 21, TRUE, f->cpm ); break;
 					case 2:
 					{
 						const Int p = f->prod, u = f->use;		// USED / PRODUCED
@@ -2658,7 +2676,7 @@ static void drawFocus( const Rect &mapRect )
 enum Col { C_STRIPE, C_PORTRAIT, C_PLAYER, C_GENERAL, C_CASH, C_INCOME, C_UNITS, C_BLDGS, C_KD, C_RANK, C_XP, C_POWER, C_STATUS,
 	C_PING, C_FPS, C_COUNT };
 static const Int kColW[C_COUNT] = { 6, 36, 170, 120, 84, 96, 56, 56, 50, 84, 124, 84, 118, 60, 50 };
-static const wchar_t *const kColHead[C_COUNT] = { L"", L"", L"PLAYER", L"GENERAL", L"CASH", L"INCOME/MIN", L"UNITS", L"BLDGS",
+static const wchar_t *const kColHead[C_COUNT] = { L"", L"", L"PLAYER", L"GENERAL", L"CASH", L"INCOME/SEC", L"UNITS", L"BLDGS",
 	L"K/D", L"RANK", L"XP", L"POWER USED", L"STATUS", L"PING", L"FPS" };
 /// A head wider than its column runs into the one before it (800x600: the 7 px floor of font() keeps the heads from shrinking
 /// with the 0.56x columns, so "POWER USED" met "XP" as "XPPOWER USED"; 24/11). Then this shorter head.
@@ -2813,7 +2831,7 @@ static void drawBoard()
 			putR( number( "b.cash", r.slot, 15, FALSE, r.cash, FALSE, TRUE ), b.x + colX[C_CASH] + S( (Real)kColW[C_CASH] ), cy, tc );
 			if (alive)
 			{
-				putR( number( "b.cpm", r.slot, 14, FALSE, r.cpm, TRUE ), b.x + colX[C_INCOME] + S( (Real)kColW[C_INCOME] ), cy, label() );
+				putR( rate( "b.cpm", r.slot, 14, FALSE, r.cpm ), b.x + colX[C_INCOME] + S( (Real)kColW[C_INCOME] ), cy, label() );
 				putR( number( "b.units", r.slot, 15, FALSE, s_units[r.slot] ), b.x + colX[C_UNITS] + S( (Real)kColW[C_UNITS] ), cy, tc );
 				putR( number( "b.bldgs", r.slot, 15, FALSE, s_bldgs[r.slot] ), b.x + colX[C_BLDGS] + S( (Real)kColW[C_BLDGS] ), cy, tc );
 			}
@@ -3106,7 +3124,7 @@ static void drawDisplayPanel()
 	put( fixed( "d.panels", 10, TRUE, L"PANELS" ), c1, y, label() );
 	y += th( 10 ) + S( 4 );
 	static const Int cards[] = { SHOW_PORTRAITS, SHOW_NAMES, SHOW_CASH, SHOW_INCOME, SHOW_POWER, SHOW_UNITS_BUILDINGS };
-	static const wchar_t *const cardText[] = { L"Portraits", L"Names", L"Cash", L"Income per minute", L"Power (produced / used)", L"Units and buildings" };
+	static const wchar_t *const cardText[] = { L"Portraits", L"Names", L"Cash", L"Income per second", L"Power (produced / used)", L"Units and buildings" };
 	static const Int panels[] = { SHOW_CLOCK_TOTALS, SHOW_EVENT_TOAST, SHOW_FOLLOW_PANEL, SHOW_MINIMAP, SHOW_STATUS_TIME, SHOW_TAB_BOARD, SHOW_XP };
 	static const wchar_t *const panelText[] = { L"Clock and team cash", L"Event toast", L"Followed-player panel", L"Minimap",
 		L"Dead / Left time stamp", L"Scoreboard on Tab", L"XP / next rank XP" };
@@ -3976,8 +3994,8 @@ static void drawOwnStrip( const Row &me )
 		const Int u = me.use, p = me.prod;
 		DisplayString *pv = !me.grid ? fixed( "ps.nogrid", 16, TRUE, L"0 / 0" )
 			: txt( "ps.pw", 0, 16, TRUE, ((long long)u << 32) | (UnsignedInt)p, [u, p]() { UnicodeString s; s.format( L"%d / %d", u, p ); return s; } );
-		const Int needIncome = padL + tw( fixed( ids[0], 11, TRUE, heads[0] ) ) + gap + tw( number( "ps.cpm", 0, 16, TRUE, me.cpm, TRUE ) )
-			+ S( 3 ) + tw( fixed( "ps.pm", 11, TRUE, L"/MIN" ) ) + padR;
+		const Int needIncome = padL + tw( fixed( ids[0], 11, TRUE, heads[0] ) ) + gap + tw( rate( "ps.cpm", 0, 16, TRUE, me.cpm ) )
+			+ S( 3 ) + tw( fixed( "ps.pm", 11, TRUE, L"/SEC" ) ) + padR;
 		const Int powerLong = me.deficit ? tw( fixed( "ps.h1off", 11, TRUE, L"OFFLINE" ) ) : tw( fixed( ids[1], 11, TRUE, heads[1] ) );
 		const Int powerShort = me.deficit ? powerLong : tw( fixed( "ps.h1s", 11, TRUE, L"POWER" ) );
 		const GXOwnRowFit::Split fit = GXOwnRowFit::split( halves[0].w, needIncome,
@@ -4013,9 +4031,9 @@ static void drawOwnStrip( const Row &me )
 		const Int vx = cx + tw( hd ) + S( 7 );
 		if (i == 0)
 		{
-			DisplayString *v = number( "ps.cpm", 0, 16, TRUE, me.cpm, TRUE );
+			DisplayString *v = rate( "ps.cpm", 0, 16, TRUE, me.cpm );
 			put( v, vx, vy, white() );
-			put( fixed( "ps.pm", 11, TRUE, L"/MIN" ), vx + tw( v ) + S( 3 ), ly, label() );
+			put( fixed( "ps.pm", 11, TRUE, L"/SEC" ), vx + tw( v ) + S( 3 ), ly, label() );
 		}
 		else if (i == 1)
 		{
@@ -4354,7 +4372,7 @@ static void drawPlayerBoard( const Row *me )
 				shown[nShown++] = j;
 		const Int perRow = (nShown + 1) / 2;
 		const Int gx = tx + S( 250 ), cw = (b.x + b.w - S( 16 ) - gx) / perRow;
-		static const wchar_t *const heads[8] = { L"CASH", L"INCOME / MIN", L"POWER USED", L"K / D", L"UNITS", L"BUILDINGS", L"XP", L"GEN. POINTS" };
+		static const wchar_t *const heads[8] = { L"CASH", L"INCOME / SEC", L"POWER USED", L"K / D", L"UNITS", L"BUILDINGS", L"XP", L"GEN. POINTS" };
 		static const char *const ids[8] = { "pb.h0", "pb.h1", "pb.h2", "pb.h3", "pb.h4", "pb.h5", "pb.h6", "pb.h7" };
 		for (Int k = 0; k < nShown; ++k)
 		{
@@ -4367,7 +4385,7 @@ static void drawPlayerBoard( const Row *me )
 			switch (i)
 			{
 				case 0: v = number( "pb.cash", 0, 21, TRUE, me->cash, FALSE, TRUE ); break;
-				case 1: v = number( "pb.cpm", 0, 21, TRUE, me->cpm, TRUE ); break;
+				case 1: v = rate( "pb.cpm", 0, 21, TRUE, me->cpm ); break;
 				case 2:
 				{
 					const Int p = me->prod, u = me->use;		// USED / PRODUCED, as on the economy row

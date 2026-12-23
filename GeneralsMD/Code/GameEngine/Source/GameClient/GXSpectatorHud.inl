@@ -23,6 +23,7 @@
 **	Player mode ("C"): gatherRows() reads another player's private numbers only when maySeePrivate() allows it.
  */
 
+#include "GameClient/GXFactionTheme.h"
 #include "GameClient/GXIncomeRate.h"
 #include "GameClient/GXOwnLook.h"
 #include "GameClient/GXOwnRowFit.h"
@@ -3937,6 +3938,26 @@ static const Row *ownRow()
 	return nullptr;
 }
 
+// ---- the faction theme (GXHud.ini PlayerHudTheme, written by a launcher) ---------------------------------------------
+/// The local player's faction while the theme is on; FACTION_NONE switches every part of it off.
+static GXFactionTheme::Faction ownFaction()
+{
+	const Row *me = ownRow();
+	if (!s_set.playerTheme || s_mode != MODE_PLAYER || me == nullptr || me->player == nullptr)
+		return GXFactionTheme::FACTION_NONE;
+	const PlayerTemplate *pt = me->player->getPlayerTemplate();
+	return pt != nullptr ? GXFactionTheme::faction( pt->getBaseSide().str(), pt->getSide().str() ) : GXFactionTheme::FACTION_NONE;
+}
+
+static Color themeColor( const GXFactionTheme::Rgb &c, Int a ) { return GameMakeColor( c.r, c.g, c.b, a ); }
+
+/// The faction's tint over a navy panel, inside its border: glass, so the panel's own navy still shows through.
+static void themeGlass( const Rect &p, GXFactionTheme::Faction f )
+{
+	if (f != GXFactionTheme::FACTION_NONE && p.w > 2 && p.h > 2)
+		fill( Rect{ p.x + 1, p.y + 1, p.w - 2, p.h - 2 }, themeColor( GXFactionTheme::glass( f ), 150 ) );
+}
+
 /// The bar's islands as navy panels, drawn before the window manager paints the bar, so every retail window sits on top.
 /// The radar's panel says NO RADAR when retail draws no radar (rts::localPlayerHasRadar, as W3DLeftHUDDraw).
 /// The economy row's rect: level with the $ box, or - on a bar with none - just above the command window.
@@ -3967,9 +3988,13 @@ static void drawBarPlates()
 			}
 		}
 		plate( p );
+		themeGlass( p, ownFaction() );
 	}
 	if (up.w > 0)
+	{
 		plate( up );
+		themeGlass( up, ownFaction() );
+	}
 	if (mo.w > 0)
 		plate( Rect{ mo.x - S( 8 ), mo.y, mo.w + S( 16 ), mo.h }, TRUE, TRUE );
 	// No plate under the General's button: drawGeneralButton() paints the whole button over it after the windows, and a socket
@@ -4161,6 +4186,109 @@ static void drawOwnPicture()
 /// My economy on ONE row with the $ box:
 /// INCOME and POWER to its left, ARMY and XP to its right, the same height and plate as the money's, so
 /// the money sits IN the line instead of under it. A bar with no money box gets the row on top of the command window.
+/// What the XP cell needs of its half, so the theme's plate never covers the rank (the same strings the row draws).
+static Int ownXpNeed( const Row &me, Bool icons )
+{
+	const Int xp = me.xp, nx = me.xpNext;
+	DisplayString *v = txt( "ps.xp", 0, 16, TRUE, ((long long)xp << 32) | (UnsignedInt)nx, [xp, nx]() { return xpText( xp, nx ); } );
+	if (icons)
+	{
+		const Int rw = drawRank( "ps.rk", 0, 0, 0, S( 13 ), me.rank, 13, FALSE, TRUE );
+		return S( 8 ) + S( 20 ) + S( 7 ) + tw( v ) + (rw > 0 ? S( 10 ) + rw : 0) + S( 8 );
+	}
+	const Int rw = drawRank( "ps.rk", 0, 0, 0, S( 13 ), me.rank, 11, TRUE, TRUE );
+	return S( 10 ) + tw( fixed( "ps.h4", 11, TRUE, L"XP" ) ) + S( 7 ) + tw( v ) + S( 8 ) + rw + S( 8 );
+}
+
+/// The theme's plate at the right end of the economy row: the faction crest, the general's badge (the lobby's own
+/// side icon), then the general's name over the title. Returns the width it took of `half`, 0 when the theme is off
+/// or the XP cell (`need`) leaves no room; with little room only the two pictures show (GXFactionTheme::fit).
+static Int drawOwnThemePlate( const Row &me, const Rect &half, Int need )
+{
+	const GXFactionTheme::Faction f = ownFaction();
+	if (f == GXFactionTheme::FACTION_NONE || me.player == nullptr)
+		return 0;
+	const PlayerTemplate *pt = me.player->getPlayerTemplate();
+	if (pt == nullptr)
+		return 0;
+	// The pictures are looked up once per template, not per frame.
+	static const PlayerTemplate *s_for = nullptr;
+	static const Image *s_crest = nullptr, *s_badge = nullptr;
+	if (s_for != pt)
+	{
+		s_for = pt;
+		s_crest = TheMappedImageCollection ? TheMappedImageCollection->findImageByNameNoMint( GXFactionTheme::crestImage( f ) ) : nullptr;
+		s_badge = pt->getSideIconImage();
+	}
+	const wchar_t *knownName = GXFactionTheme::generalName( pt->getSide().str() );
+	const wchar_t *knownTitle = GXFactionTheme::generalTitle( pt->getSide().str() );
+	DisplayString *name = knownName != nullptr
+		? txt( "th.name", 0, 11, TRUE, (long long)(intptr_t)pt, [knownName]() { return UnicodeString( knownName ); } ) : nullptr;
+	DisplayString *title = txt( "th.title", 0, knownName != nullptr ? 9 : 11, TRUE, (long long)(intptr_t)pt, [pt, knownTitle]() {
+		if (knownTitle != nullptr)
+			return UnicodeString( knownTitle );
+		std::wstring up( pt->getDisplayName().str() );		// any other side: its own display name, in capitals
+		for (size_t i = 0; i < up.size(); ++i)
+			if (up[i] >= L'a' && up[i] <= L'z')
+				up[i] = (wchar_t)(up[i] - L'a' + L'A');
+		return UnicodeString( up.c_str() );
+	} );
+	const Int pad = S( 8 ), gap = S( 6 );
+	const Int psz = max( 8, min( S( 24 ), half.h - S( 6 ) ) );
+	const Int bw = s_badge != nullptr ? psz * 24 / 22 : 0;		// the lobby icon is 24 x 22
+	const Int pictures = (s_crest != nullptr ? psz : 0) + (s_crest != nullptr && s_badge != nullptr ? gap : 0) + bw;
+	const Int textW = max( tw( name ), tw( title ) );
+	const Int full = textW > 0 ? pad + pictures + (pictures > 0 ? gap : 0) + textW + pad : 0;
+	const GXFactionTheme::PlateFit fitted = GXFactionTheme::fit( half.w, need, full, pictures > 0 ? pad + pictures + pad : 0 );
+	if (fitted.kind == GXFactionTheme::PLATE_NONE)
+		return 0;
+	const Rect pr = { half.x + half.w - fitted.width, half.y, fitted.width, half.h };
+	fill( Rect{ pr.x, pr.y + 1, pr.w - 1, pr.h - 2 }, themeColor( GXFactionTheme::deep( f ), 255 ) );
+	fill( pr.x, pr.y + 1, max( 1, S( 1 ) ), pr.h - 2, themeColor( GXFactionTheme::frame( f ), 255 ) );
+	Int x = pr.x + pad;
+	const Int py = pr.y + (pr.h - psz) / 2;
+	if (s_crest != nullptr)
+	{
+		TheDisplay->drawImage( s_crest, x, py, x + psz, py + psz, 0xFFFFFFFF );
+		x += psz + gap;
+	}
+	if (s_badge != nullptr)
+	{
+		TheDisplay->drawImage( s_badge, x, py, x + bw, py + psz, 0xFFFFFFFF );
+		x += bw + gap;
+	}
+	if (fitted.kind == GXFactionTheme::PLATE_FULL)
+	{
+		if (name != nullptr)
+		{
+			const Int ty = pr.y + (pr.h - th( 11 ) - th( 9 )) / 2;
+			put( name, x, ty, white() );
+			put( title, x, ty + th( 11 ), label() );
+		}
+		else
+			put( title, x, pr.y + (pr.h - th( 11 )) / 2, white() );
+	}
+	return fitted.width;
+}
+
+/// The theme's frame, in the faction colour: round the economy row and the command panel as one, two pixels, and a
+/// line under the row. Drawn before the windows paint, after the row's own plates.
+static void drawThemeFrame()
+{
+	const GXFactionTheme::Faction f = ownFaction();
+	if (f == GXFactionTheme::FACTION_NONE)
+		return;
+	const Rect cw = screenRect( barChild( BW_COMMAND ) ), mo = screenRect( barChild( BW_MONEY ) );
+	if (cw.w <= 0)
+		return;
+	const Rect row = ownRowRect( cw, mo );
+	const Color c = themeColor( GXFactionTheme::frame( f ), 255 );
+	const Int top = min( row.y, cw.y ), bottom = cw.y + cw.h;
+	box( Rect{ cw.x - 1, top - 1, cw.w + 2, bottom - top + 2 }, c );
+	box( Rect{ cw.x - 2, top - 2, cw.w + 4, bottom - top + 4 }, c );
+	fill( cw.x, row.y + row.h - S( 1 ), cw.w, max( 2, S( 2 ) ), c );
+}
+
 static void drawOwnStrip( const Row &me )
 {
 	const Rect cw = screenRect( barChild( BW_COMMAND ) ), mo = screenRect( barChild( BW_MONEY ) );
@@ -4177,9 +4305,12 @@ static void drawOwnStrip( const Row &me )
 		plate( halves[i], TRUE, TRUE );
 		addHit( halves[i], H_BLOCK, 0, -1 );
 	}
+	// The theme's plate takes the right end of the right half; the cells share what is left of it.
+	Rect cells[2] = { halves[0], halves[1] };
+	cells[1].w -= drawOwnThemePlate( me, halves[1], ownXpNeed( me, ownIconsOn() ) );
 	if (ownIconsOn())
 	{
-		drawOwnStripIcons( me, row, halves );
+		drawOwnStripIcons( me, row, cells );
 		return;
 	}
 	// ONE shared baseline for every label and value: the 16 px
@@ -4226,7 +4357,7 @@ static void drawOwnStrip( const Row &me )
 					++nth;
 				++cells;
 			}
-		const Rect &h = halves[block];
+		const Rect &h = cells[block];
 		const Int cellW = h.w / cells;
 		const Int x0 = (block == 0 && incomeW >= 0 && nth == 1) ? h.x + incomeW : h.x + nth * cellW;
 		if (nth > 0)
@@ -4361,6 +4492,8 @@ static void drawOwnMoney( const Row &me )
 	const Rect box_ = { mo.x - S( 8 ), mo.y, mo.w + S( 16 ), mo.h };
 	fill( box_, navyDeep( 255 ) );
 	box( box_, steelDim() );
+	if (ownFaction() != GXFactionTheme::FACTION_NONE)		// this box covers its stretch of the theme's line under the row
+		fill( box_.x, box_.y + box_.h - S( 1 ), box_.w, max( 2, S( 2 ) ), themeColor( GXFactionTheme::frame( ownFaction() ), 255 ) );
 	const Int vy = mo.y + (mo.h - th( 16 )) / 2, ly = vy + th( 16 ) - th( 11 ) - S( 1 );
 	DisplayString *hd = fixed( "ps.cash", 11, TRUE, L"CASH" );
 	DisplayString *v = number( "ps.cashv", 0, 16, TRUE, me.cash );
@@ -4926,6 +5059,7 @@ static void underWindows( Bool overlayHidden )
 	if (s_set.playerStrip && me != nullptr)
 	{
 		drawOwnStrip( *me );
+		drawThemeFrame();
 		drawOwnPowerBar( *me );
 	}
 }
@@ -5520,6 +5654,7 @@ static void act( const Hit &h )
 			s_set.playerIcons = keep.playerIcons;
 			s_set.playerPowerBar = keep.playerPowerBar;
 			s_set.playerPicture = keep.playerPicture;
+			s_set.playerTheme = keep.playerTheme;
 			for (Int i = 0; i < MAX_SLOTS; ++i)
 				s_hidden[i] = FALSE;
 			saveSettings();

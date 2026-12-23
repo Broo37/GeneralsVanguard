@@ -25,6 +25,9 @@
 //             player's armed structures close enough to matter.
 //   HOLD KEY  while Caps Lock is held: every armed structure of the local player.
 //
+//   OFF       SELECT and PLACE can be switched off; HOLD KEY always works. The start value comes from GXRings.ini in
+//             the user-data folder (Rings = Off), and Ctrl+Caps Lock flips it until the game is closed.
+//
 // Reach is the weapon's range plus the owner's bounding circle, which is how the game measures an attack
 // (Weapon.cpp ATTACK_RANGE_CALC_TYPE = FROM_BOUNDINGSPHERE_2D). Display only: nothing here writes game state.
 // Included by W3dWaypointBuffer.cpp alone, which draws these with its own line after the waypoint lines.
@@ -32,7 +35,10 @@
 #pragma once
 
 #include <math.h>
+#include <stdio.h>
+#include <string.h>
 
+#include "Common/GlobalData.h"
 #include "Common/KindOf.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
@@ -197,14 +203,99 @@ inline void addOwnStructure( Object *obj, void *userData )
 	addReach( *want->frame, *pos, reach, TRUE, want->brightness, want->width );
 }
 
-/// Caps Lock held right now. Asked of the system, because the game's own key table is not public.
+/// Keys are asked of the system, because the game's own key table is not public.
+#if defined(_WIN32)
+inline Bool ctrlDown( void ) { return ( GetAsyncKeyState( VK_CONTROL ) & 0x8000 ) != 0; }
+inline Bool capsDown( void ) { return ( GetAsyncKeyState( VK_CAPITAL ) & 0x8000 ) != 0; }
+#else
+inline Bool ctrlDown( void ) { return FALSE; }
+inline Bool capsDown( void ) { return FALSE; }
+#endif
+
+/// Caps Lock held alone: with Ctrl it is the on/off switch instead.
 inline Bool holdKeyDown( void )
 {
-#if defined(_WIN32)
-	return ( GetAsyncKeyState( VK_CAPITAL ) & 0x8000 ) != 0;
-#else
-	return FALSE;
-#endif
+	return capsDown() && !ctrlDown();
+}
+
+inline Bool sameWord( const char *text, const char *word )
+{
+	for( ; *word != 0; ++text, ++word )
+	{
+		char c = *text;
+		if( c >= 'A' && c <= 'Z' )
+			c = (char)( c - 'A' + 'a' );
+		if( c != *word )
+			return FALSE;
+	}
+	return TRUE;
+}
+
+/// "Rings = Off" (also No, False, 0) in the text of GXRings.ini. Anything else, or no such line, means on.
+inline Bool ringsOnIn( const char *text )
+{
+	for( const char *line = text; line != nullptr && *line != 0; )
+	{
+		const char *p = line;
+		while( *p == ' ' || *p == '\t' )
+			++p;
+		if( sameWord( p, "rings" ) )
+		{
+			p += 5;
+			while( *p == ' ' || *p == '\t' )
+				++p;
+			if( *p == '=' )
+			{
+				++p;
+				while( *p == ' ' || *p == '\t' || *p == '"' )
+					++p;
+				return !( sameWord( p, "off" ) || sameWord( p, "no" ) || sameWord( p, "false" ) || *p == '0' );
+			}
+		}
+		line = strchr( line, '\n' );
+		if( line != nullptr )
+			++line;
+	}
+	return TRUE;
+}
+
+/// The start value: GXRings.ini in the user-data folder. No file, or a file that cannot be read, means on.
+inline Bool ringsOnAtStart( void )
+{
+	if( TheGlobalData == nullptr )
+		return TRUE;
+	AsciiString path = TheGlobalData->getPath_UserData();
+	path.concat( "GXRings.ini" );
+	FILE *file = fopen( path.str(), "rb" );
+	if( file == nullptr )
+		return TRUE;
+	char text[1024];
+	const size_t got = fread( text, 1, sizeof( text ) - 1, file );
+	fclose( file );
+	text[got] = 0;
+	return ringsOnIn( text );
+}
+
+/// Whether SELECT and PLACE rings show. Ctrl+Caps Lock flips it, once per press.
+inline Bool ringsOn( void )
+{
+	static Bool s_read = FALSE;
+	static Bool s_on = TRUE;
+	static Bool s_wasDown = FALSE;
+	if( !s_read )
+	{
+		s_read = TRUE;
+		s_on = ringsOnAtStart();
+	}
+	const Bool down = capsDown() && ctrlDown();
+	if( down && !s_wasDown )
+	{
+		s_on = !s_on;
+		if( TheInGameUI != nullptr )
+			TheInGameUI->messageNoFormat( UnicodeString( s_on ? L"Range rings: ON" : L"Range rings: OFF (hold Caps Lock to see them)" ) );
+	}
+	s_wasDown = down;
+	return s_on;
 }
 
 inline void collect( Frame &frame )
@@ -216,8 +307,10 @@ inline void collect( Frame &frame )
 	if( local == nullptr )
 		return;
 
+	const Bool on = ringsOn();
+
 	// PLACE
-	const ThingTemplate *placing = TheInGameUI->getPendingPlaceType();
+	const ThingTemplate *placing = on ? TheInGameUI->getPendingPlaceType() : nullptr;
 	if( placing != nullptr && TheMouse != nullptr && TheTacticalView != nullptr )
 	{
 		const Reach reach = reachOf( placing );
@@ -252,6 +345,8 @@ inline void collect( Frame &frame )
 	}
 
 	// SELECT
+	if( !on )
+		return;
 	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
 	if( selected == nullptr )
 		return;

@@ -96,14 +96,16 @@ struct Settings
 	bool playerSoloMaps;		///< PlayerHudInSoloMaps: the player look in a single-player map too (playerLookGame). Off unless the
 													///< player writes it: no panel has a row for it, so writeSettings leaves that line alone
 	int minimapSize;				///< SpectatorMinimapSize: MinimapSize
-	// The player's picture look. A launcher writes these three; no panel has a row for them, so writeSettings leaves
+	// The player's picture look. A launcher writes these four; no panel has a row for them, so writeSettings leaves
 	// their lines alone, and without them the row is Vanguard's own.
 	bool playerIcons;				///< PlayerHudIcons: the economy row wears pictures for its words, its figures centred
 	int playerPowerBar;			///< PlayerPowerBar: PowerBar
 	int playerPicture;				///< PlayerPicture: the player's own picture in the portrait box while nothing is
 													///< selected; its width over its height, times 1000 (0 = none)
+	bool playerTheme;				///< PlayerHudTheme: the bar wears the player's faction colour, and the economy row ends
+													///< in a plate with the faction crest, the general's badge and name
 	Settings() : generalsx( false ), opacity( OPACITY_DEFAULT ), hideDead( false ), playerStrip( true ), playerTabBoard( true ),
-		playerSoloMaps( false ), minimapSize( MINIMAP_MEDIUM ), playerIcons( false ), playerPowerBar( POWERBAR_OLD ), playerPicture( 0 )
+		playerSoloMaps( false ), minimapSize( MINIMAP_MEDIUM ), playerIcons( false ), playerPowerBar( POWERBAR_OLD ), playerPicture( 0 ), playerTheme( false )
 	{
 		for (int i = 0; i < SHOW_COUNT; ++i)
 			show[i] = showDefault( i );
@@ -184,6 +186,8 @@ inline Settings parseSettings( const std::string &iniText )
 				s.playerIcons = parseIntOr( value, s.playerIcons ? 1 : 0 ) != 0;
 			else if (equalsNoCase( key, "PlayerPowerBar" ))
 				s.playerPowerBar = clampPowerBar( parseIntOr( value, s.playerPowerBar ) );
+			else if (equalsNoCase( key, "PlayerHudTheme" ))
+				s.playerTheme = parseIntOr( value, s.playerTheme ? 1 : 0 ) != 0;
 			else if (equalsNoCase( key, "PlayerPicture" ))
 				s.playerPicture = parseIntOr( value, s.playerPicture ) > 0 ? parseIntOr( value, s.playerPicture ) : 0;
 			else if (equalsNoCase( key, "SpectatorMinimapSize" ))

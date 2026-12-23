@@ -4282,12 +4282,12 @@ static void drawOwnStrip( const Row &me )
 		plate( halves[i], TRUE, TRUE );
 		addHit( halves[i], H_BLOCK, 0, -1 );
 	}
-	// The theme's plate takes the right end of the right half; the cells share what is left of it.
-	Rect cells[2] = { halves[0], halves[1] };
-	cells[1].w -= drawOwnThemePlate( me, halves[1], ownXpNeed( me, ownIconsOn() ) );
+	// The theme's plate takes the right end of the right half; the row's cells share what is left of it.
+	Rect parts[2] = { halves[0], halves[1] };
+	parts[1].w -= drawOwnThemePlate( me, halves[1], ownXpNeed( me, ownIconsOn() ) );
 	if (ownIconsOn())
 	{
-		drawOwnStripIcons( me, row, cells );
+		drawOwnStripIcons( me, row, parts );
 		return;
 	}
 	// ONE shared baseline for every label and value: the 16 px
@@ -4334,7 +4334,7 @@ static void drawOwnStrip( const Row &me )
 					++nth;
 				++cells;
 			}
-		const Rect &h = cells[block];
+		const Rect &h = parts[block];
 		const Int cellW = h.w / cells;
 		const Int x0 = (block == 0 && incomeW >= 0 && nth == 1) ? h.x + incomeW : h.x + nth * cellW;
 		if (nth > 0)

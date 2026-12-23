@@ -24,6 +24,7 @@
  */
 
 #include "GameClient/GXIncomeRate.h"
+#include "GameClient/GXOwnLook.h"
 #include "GameClient/GXOwnRowFit.h"
 #include "GameClient/GXRankMark.h"
 #include "GameClient/GXSpectatorHud.h"
@@ -33,6 +34,7 @@
 #include "GameClient/MetaEvent.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/View.h"
+#include "Common/FileSystem.h"
 #include "Common/GameUtility.h"
 #include "Common/MultiplayerSettings.h"
 #include "Common/PlayerTemplate.h"
@@ -2118,15 +2120,18 @@ static void drawStars( Int x, Int y, Int size, Int rank, Color tint = 0xFFFFFFFF
 
 /// A general's rank as one short insignia and its level number, where a row of one star per level used to be (ten stars
 /// on a ten-level data set). GXRankMark picks the mark: one to three stripes, bars or stars, and three framed stars for
-/// the top of a long ladder. `word` writes "RANK 7" where no column head says what the number is. Returns the width drawn.
-static Int drawRank( const char *id, Int sub, Int x, Int y, Int size, Int rank, Int px, Bool word )
+/// the top of a long ladder. `measure` draws nothing and only returns the width. `word` writes "RANK 7" where no column head says what the number is. Returns the width drawn.
+static Int drawRank( const char *id, Int sub, Int x, Int y, Int size, Int rank, Int px, Bool word, Bool measure = FALSE )
 {
 	const GXRankMark::Mark m = GXRankMark::mark( rank, s_levels );
 	if (m.count <= 0)
 		return 0;
 	const Color gold = GameMakeColor( 236, 196, 84, 255 );
 	const Int w = GXRankMark::slots( m ) * size;
-	if (m.kind == GXRankMark::STRIPES)
+	if (measure)
+	{
+	}
+	else if (m.kind == GXRankMark::STRIPES)
 	{
 		const Int t = max( 1, size / 6 ), h = m.count * t + (m.count - 1) * t;
 		for (Int i = 0; i < m.count; ++i)
@@ -2148,7 +2153,8 @@ static Int drawRank( const char *id, Int sub, Int x, Int y, Int size, Int rank, 
 		UnicodeString s;
 		s.format( word ? L"RANK %d" : L"%d", rank );
 		return s; } );
-	put( n, x + w + S( 5 ), y + (size - th( px )) / 2, label() );
+	if (!measure)
+		put( n, x + w + S( 5 ), y + (size - th( px )) / 2, label() );
 	return w + S( 5 ) + tw( n );
 }
 // ---- the inspected object: a spectator's battlefield click (inspectAt) -----------------------------------------------
@@ -3283,7 +3289,7 @@ static void drawDisplayPanel()
 // bar's art; retail buttons, cameos, money, power bar and superweapon buttons stay where they are, on top.
 //   * the retail radar WINDOW is resized to the map's shape (fitRadar), so clicks, orders and pings still work;
 //   * the players bar folds into its tab (Alt+P or click); an economy line and a player Tab board are added.
-enum { BW_COMMAND, BW_MONEY, BW_UPGRADES, BW_GENERAL, BW_RADAR, BW_RADARBLOCK, BW_COUNT };
+enum { BW_COMMAND, BW_MONEY, BW_UPGRADES, BW_GENERAL, BW_RADAR, BW_RADARBLOCK, BW_POWER, BW_RIGHTHUD, BW_COUNT };
 static GameWindow *s_bw[BW_COUNT];
 static Bool s_bwLooked[BW_COUNT];
 static GXSpectatorHud::GeneralPoint s_gen;	///< the General's button pulse state (trackGeneralPoint)
@@ -3337,7 +3343,7 @@ static GameWindow *barChild( Int i )
 {
 	static const char *const names[BW_COUNT] = { "ControlBar.wnd:CommandWindow", "ControlBar.wnd:MoneyDisplay",
 		"ControlBar.wnd:ControlBarProBlockInputUpgrades", "ControlBar.wnd:ButtonGeneral", "ControlBar.wnd:LeftHUD",
-		"ControlBar.wnd:ControlBarProBlockInputRadar" };
+		"ControlBar.wnd:ControlBarProBlockInputRadar", "ControlBar.wnd:PowerWindow", "ControlBar.wnd:RightHUD" };
 	if (!s_bwLooked[i] && barWindow() != nullptr)
 	{
 		s_bw[i] = findChild( s_barWindow, names[i] );
@@ -3989,6 +3995,146 @@ static UnicodeString xpText( Int xp, Int next )
 	return s;
 }
 
+// ---- the picture look (GXHud.ini PlayerHudIcons / PlayerPowerBar / PlayerPicture, written by a launcher) --------------
+/// The economy row with a picture where each word was (income, power, cash, XP), its figures centred in their cells.
+/// The pictures are mapped images a mod archive brings (CCNEmoji_Hud*), looked up without minting a NameKey; a data
+/// set without all four keeps the words.
+enum { OI_INCOME, OI_POWER, OI_CASH, OI_XP, OI_COUNT };
+static const Image *ownIcon( Int i )
+{
+	static const char *const names[OI_COUNT] = { "CCNEmoji_HudIncome", "CCNEmoji_HudPower", "CCNEmoji_HudCash", "CCNEmoji_HudXP" };
+	static const Image *s_icon[OI_COUNT];
+	static Bool s_iconLooked = FALSE;
+	if (!s_iconLooked && TheMappedImageCollection)
+	{
+		for (Int k = 0; k < OI_COUNT; ++k)
+			s_icon[k] = TheMappedImageCollection->findImageByNameNoMint( names[k] );
+		s_iconLooked = TRUE;
+	}
+	return s_icon[i];
+}
+
+static Bool ownIconsOn()
+{
+	if (!s_set.playerIcons)
+		return FALSE;
+	for (Int k = 0; k < OI_COUNT; ++k)
+		if (ownIcon( k ) == nullptr)
+			return FALSE;
+	return TRUE;
+}
+
+static void drawIcon( Int i, Int x, Int y, Int size )
+{
+	TheDisplay->drawImage( ownIcon( i ), x, y, x + size, y + size, 0xFFFFFFFF );
+}
+
+static void drawOwnStripIcons( const Row &me, const Rect &row, const Rect *halves )
+{
+	const Int vy = row.y + (row.h - th( 16 )) / 2, ly = vy + th( 16 ) - th( 11 ) - S( 1 );
+	const Int isz = min( S( 20 ), row.h - S( 6 ) ), iy = row.y + (row.h - isz) / 2, gap = S( 7 );
+	// Left block: income (sandbox play only, as with the words) and power. Right block: XP and the rank mark.
+	const Bool showIncome = sandboxMatch();
+	const Int cellW = halves[0].w / (showIncome ? 2 : 1);
+	Int px0 = halves[0].x, pw = halves[0].w;
+	if (showIncome)
+	{
+		DisplayString *v = rate( "ps.cpm", 0, 16, TRUE, me.cpm ), *u = fixed( "ps.ps", 11, TRUE, L"/s" );
+		Int x = GXOwnLook::centreStart( halves[0].x, cellW, isz + gap + tw( v ) + S( 3 ) + tw( u ) );
+		drawIcon( OI_INCOME, x, iy, isz );
+		x += isz + gap;
+		put( v, x, vy, white() );
+		put( u, x + tw( v ) + S( 3 ), ly, label() );
+		fill( halves[0].x + cellW, row.y + S( 5 ), 1, row.h - S( 10 ), steelDim() );
+		px0 += cellW;
+		pw -= cellW;
+	}
+	{
+		const Int u = me.use, p = me.prod;
+		DisplayString *v = !me.grid ? fixed( "ps.nogrid", 16, TRUE, L"0 / 0" )
+			: txt( "ps.pw", 0, 16, TRUE, ((long long)u << 32) | (UnsignedInt)p, [u, p]() { UnicodeString s; s.format( L"%d / %d", u, p ); return s; } );
+		const Int x = GXOwnLook::centreStart( px0, pw, isz + gap + tw( v ) );
+		drawIcon( OI_POWER, x, iy, isz );
+		put( v, x + isz + gap, vy, !me.grid ? dim() : (me.deficit ? red() : white()) );
+	}
+	{
+		const Int xp = me.xp, nx = me.xpNext;
+		DisplayString *v = txt( "ps.xp", 0, 16, TRUE, ((long long)xp << 32) | (UnsignedInt)nx, [xp, nx]() { return xpText( xp, nx ); } );
+		const Int rsz = S( 13 ), rw = drawRank( "ps.rk", 0, 0, 0, rsz, me.rank, 13, FALSE, TRUE );
+		Int x = GXOwnLook::centreStart( halves[1].x, halves[1].w, isz + gap + tw( v ) + (rw > 0 ? S( 10 ) + rw : 0) );
+		drawIcon( OI_XP, x, iy, isz );
+		x += isz + gap;
+		put( v, x, vy, white() );
+		drawRank( "ps.rk", 0, x + tw( v ) + S( 10 ), row.y + (row.h - rsz) / 2, rsz, me.rank, 13, FALSE );
+	}
+}
+
+/// The power meter under the row (PlayerPowerBar). Retail's own bar is a window InGameUI shows again every frame, so
+/// it is hidden here every frame, before the windows paint; the usage bar is ours, in its place: how much of the power
+/// made is in use, green, yellow from nine tenths, red when the base uses more than it makes (GXOwnLook).
+static void drawOwnPowerBar( const Row &me )
+{
+	GameWindow *pw = barChild( BW_POWER );
+	if (pw == nullptr || s_set.playerPowerBar == POWERBAR_OLD)
+		return;
+	pw->winHide( TRUE );
+	if (s_set.playerPowerBar != POWERBAR_USAGE)
+		return;
+	const Rect r = screenRect( pw );
+	const Int h = max( 3, S( 6 ) );
+	if (r.w <= S( 8 ) || r.h <= 0)
+		return;
+	const Rect track = { r.x, r.y + (r.h - h) / 2, r.w, h };
+	fill( Rect{ track.x - 1, track.y - 1, track.w + 2, track.h + 2 }, navyDeep( 255 ) );
+	box( Rect{ track.x - 1, track.y - 1, track.w + 2, track.h + 2 }, steelDim() );
+	if (!me.grid)
+		return;
+	const GXOwnLook::PowerState st = GXOwnLook::powerState( me.use, me.prod );
+	const Color c = st == GXOwnLook::POWER_OVER ? red()
+		: (st == GXOwnLook::POWER_NEAR ? GameMakeColor( 240, 200, 80, 255 ) : GameMakeColor( 88, 200, 104, 255 ));
+	fill( track.x, track.y, GXOwnLook::powerFill( track.w, me.use, me.prod ), track.h, c );
+}
+
+/// The player's own picture in the portrait box while nothing is selected (PlayerPicture: its width over its height,
+/// times 1000). A launcher puts it in the user's Textures folder as GXOwnPicture.tga, stretched over a 512 square; here
+/// it is cropped back so it fills the box unsquashed (GXOwnLook::coverCrop). Looked for once per run.
+static void drawOwnPicture()
+{
+	if (s_set.playerPicture <= 0 || TheInGameUI == nullptr || TheInGameUI->getSelectCount() > 0)
+		return;
+	static Image *s_pic = nullptr;
+	static Bool s_picLooked = FALSE;
+	if (!s_picLooked)
+	{
+		s_picLooked = TRUE;
+		AsciiString path;
+		path.format( USER_TGA_DIR_PATH, TheGlobalData ? TheGlobalData->getPath_UserData().str() : "" );
+		path.concat( "GXOwnPicture.tga" );
+		if (TheFileSystem != nullptr && TheFileSystem->doesFileExist( path.str() ))
+		{
+			s_pic = newInstance( Image );
+			ICoord2D size = { 512, 512 };
+			s_pic->setName( "GXOwnPicture" );
+			s_pic->setFilename( "GXOwnPicture.tga" );
+			s_pic->setTextureWidth( 512 );
+			s_pic->setTextureHeight( 512 );
+			s_pic->setImageSize( &size );
+		}
+	}
+	const Rect r = screenRect( barChild( BW_RIGHTHUD ) );
+	if (s_pic == nullptr || r.w <= S( 12 ) || r.h <= S( 12 ))
+		return;
+	const Rect in = { r.x + S( 3 ), r.y + S( 3 ), r.w - S( 6 ), r.h - S( 6 ) };
+	const GXOwnLook::Crop c = GXOwnLook::coverCrop( s_set.playerPicture, in.w, in.h );
+	Region2D uv;
+	uv.lo.x = c.u0;
+	uv.lo.y = c.v0;
+	uv.hi.x = c.u1;
+	uv.hi.y = c.v1;
+	s_pic->setUV( &uv );
+	TheDisplay->drawImage( s_pic, in.x, in.y, in.x + in.w, in.y + in.h, 0xFFFFFFFF );
+	box( in, steel() );
+}
 /// My economy on ONE row with the $ box:
 /// INCOME and POWER to its left, ARMY and XP to its right, the same height and plate as the money's, so
 /// the money sits IN the line instead of under it. A bar with no money box gets the row on top of the command window.
@@ -4007,6 +4153,11 @@ static void drawOwnStrip( const Row &me )
 	{
 		plate( halves[i], TRUE, TRUE );
 		addHit( halves[i], H_BLOCK, 0, -1 );
+	}
+	if (ownIconsOn())
+	{
+		drawOwnStripIcons( me, row, halves );
+		return;
 	}
 	// ONE shared baseline for every label and value: the 16 px
 	// values are centred in the row and each 11 px label sits on the value's baseline - bottoms of the two text boxes
@@ -4190,6 +4341,15 @@ static void drawOwnMoney( const Row &me )
 	const Int vy = mo.y + (mo.h - th( 16 )) / 2, ly = vy + th( 16 ) - th( 11 ) - S( 1 );
 	DisplayString *hd = fixed( "ps.cash", 11, TRUE, L"CASH" );
 	DisplayString *v = number( "ps.cashv", 0, 16, TRUE, me.cash );
+	if (ownIconsOn())
+	{
+		const Int isz = min( S( 20 ), mo.h - S( 6 ) );
+		const Int ix = GXOwnLook::centreStart( mo.x, mo.w, isz + S( 7 ) + S( 11 ) + tw( v ) );
+		drawIcon( OI_CASH, ix, mo.y + (mo.h - isz) / 2, isz );
+		put( fixed( "ps.dollar", 16, TRUE, L"$" ), ix + isz + S( 7 ), vy, white() );
+		put( v, ix + isz + S( 7 ) + S( 11 ), vy, white() );
+		return;
+	}
 	const Int total = tw( hd ) + S( 7 ) + S( 11 ) + tw( v );
 	const Int x = mo.x + (mo.w - total) / 2;
 	put( hd, x, ly, label() );
@@ -4741,7 +4901,10 @@ static void underWindows( Bool overlayHidden )
 	drawBarPlates();
 	const Row *me = ownRow();
 	if (s_set.playerStrip && me != nullptr)
+	{
 		drawOwnStrip( *me );
+		drawOwnPowerBar( *me );
+	}
 }
 
 /// After the windows (InGameUI::postWindowDraw, through draw()): the player overlays. Rows, panels and the economy row
@@ -4762,6 +4925,7 @@ static Bool drawPlayerMode()
 	if (s_set.playerStrip && ownRow() != nullptr)
 		drawOwnMoney( *ownRow() );
 	drawGeneralButton();
+	drawOwnPicture();
 	drawTrayFrames();
 	if (TheInGameUI->isQuitMenuVisible())
 		return TRUE;
@@ -5328,6 +5492,9 @@ static void act( const Hit &h )
 			s_set.playerStrip = keep.playerStrip;
 			s_set.playerTabBoard = keep.playerTabBoard;
 			s_set.playerSoloMaps = keep.playerSoloMaps;
+			s_set.playerIcons = keep.playerIcons;
+			s_set.playerPowerBar = keep.playerPowerBar;
+			s_set.playerPicture = keep.playerPicture;
 			for (Int i = 0; i < MAX_SLOTS; ++i)
 				s_hidden[i] = FALSE;
 			saveSettings();

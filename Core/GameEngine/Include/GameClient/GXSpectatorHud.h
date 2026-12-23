@@ -79,6 +79,11 @@ inline void minimapBox( int size, int &w, int &h )
 	h = kH[clampMinimapSize( size )];
 }
 
+/// The power meter under the player's economy row (PlayerPowerBar=0/1/2): retail's own bar, a slim bar that fills by
+/// power used out of power made, or none (the row's figure already says it).
+enum PowerBar { POWERBAR_OLD, POWERBAR_USAGE, POWERBAR_OFF };
+inline int clampPowerBar( int v ) { return v < POWERBAR_OLD ? POWERBAR_OLD : (v > POWERBAR_OFF ? POWERBAR_OFF : v); }
+
 struct Settings
 {
 	bool generalsx;					///< SpectatorUI=generalsx; anything else, or absent, is legacy. The ONE switch: it
@@ -91,8 +96,14 @@ struct Settings
 	bool playerSoloMaps;		///< PlayerHudInSoloMaps: the player look in a single-player map too (playerLookGame). Off unless the
 													///< player writes it: no panel has a row for it, so writeSettings leaves that line alone
 	int minimapSize;				///< SpectatorMinimapSize: MinimapSize
+	// The player's picture look. A launcher writes these three; no panel has a row for them, so writeSettings leaves
+	// their lines alone, and without them the row is Vanguard's own.
+	bool playerIcons;				///< PlayerHudIcons: the economy row wears pictures for its words, its figures centred
+	int playerPowerBar;			///< PlayerPowerBar: PowerBar
+	int playerPicture;				///< PlayerPicture: the player's own picture in the portrait box while nothing is
+													///< selected; its width over its height, times 1000 (0 = none)
 	Settings() : generalsx( false ), opacity( OPACITY_DEFAULT ), hideDead( false ), playerStrip( true ), playerTabBoard( true ),
-		playerSoloMaps( false ), minimapSize( MINIMAP_MEDIUM )
+		playerSoloMaps( false ), minimapSize( MINIMAP_MEDIUM ), playerIcons( false ), playerPowerBar( POWERBAR_OLD ), playerPicture( 0 )
 	{
 		for (int i = 0; i < SHOW_COUNT; ++i)
 			show[i] = showDefault( i );
@@ -169,6 +180,12 @@ inline Settings parseSettings( const std::string &iniText )
 				s.playerTabBoard = parseIntOr( value, s.playerTabBoard ? 1 : 0 ) != 0;
 			else if (equalsNoCase( key, "PlayerHudInSoloMaps" ))
 				s.playerSoloMaps = parseIntOr( value, s.playerSoloMaps ? 1 : 0 ) != 0;
+			else if (equalsNoCase( key, "PlayerHudIcons" ))
+				s.playerIcons = parseIntOr( value, s.playerIcons ? 1 : 0 ) != 0;
+			else if (equalsNoCase( key, "PlayerPowerBar" ))
+				s.playerPowerBar = clampPowerBar( parseIntOr( value, s.playerPowerBar ) );
+			else if (equalsNoCase( key, "PlayerPicture" ))
+				s.playerPicture = parseIntOr( value, s.playerPicture ) > 0 ? parseIntOr( value, s.playerPicture ) : 0;
 			else if (equalsNoCase( key, "SpectatorMinimapSize" ))
 				s.minimapSize = clampMinimapSize( parseIntOr( value, s.minimapSize ) );
 			else

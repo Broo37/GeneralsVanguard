@@ -99,6 +99,7 @@
 #include "GameLogic/Module/BattlePlanUpdate.h"
 #include "GameLogic/Module/ProductionUpdate.h"
 #include "GameLogic/VictoryConditions.h"
+#include "GameLogic/GXHiccupProbe.h"
 
 #include "GameNetwork/GameInfo.h"
 #include "GameLogic/GXRules/GXRuleBank.h"	// gxRuleTierOf + the tier filter
@@ -677,9 +678,13 @@ BuildListInfo *Player::addToPriorityBuildList(AsciiString templateName, Coord3D 
 void Player::update()
 {
 	if (m_ai)
+	{
+		gxhiccup::Scope gxScope("ai-player", nullptr, m_side.str());
 		m_ai->update();
+	}
 
 	// Allow the teams this player owns to update themselves.
+	gxhiccup::Scope gxTeams("team-scripts", nullptr, m_side.str());
 	for( PlayerTeamList::iterator it = m_playerTeamPrototypes.begin(); it != m_playerTeamPrototypes.end(); ++it )
 	{
 		for( DLINK_ITERATOR<Team> iter = (*it)->iterate_TeamInstanceList(); !iter.done(); iter.advance() )

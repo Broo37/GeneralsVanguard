@@ -46,6 +46,7 @@
 #include "GameLogic/SidesList.h"
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/Weapon.h"
+#include "GameLogic/GXHiccupProbe.h"
 
 extern void addIcon(const Coord3D *pos, Real width, Int numFramesDuration, RGBColor color);
 
@@ -370,7 +371,7 @@ void AI::reset()
 void AI::update()
 {
 	// Do pathfinding.
-	m_pathfinder->processPathfindQueue();
+	{ gxhiccup::Scope gxScope("ai-part", nullptr, "route queue"); m_pathfinder->processPathfindQueue(); }
 
 	// run player updates
 	{

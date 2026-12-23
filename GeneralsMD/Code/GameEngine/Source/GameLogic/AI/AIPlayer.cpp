@@ -76,6 +76,7 @@
 // the face-front arm's per-tick time: the door turn here and the defence facing in AISkirmishPlayer.cpp, one sum
 GX_HOOK_STATS_DEFINE(gxFaceFrontHook, "face_front");
 #include "GameNetwork/GameInfo.h"
+#include "GameLogic/GXHiccupProbe.h"
 #include "Lib/trig.h"	// GeneralsX: deterministic Sin/Cos - see WWMath/gamemath.h
 
 // GeneralsX: The AI tests a structure spot as standing ON THE GROUND. Its spot searches move a
@@ -4730,17 +4731,17 @@ void AIPlayer::update()
 {
 	//USE_PERF_TIMER(AIPlayer_update)
 
-	doBaseBuilding();		// See if it's time to build another building.
+	{ gxhiccup::Scope gxScope("ai-step", nullptr, "doBaseBuilding"); doBaseBuilding(); }		// See if it's time to build another building.
 
-	checkReadyTeams(); // See if any teams are ready to start.
+	{ gxhiccup::Scope gxScope("ai-step", nullptr, "checkReadyTeams"); checkReadyTeams(); } // See if any teams are ready to start.
 
-	checkQueuedTeams(); // See if any teams are complete.
+	{ gxhiccup::Scope gxScope("ai-step", nullptr, "checkQueuedTeams"); checkQueuedTeams(); } // See if any teams are complete.
 
-	doTeamBuilding(); // See if it's time to start another team.
+	{ gxhiccup::Scope gxScope("ai-step", nullptr, "doTeamBuilding"); doTeamBuilding(); } // See if it's time to start another team.
 
-	doUpgradesAndSkills(); // See if it's time to build an upgrade or buy a skill.
+	{ gxhiccup::Scope gxScope("ai-step", nullptr, "doUpgradesAndSkills"); doUpgradesAndSkills(); } // See if it's time to build an upgrade or buy a skill.
 
-	updateBridgeRepair(); // Handle any bridge repairs.
+	{ gxhiccup::Scope gxScope("ai-step", nullptr, "updateBridgeRepair"); updateBridgeRepair(); } // Handle any bridge repairs.
 
 }
 

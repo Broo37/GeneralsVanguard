@@ -4103,9 +4103,9 @@ static void drawSymbolTest()
 	static const wchar_t *const SYMBOLS = L"\uF0E7  \uF155  \uF0D6  \uF005  \uF132  \uF013  \uF071  \uF0E4  \uE0B0";
 	DisplayString *label = fixed( "st.label", 13, TRUE, L"SYMBOL TEST" );
 	DisplayString *big = fixed( "st.big", 26, FALSE, SYMBOLS );
-	DisplayString *small = fixed( "st.small", 14, FALSE, SYMBOLS );
+	DisplayString *little = fixed( "st.small", 14, FALSE, SYMBOLS );
 	const Int pad = S( 10.0f );
-	const Int w = max( tw( big ), max( tw( small ), tw( label ) ) ) + 2 * pad;
+	const Int w = max( tw( big ), max( tw( little ), tw( label ) ) ) + 2 * pad;
 	const Int h = th( 13 ) + th( 26 ) + th( 14 ) + 4 * pad;
 	const Int x = (TheDisplay->getWidth() - w) / 2;
 	const Int y = TheDisplay->getHeight() / 5;
@@ -4115,7 +4115,7 @@ static void drawSymbolTest()
 	row += th( 13 ) + pad;
 	putC( big, x + w / 2, row, white() );
 	row += th( 26 ) + pad;
-	putC( small, x + w / 2, row, white() );
+	putC( little, x + w / 2, row, white() );
 }
 
 /// The player's own picture in the portrait box while nothing is selected (PlayerPicture: its width over its height,

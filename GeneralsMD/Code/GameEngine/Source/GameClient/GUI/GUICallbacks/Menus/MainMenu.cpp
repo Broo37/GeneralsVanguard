@@ -260,90 +260,46 @@ static void showSelectiveButtons( Int show )
 }
 
 // Sign-in prompt on Online: clicking Online while signed out opens the browser on the OAuth page; saying no
-// does not open the lobby. The decision is GXOnlineGate.h (scripts/test/online-gate-test.cpp covers it).
-// GameWinMsgBoxFunc is a bare void(*)() with no user data, so the intent lives in a file static.
+// does not open the lobby. GXLoginFlow owns the sign-in and what follows it; this file shows its boxes and opens the lobby
+// when it says so. NO NOTES ABOUT A SIGN-IN HERE: the ones this file used to keep outlived what they were about.
 
-// GXOnlineGate mirrors GXLoginState so its decision can be unit-tested without dragging the engine
-// into the test TU. Pin the two together: adding or reordering a state in either is a COMPILE
-// ERROR here rather than a gate that quietly decides the wrong thing.
-static_assert((int)GXOnlineGate::LOGIN_IDLE      == (int)GX_LOGIN_IDLE,      "GXOnlineGate drifted from GXLoginState");
-static_assert((int)GXOnlineGate::LOGIN_WAITING   == (int)GX_LOGIN_WAITING,   "GXOnlineGate drifted from GXLoginState");
-static_assert((int)GXOnlineGate::LOGIN_OK        == (int)GX_LOGIN_OK,        "GXOnlineGate drifted from GXLoginState");
-static_assert((int)GXOnlineGate::LOGIN_FAILED    == (int)GX_LOGIN_FAILED,    "GXOnlineGate drifted from GXLoginState");
-static_assert((int)GXOnlineGate::LOGIN_TIMEOUT   == (int)GX_LOGIN_TIMEOUT,   "GXOnlineGate drifted from GXLoginState");
-static_assert((int)GXOnlineGate::LOGIN_CANCELLED == (int)GX_LOGIN_CANCELLED, "GXOnlineGate drifted from GXLoginState");
-
-static Bool s_openLobbyAfterLogin = FALSE;
-
-// GeneralsX: The refusal box, deferred by one frame. See gxShowSignInRefusal.
+// GeneralsX: A refusal box, deferred by one frame. See gxShowBaseAssetsRefusal.
 static Bool          s_showRefusalPending = FALSE;
 static UnicodeString s_pendingRefusalBody;
 // GeneralsX: The deferral now carries more than one kind of refusal, so
 // the title travels with the body instead of being hardcoded at the drain.
 static UnicodeString s_pendingRefusalTitle;
 
-// A refusal is recorded so the modal does not reappear on every Online press; declining forever is supported
-// (/login in the lobby links an account later). Persisted so a daily player is not asked daily; cached in a static.
-static const char * const GX_PREF_SIGN_IN_DECLINED = "GXSignInDeclined";
-static Bool s_signInDeclinedLoaded = FALSE;
-static Bool s_signInDeclined = FALSE;
-
-static Bool gxSignInDeclined()
-{
-	if (!s_signInDeclinedLoaded)
-	{
-		OptionPreferences pref;
-		s_signInDeclined = pref.getBool(GX_PREF_SIGN_IN_DECLINED, FALSE);
-		s_signInDeclinedLoaded = TRUE;
-	}
-	return s_signInDeclined;
-}
-
-static void gxRememberSignInDeclined()
-{
-	s_signInDeclined = TRUE;
-	s_signInDeclinedLoaded = TRUE;
-
-	// OptionPreferences' constructor loads the file first, so this is a read-modify-write and
-	// does not clobber anything else in Options.ini.
-	OptionPreferences pref;
-	pref.setBool(GX_PREF_SIGN_IN_DECLINED, TRUE);
-	pref.write();
-}
-
 static void gxEnterOnlineLobby()
 {
+	buttonPushed = TRUE;	// no click on this menu counts any more: the push waits for its shutdown animation
 	TheShell->push( "Menus/WOLCustomLobby.wnd" );
 }
 
 // ONLINE IS SIGN-IN ONLY: other players see your name and add you as a friend. NETWORK is untouched.
-// Show the specific reason and always drain the queue: only the lobby consumes GXLoginFlow's queued text,
-// and an undrained line would survive into the next attempt.
-static void gxShowSignInRefusal( const UnicodeString &fallbackBody )
+// Says why the lobby does not open. The flow's own line comes first when there is one ("Could not open your browser."); the
+// queue is drained either way, or the line would survive into the next attempt.
+static void gxShowSignInRefusal( const UnicodeString &fallback )
 {
-	UnicodeString queued;
-	Color queuedColor = 0;
-	const Bool haveQueued = GXLoginFlow::takeMessage(&queued, &queuedColor);
-
 	UnicodeString body;
-	if (haveQueued && !queued.isEmpty())
+	Color color = 0;
+	if (!GXLoginFlow::takeMessage(&body, &color) || body.isEmpty())
+		body = fallback;
+	body.concat(L"\n");
+	UnicodeString title;
+	if (GXOnlineGate::mayEnter(GXLoginFlow::held()))
 	{
-		// The specific reason, plus the one instruction it does not carry.
-		body = queued;
-		body.concat(L"\n");
-		body.concat(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GXSignInRetryHint",
-			L"NETWORK works without an account."));
+		// Their old sign-in still gets them in, so they must not read that they are locked out.
+		title = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GXSignInNotRenewedTitle", L"Not renewed");
+		body.concat(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GXSignInOldStillGood",
+			L"Your old sign-in still works for Online."));
 	}
 	else
 	{
-		body = fallbackBody;
+		title = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GXSignInNeededTitle", L"Sign in needed");
+		body.concat(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GXSignInRetryHint", L"NETWORK works without an account."));
 	}
-
-	// Queue the refusal rather than open a message box from inside one: the second box's winSetModal()
-	// overwrites the shared MsgBoxCallbacks struct and destroying the first strands the modal stack.
-	s_pendingRefusalBody = body;
-	s_pendingRefusalTitle = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GXSignInNeededTitle", L"Sign in needed");
-	s_showRefusalPending = TRUE;
+	MessageBoxOk(title, body, nullptr);
 }
 
 // No network game without the base Generals archives: Zero Hour's maps reference base-game art, and a peer that
@@ -353,6 +309,8 @@ static Bool gxNetworkPlayNeedsBaseAssets()
 	return TheTerrainVisual != nullptr && !TheTerrainVisual->isEveryBridgeModelAvailable();
 }
 
+// Shown by MainMenuUpdate one frame later, never from inside another box: the second box's winSetModal() overwrites the shared
+// MsgBoxCallbacks struct and destroying the first strands the modal stack.
 static void gxShowBaseAssetsRefusal()
 {
 	s_pendingRefusalTitle = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GXBaseAssetsMissingTitle",
@@ -365,63 +323,16 @@ static void gxShowBaseAssetsRefusal()
 	s_showRefusalPending = TRUE;
 }
 
-static void gxSignInRefused()
-{
-	// The repeat wording is not decoration: somebody who already said no once is being told the
-	// same thing again, and the useful sentence for them is where to go instead.
-	gxShowSignInRefusal(gxSignInDeclined()
-		? TheGameText->FETCH_OR_SUBSTITUTE("GUI:GXSignInStillNeeded",
-			L"Online still needs an account. NETWORK works without one.")
-		: TheGameText->FETCH_OR_SUBSTITUTE("GUI:GXSignInNeeded",
-			L"Online needs an account so other players know who you are.\n"
-			L"NETWORK works without one."));
-}
+// Every sign-in box answers here. Only recorded: GXLoginFlow::menuNext() acts on it once the box is gone.
+static void gxSignInYesCallback() { GXLoginFlow::answer(TRUE); }
+static void gxSignInNoCallback() { GXLoginFlow::answer(FALSE); }
 
-// A login that got as far as opening a browser and then did not finish. Says which of the three
-// things happened, because "it did not work" is the least useful sentence available and the player
-// is the only one who can tell a cancel from a timeout.
-static void gxSignInFailed( GXLoginState st )
+// Is the player on the main menu itself: nothing open over it, nothing on its way to another screen?
+static Bool gxMainMenuIsFree()
 {
-	UnicodeString body;
-	switch (st)
-	{
-		case GX_LOGIN_TIMEOUT:
-			body = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GXSignInTimedOut",
-				L"That sign-in ran out of time.\nPress Online to try again.");
-			break;
-		case GX_LOGIN_CANCELLED:
-			body = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GXSignInCancelled",
-				L"Sign-in was cancelled, so Online is still closed.\nNETWORK works without one.");
-			break;
-		default:
-			body = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GXSignInFailed",
-				L"That sign-in did not complete, so Online is still closed.\n"
-				L"Press Online to try again.");
-			break;
-	}
-
-	gxShowSignInRefusal(body);
-}
-
-static void gxSignInYesCallback()
-{
-	// start() queues its own line on failure and returns FALSE.
-	if (GXLoginFlow::start())
-	{
-		s_openLobbyAfterLogin = TRUE;
-		return;
-	}
-	// A login that could not START is not a reason to let somebody into a lobby they cannot be
-	// identified in. This used to fall through to gxEnterOnlineLobby().
-	gxSignInRefused();
-}
-
-static void gxSignInNoCallback()
-{
-	// Still recorded, so the refusal above can tell "asked once" from "asked again". It no longer
-	// grants entry: declining Online now means not playing Online.
-	gxRememberSignInDeclined();
-	gxSignInRefused();
+	WindowLayout *options = TheShell->getOptionsLayout(FALSE);
+	return TheWindowManager->winGetModal() == nullptr && (options == nullptr || options->isHidden())
+		&& !dontAllowTransitions && !campaignSelected && !startGame && !isShuttingDown;
 }
 
 static void quitCallback()
@@ -911,6 +822,10 @@ void MainMenuInit( WindowLayout *layout, void *userData )
 //-------------------------------------------------------------------------------------------------
 void MainMenuShutdown( WindowLayout *layout, void *userData )
 {
+	// Every way off this menu while it is up comes through here (Shell::push, pop, hideShell). A sign-in still open in the browser counts when
+	// it finishes, but opens nothing over the next screen: the Online lobby deletes the LAN room's TheLAN.
+	GXLoginFlow::leftMenu();
+
 	if (!startGame)
 		isShuttingDown = TRUE;
 	if (fallbackCreditLabel)
@@ -1074,8 +989,7 @@ void DownloadMenuUpdate( WindowLayout *layout, void *userData );
 void MainMenuUpdate( WindowLayout *layout, void *userData )
 {
 	// GeneralsX: Drain the deferred sign-in refusal here, one frame after
-	// the Yes/No box asked for it, so that box is gone before this one is created. See
-	// gxShowSignInRefusal for what opening it inline did to the modal stack.
+	// it was asked for. See gxShowBaseAssetsRefusal for what opening it inline did to the modal stack.
 	if( s_showRefusalPending )
 	{
 		s_showRefusalPending = FALSE;
@@ -1086,12 +1000,6 @@ void MainMenuUpdate( WindowLayout *layout, void *userData )
 
 	if( TheGameLogic->isInGame() && !TheGameLogic->isInShellGame() )
 	{
-		// GeneralsX: A pending "open the lobby once the login lands" is
-		// scoped to the menu the player asked from. If they started a match while the browser was
-		// still open, that intent is stale, and honouring it when the match ends would drop them
-		// on a screen they did not ask for minutes earlier. The login itself still completes and
-		// still counts - only the navigation is abandoned.
-		s_openLobbyAfterLogin = FALSE;
 		return;
 	}
 
@@ -1117,38 +1025,23 @@ void MainMenuUpdate( WindowLayout *layout, void *userData )
 	}
 #endif
 
-	// After the player signs in via the browser, carry them into the lobby when the login lands. Watched here
-	// because GXLoginFlow does not know which screen is on top.
-	// Must stay BELOW the in-game guard: Shell::update() runs every layout on the stack,
-	// so a mid-match login would push the lobby.
-	if (s_openLobbyAfterLogin)
+	// What the player's answer or a finished sign-in leads to. BELOW the in-game guard: Shell::update() runs every layout on
+	// the stack. Leaving this menu for another screen is MainMenuShutdown's leftMenu().
+	switch (GXLoginFlow::menuNext(gxMainMenuIsFree()))
 	{
-		// GeneralsX: A FAILED LOGIN NO LONGER OPENS THE LOBBY.
-		//
-		// The button refused you and this let you through one click later. Found by cross-model
-		// review; the comment that justified it was the most dangerous part, because it read as a
-		// deliberate exemption a later reader would respect.
-		//
-		// The decision now comes from GXOnlineGate, which the ONLINE button also asks, so the two
-		// cannot drift apart again - and it is covered by scripts/test/online-gate-test.cpp,
-		// because nothing else in this repository can see a menu callback.
-		const GXLoginState st = GXLoginFlow::state();
-		const GXOnlineGate::Decision decision = GXOnlineGate::afterLogin(
-			(GXOnlineGate::LoginState)st, GXPlayerIdentity::hasVerifiedIdentity() != FALSE);
-
-		if (decision == GXOnlineGate::DECISION_ENTER)
-		{
-			s_openLobbyAfterLogin = FALSE;
+		case GXOnlineGate::NEXT_LOBBY:
 			gxEnterOnlineLobby();
 			return;
-		}
-		if (decision == GXOnlineGate::DECISION_REFUSE)
-		{
-			s_openLobbyAfterLogin = FALSE;
-			gxSignInFailed(st);
+		case GXOnlineGate::NEXT_SAY_NEEDED:
+			gxShowSignInRefusal(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GXSignInNeeded",
+				L"Online needs an account."));
 			return;
-		}
-		// DECISION_WAIT: the browser is still open. Fall through and keep waiting.
+		case GXOnlineGate::NEXT_SAY_NOT_DONE:
+			gxShowSignInRefusal(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GXSignInFailed",
+				L"That sign-in did not work. Press Online to try again."));
+			return;
+		case GXOnlineGate::NEXT_NOTHING:
+			break;
 	}
 
 	if(DontShowMainMenu && justEntered)
@@ -1835,37 +1728,29 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 
 				// Decide before touching transition state: the retail preamble is one-way (buttonPushed = TRUE, transition
 				// reversal ends with winHide(TRUE)), and the sign-in gate has no recovery, so a refusal would leave the menu hidden.
-				// Ask once if there is no verified identity; the gate ignores gxSignInDeclined() so a refusal is no bypass.
-				const GXOnlineGate::Decision gate = GXOnlineGate::onOnlinePressed(
-					(GXOnlineGate::LoginState)GXLoginFlow::state(),
-					GXPlayerIdentity::hasVerifiedIdentity() != FALSE);
-
-				if (gate != GXOnlineGate::DECISION_ENTER)
+				const GXOnlineGate::Press press = GXLoginFlow::onlinePressed();
+				if (press != GXOnlineGate::PRESS_ENTER)
 				{
-					if (gate == GXOnlineGate::DECISION_WAIT)
+					// Two short lines each: what it is about, and what Yes and No do.
+					UnicodeString title = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GXSignInTitle", L"Sign in?");
+					UnicodeString body = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GXSignInPrompt",
+						L"Online needs an account so players know who you are.\n"
+						L"Your browser will open - approve it, then come back.");
+					if (press == GXOnlineGate::PRESS_ASK_PAGE_AGAIN)
 					{
-						// Their browser is already open. Asking again would start a second flow and
-						// invalidate the first one's nonce.
-						MessageBoxOk(
-							TheGameText->FETCH_OR_SUBSTITUTE("GUI:GXSignInWaitTitle", L"Signing in"),
-							TheGameText->FETCH_OR_SUBSTITUTE("GUI:GXSignInWait",
-								L"Your browser is open. Finish there, then come back."),
-							nullptr);
+						title = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GXSignInWaitTitle", L"Signing in");
+						body = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GXSignInWaitAgain",
+							L"Finish on the browser page, then come back.\n"
+							L"Page closed? Press Yes to open it again.");
 					}
-					else
+					else if (press == GXOnlineGate::PRESS_ASK_RENEW)
 					{
-						// GeneralsX: THIS COPY MUST FIT THE STOCK PANEL.
-						// MessageBoxYesNo passes -1,-1,-1,-1 to gogoMessageBox (MessageBox.cpp:61)
-						// and the retail box does not grow, so the previous five-line body was
-						// drawn with its first line under the title and its last line - the one
-						// saying you could play without signing in - never drawn at all.
-						MessageBoxYesNo(
-							TheGameText->FETCH_OR_SUBSTITUTE("GUI:GXSignInTitle", L"Sign in?"),
-							TheGameText->FETCH_OR_SUBSTITUTE("GUI:GXSignInPrompt",
-								L"Online needs an account so players know who you are.\n"
-								L"Your browser will open - approve it, then come back."),
-							gxSignInYesCallback, gxSignInNoCallback);
+						title = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GXSignInAgainTitle", L"Sign in again?");
+						body = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GXSignInAgainPrompt",
+							L"Your sign-in is running out and could end a match.\n"
+							L"Yes opens your browser. No goes in as you are.");
 					}
+					MessageBoxYesNo(title, body, gxSignInYesCallback, gxSignInNoCallback);
 					dropDown = DROPDOWN_NONE;
 					break;
 				}
@@ -1878,15 +1763,6 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 				// Online opens the relay lobby instead of the GameSpy chain, which can only end in "CANNOT CONNECT".
 				// WOLCustomLobby.wnd is Zero Hour's own Online lobby, driven from our relay (see WOLLobbyMenu.cpp).
 				// NetworkDirectConnect.wnd is still reachable from the LAN lobby.
-
-				// GeneralsX: Drop any pending post-login navigation before
-				// entering, or the lobby opens twice. Falling through here with a login still in
-				// flight is the GX_LOGIN_WAITING arm of the gate above - the player pressed Online
-				// again while their browser was open - and s_openLobbyAfterLogin is still set from
-				// the "Yes" that started it. Without this clear, MainMenuUpdate pushes
-				// WOLCustomLobby.wnd a second time the moment the login lands, and Shell::push()
-				// has no duplicate check that would swallow it.
-				s_openLobbyAfterLogin = FALSE;
 				gxEnterOnlineLobby();
 //				localAnimateWindowManager->reverseAnimateWindow();
 				dropDown = DROPDOWN_NONE;

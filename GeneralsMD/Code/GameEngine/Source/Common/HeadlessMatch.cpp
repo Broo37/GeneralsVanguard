@@ -169,7 +169,16 @@ public:
 			if (ret == RET_CRC_MISMATCH)
 				s_lobbyFailureReason = "join refused: build identity mismatch (SimID) - rebuild both peers from the same commit";
 			else
+			{
 				s_lobbyFailureReason.format("join failed, code %d", (Int)ret);
+				if (ret == RET_DEVICE_REFUSED)	// the sentence the player reads
+				{
+					AsciiString said;
+					said.translate(getErrorStringFromReturnType(ret));
+					s_lobbyFailureReason.concat(": ");
+					s_lobbyFailureReason.concat(said);
+				}
+			}
 			headlessLog("%s", s_lobbyFailureReason.str());
 		}
 	}
@@ -264,6 +273,21 @@ public:
 		// This is where setAccept()/unAccept() actually happens - handleSetAccept only calls
 		// through to here. Without this the host never registers that anyone is ready.
 		LANAPI::OnAccept(playerIP, status);
+#if defined(GX_TEST_INSTRUMENTS)
+		// device-switch-engine-test.sh "late": the switch is thrown the way LanGameOptionsMenu.cpp handleDevicesClick throws it, once the
+		// first guest has readied up, and that guest's ready flag is read back.
+		UnsignedInt devices = 0;
+		const char *dr = getenv("GX_TEST_DEVICES_REFUSED");
+		LANGameInfo *game = GetMyGame();
+		if (status && dr != nullptr && getenv("GX_TEST_DEVICES_LATE") != nullptr && AmIHost() && game != nullptr
+				&& GXDeviceRule::parse(dr, (Int)strlen(dr), &devices) && game->getGxDevicesRefused() != devices)
+		{
+			game->setGxDevicesRefused(devices);
+			RequestGameOptions(GenerateGameOptionsString(), true);
+			headlessLog("[GXDEVICES] this room now refuses devices 0x%x, with slot 1 seated and ready=%d (test instrument)", devices,
+				(Int)(game->getConstSlot(1) != nullptr && game->getConstSlot(1)->isAccepted()));
+		}
+#endif
 	}
 
 	virtual void OnHasMap( UnsignedInt playerIP, Bool status ) override
@@ -1181,6 +1205,15 @@ Bool HeadlessMatch::publishGameOptions()
 		game->setGxHostKey(hostCheatKey);
 		headlessLog("[GXHOSTCHEAT] lobby option HX=<key>: host cheats on (test instrument)");
 	}
+	// The device switch (GXDeviceRule.h) has no headless setting: a standing host takes every device. GX_TEST_DEVICES_REFUSED=<hex> is for
+	// scripts/test/device-switch-engine-test.sh; with GX_TEST_DEVICES_LATE=1 it is thrown when the first guest has readied up (OnAccept).
+	UnsignedInt devices = 0;
+	const char *dr = getenv("GX_TEST_DEVICES_REFUSED");
+	if (dr != nullptr && getenv("GX_TEST_DEVICES_LATE") == nullptr && GXDeviceRule::parse(dr, (Int)strlen(dr), &devices))
+	{
+		game->setGxDevicesRefused(devices);
+		headlessLog("[GXDEVICES] this room refuses devices 0x%x (test instrument)", devices);
+	}
 #endif
 
 	{
@@ -1766,9 +1799,9 @@ int HeadlessMatch::run()
 			const Transport::RelayGameListing *g = transport->getGameListing(i);
 			if (g == nullptr)
 				continue;
-			headlessLog("  room=%s host=%d.%d.%d.%d players=%d/%d name=\"%s\" map=\"%s\"",
+			headlessLog("  room=%s host=%d.%d.%d.%d players=%d/%d name=\"%s\" map=\"%s\" refuses=0x%x",
 				g->room, PRINTF_IP_AS_4_INTS(g->hostVirtualIP), g->players, g->slots,
-				g->name, g->map);
+				g->name, g->map, g->devicesRefused);
 		}
 		return (count > 0) ? 0 : 1;
 	}

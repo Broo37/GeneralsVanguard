@@ -30,6 +30,7 @@
 #include "GameClient/GXNickname.h"		// gxNormalizeNickname - see setNickname
 #include "GameClient/GXInputIdle.h"		// GXInputIdleSeconds - see sendPresence
 #include "GameNetwork/GXRelaySay.h"		// the operator's GXSAY sender token
+#include "GameNetwork/GXDeviceRule.h"	// this build's platform tag
 #include "GameNetwork/GXRelayIdentityWire.h"	// GX_FENCED_UNACKED_MAX, shared with the lobby transport
 #include "GameNetwork/networkutil.h"		// ResolveIP
 #include "GameNetwork/udp.h"
@@ -47,10 +48,6 @@ void gxHwSetFactsProvider( GXHwFactsFn fn )
 {
 	s_hwFacts = fn;
 }
-
-#if defined(__APPLE__)
-#include <TargetConditionals.h>	// TARGET_OS_IPHONE exists only after this, and only inside __APPLE__
-#endif
 
 //-------------------------------------------------------------------------------------------------
 GXLobbyPresence *TheGXLobbyPresence = NULL;
@@ -618,17 +615,7 @@ void GXLobbyPresence::sendTags( void )
 	}
 
 	// The platform tag is what paints the OS column beside each name.
-#if defined(_WIN32)
-	const char *plat = "W";
-// TARGET_OS_IPHONE, not GX_PLATFORM_IOS: nothing ever defined that, so an iPad
-// sent "M" here while its match transport (Transport::localPlatformTag) already sent "iP".
-#elif defined(__APPLE__) && TARGET_OS_IPHONE
-	const char *plat = "iP";
-#elif defined(__APPLE__)
-	const char *plat = "M";
-#else
-	const char *plat = "L";
-#endif
+	const char *plat = GXDeviceRule::localPlatform();
 	char line[64];
 	const Int len = snprintf(line, sizeof(line), "%s %s %s", GX_TAG_PLAT, m_room.str(), plat);
 	if (len > 0 && len < (Int)sizeof(line))

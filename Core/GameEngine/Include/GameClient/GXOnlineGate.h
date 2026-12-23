@@ -17,9 +17,12 @@
 */
 
 /*
-**	Who may open the Online lobby, decided once for two callers that must never disagree: the ONLINE button and the
-**	navigation after a login finishes (they once drifted into a bypass when login FAILED). Pure:
-**	scripts/test/online-gate-test.cpp. The enum MIRRORS GXLoginState; MainMenu.cpp static_asserts the two.
+**	Who may open the Online lobby, and what a sign-in leads to. Pure: the clocks and the attempt come in as arguments, so
+**	scripts/test/online-gate-test.cpp covers every case. GXLoginFlow holds the one Owner; the main menu only asks it.
+**
+**	THE GATE IS NOT THE LOCK. The relay decides who is let in, by its own clock. The clocks here only decide when to ASK for a
+**	new sign-in. A verified sign-in that is held always gets in after a No, however little time it seems to have left: this
+**	machine's clock may be wrong, and if it is right the lobby says "Sign in ... /login".
 */
 
 #pragma once
@@ -30,63 +33,104 @@
 namespace GXOnlineGate
 {
 
-/// Mirror of GXLoginState. Kept in step by static_assert at the call site.
-enum LoginState
-{
-	LOGIN_IDLE = 0,
-	LOGIN_WAITING,
-	LOGIN_OK,
-	LOGIN_FAILED,
-	LOGIN_TIMEOUT,
-	LOGIN_CANCELLED
-};
+// A sign-in is good for 30 days and only a bot's is renewed by itself. One that runs out during a match costs the player that
+// match (the relay drops a connection without an account), so Online asks for a new one while less than this is left.
+static const long long MIN_LEFT_S = 12 * 3600;
 
-enum Decision
+/// The sign-in this client holds.
+enum Held
 {
-	DECISION_WAIT,		///< a login is still in flight; do nothing and keep waiting
-	DECISION_ENTER,		///< signed in and usable: open the lobby
-	DECISION_REFUSE		///< stay on the main menu and say why
+	HELD_NONE,		///< none
+	HELD_SHORT,		///< one that will not last MIN_LEFT_S, or has run out
+	HELD_GOOD
 };
 
 /*
- * The decision, for the path that runs after a login attempt has been started.
- *
- * ENTER requires BOTH a successful flow AND a usable identity. GX_LOGIN_OK alone is not enough:
- * "the service answered" and "this client now holds an assertion it can prove" are different
- * claims, and an assertion that arrived but did not verify would otherwise open the lobby to
- * somebody the lobby cannot name. Every other state - failed, timed out, cancelled, or an idle
- * flow that never really started - refuses. There is deliberately no "failed, so let them in
- * anyway" arm; that arm WAS the bypass.
+ * expS: when it runs out in unix seconds, 0 = not known (or a bot's, renewed underneath): no rule.
+ * pcNowS: this PC's clock. realNowS: the PC clock when the sign-in was checked plus the time that has really passed since.
+ * They differ when the PC clock was changed; either one is enough to ask.
  */
-inline Decision afterLogin( LoginState state, bool hasVerifiedIdentity )
+inline Held judge( bool has, long long expS, long long pcNowS, long long realNowS )
 {
-	if (state == LOGIN_WAITING)
-		return DECISION_WAIT;
-
-	if (state == LOGIN_OK && hasVerifiedIdentity)
-		return DECISION_ENTER;
-
-	return DECISION_REFUSE;
+	if (!has)
+		return HELD_NONE;
+	return expS > 0 && (expS - pcNowS < MIN_LEFT_S || expS - realNowS < MIN_LEFT_S) ? HELD_SHORT : HELD_GOOD;
 }
 
-/*
- * The decision for the ONLINE button itself.
- *
- * Identity is the only thing that opens the lobby. It deliberately does NOT consult any
- * "previously declined" preference: a refusal that suppressed the gate would be a bypass wearing
- * a preference's clothes.
- */
-inline Decision onOnlinePressed( LoginState state, bool hasVerifiedIdentity )
+/// THE ONLY RULE THAT OPENS THE LOBBY, for every way there. A declined or failed attempt is never a way in by itself.
+inline bool mayEnter( Held h ) { return h != HELD_NONE; }
+
+/// The one attempt at signing in, as far as this file cares.
+enum Attempt
 {
-	if (hasVerifiedIdentity)
-		return DECISION_ENTER;
+	ATTEMPT_NONE,		///< none running: never started, failed, timed out or cancelled
+	ATTEMPT_WAITING,	///< the browser page is open
+	ATTEMPT_OK			///< finished: the sign-in held is the new one
+};
 
-	// Their browser is already open. Starting a second flow would invalidate the first one's nonce.
-	if (state == LOGIN_WAITING)
-		return DECISION_WAIT;
+/// What the ONLINE button does.
+enum Press
+{
+	PRESS_ENTER,			///< open the lobby
+	PRESS_ASK_SIGN_IN,		///< "Sign in?"
+	PRESS_ASK_RENEW,		///< "Sign in again?": Yes opens the page (the same one, if one is open), No goes in with the one held
+	PRESS_ASK_PAGE_AGAIN	///< "Page closed?": Yes opens the same page again, No keeps waiting
+};
 
-	return DECISION_REFUSE;
-}
+/// What the main menu does now.
+enum Next
+{
+	NEXT_NOTHING,
+	NEXT_LOBBY,				///< open the lobby
+	NEXT_SAY_NEEDED,		///< say that Online needs an account
+	NEXT_SAY_NOT_DONE		///< say that this sign-in did not work
+};
+
+/// What happens after the player's answer or the attempt. The only copy: the main menu keeps none.
+class Owner
+{
+public:
+	Press onlinePressed( Attempt a, Held h )
+	{
+		m_after = AFTER_NOTHING;
+		if (h == HELD_GOOD)
+			return PRESS_ENTER;
+		if (h == HELD_SHORT)
+			return PRESS_ASK_RENEW;
+		if (a != ATTEMPT_WAITING)
+			return PRESS_ASK_SIGN_IN;
+		m_after = AFTER_ATTEMPT;
+		return PRESS_ASK_PAGE_AGAIN;
+	}
+
+	/// Yes was pressed; `pageOpened` = the browser took the page.
+	void saidYes( bool pageOpened ) { m_after = pageOpened ? AFTER_ATTEMPT : AFTER_NO_PAGE; }
+	/// No to signing in means "not now". No to "Page closed?" means "I am still on it".
+	void saidNo() { if (!onAttempt()) m_after = AFTER_NO; }
+	/// The lobby is waiting for the attempt.
+	bool onAttempt() const { return m_after == AFTER_ATTEMPT; }
+	bool idle() const { return m_after == AFTER_NOTHING; }
+	/// The player left the main menu, or signed out. The attempt itself goes on; it opens nothing any more.
+	void forget() { m_after = AFTER_NOTHING; }
+
+	/// Asked every frame of the main menu. `menuFree`: nothing is open over it and it is not on its way elsewhere.
+	Next next( Attempt a, Held h, bool menuFree )
+	{
+		if (!menuFree || m_after == AFTER_NOTHING || (m_after == AFTER_ATTEMPT && a == ATTEMPT_WAITING))
+			return NEXT_NOTHING;
+		const After was = m_after;
+		// A page that could not be opened AGAIN is said once, and the attempt goes on: the first page may still be there.
+		m_after = was == AFTER_NO_PAGE && a == ATTEMPT_WAITING && !mayEnter(h) ? AFTER_ATTEMPT : AFTER_NOTHING;
+		// An attempt that did not finish says so, even to somebody whose old sign-in still gets them in on the next press.
+		if (mayEnter(h) && (was != AFTER_ATTEMPT || a == ATTEMPT_OK))
+			return NEXT_LOBBY;
+		return was == AFTER_NO ? NEXT_SAY_NEEDED : NEXT_SAY_NOT_DONE;
+	}
+
+private:
+	enum After { AFTER_NOTHING, AFTER_ATTEMPT, AFTER_NO, AFTER_NO_PAGE };
+	After m_after = AFTER_NOTHING;
+};
 
 }	// namespace GXOnlineGate
 

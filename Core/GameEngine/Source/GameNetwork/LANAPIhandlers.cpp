@@ -247,7 +247,17 @@ void LANAPI::handleGameAnnounce( LANMessage *msg, UnsignedInt senderIP )
 			game->setName(UnicodeString(GetWindowsWideCharFieldAsWchar(msg->GameInfo.gameName)));
 			addGame(game);
 		}
+		const Bool ours = (game == m_currentGame);
+		const AsciiString optionsBefore = ours ? GameInfoToAsciiString(game) : AsciiString("");
 		Bool success = ParseGameOptionsString(game,AsciiString(msg->GameInfo.options));
+		// GeneralsX: The options that said the host removed us can all be lost; its announce every 10 s says it too. Our own
+		// seat in this list must never just vanish: the next map message looked it up and crashed. Leaving comes before the
+		// flags below (OnPlayerLeave does nothing in a running game), and while the seat is only missing they are not ours.
+		if (success && ours && !leaveIfSeatGone(optionsBefore, TRUE) && m_seatMissingSince != 0)
+		{
+			game->setLastHeard(timeGetTime());
+			return;
+		}
 		// GeneralsX: Only a parsed announce updates the flags: the game we are in is kept on
 		// a failed parse, and must not become "in progress" (which stops every later announce, option and start)
 		// on the word of an announce whose options were refused.
@@ -805,6 +815,25 @@ void LANAPI::handleRequestJoin( LANMessage *msg, UnsignedInt senderIP, Bool viaR
 				}
 				OnChat(UnicodeString::TheEmptyString, m_localIP, sysMsg, LANAPIInterface::LANCHAT_SYSTEM);
 			}
+			// GeneralsX: DEVICE GATE (GXDeviceRule.h), the host's "Allow Android players" switch. Before the password, so a player
+			// this room does not take is told that instead of being asked for a password first. Only for a NEW seat: the switch
+			// never takes a seat from anyone, so the holder of one (reclaim) comes back whatever it says now.
+			char joinerPlat[GXDeviceRule::PLATFORM_MAX];
+			GXDeviceRule::readWire( msg->GameToJoin.platTag, msg->GameToJoin.plat, joinerPlat );
+			if (canJoin && reclaim < 0 && GXDeviceRule::refuses( m_currentGame->getGxDevicesRefused(), joinerPlat ))
+			{
+				reply.messageType            = LANMessage::MSG_JOIN_DENY;
+				reply.GameNotJoined.reason   = LANAPIInterface::RET_DEVICE_REFUSED;
+				reply.GameNotJoined.gameIP   = m_localIP;
+				reply.GameNotJoined.playerIP = senderIP;
+				CopyWcharToWindowsWideChar(reply.GameNotJoined.gameName, m_currentGame->getName().str(),
+					ARRAY_SIZE(reply.GameNotJoined.gameName) - 1);
+				canJoin = false;
+
+				fprintf(stderr, "[LAN] join refused from %d.%d.%d.%d: platform \"%s\", this room refuses devices 0x%x\n",
+					PRINTF_IP_AS_4_INTS(senderIP), joinerPlat, m_currentGame->getGxDevicesRefused());
+				fflush(stderr);
+			}
 			// LOBBY PASSWORD GATE, enforced here in the host inbound handler: a prompt on the joining machine protects
 			// nothing. Runs after the SimID check and before the name and slot scans, so a refused joiner never reaches
 			// setSlot. NEEDS_PASSWORD is the honest first knock and is answered automatically; only BAD_PASSWORD
@@ -1347,6 +1376,7 @@ void LANAPI::handleJoinAccept( LANMessage *msg, UnsignedInt senderIP )
 				// cannot launch us on its admin or host-cheat stamps.
 				m_lastStartNonceProcessed = (msg->GameJoined.startNonceTag == STARTNONCE_WIRE_TAG) ? msg->GameJoined.startNonce : 0;
 				m_roomId = msg->GameJoined.roomId;	// this room's starts must carry it (handleGameStart)
+				m_seatMissingSince = 0;
 
 				// GeneralsX: The host's camera height limits, learned in the
 				// lobby. Adopted here rather than only at GAME_START so the pair is known while the
@@ -2196,11 +2226,11 @@ void LANAPI::handleGameStart( LANMessage *msg, UnsignedInt senderIP )
 		// GeneralsX: (desync-commander-1123 H2) The start names the setup it starts; a lobby copy that
 		// hashes otherwise is stale and OnGameStart refuses rather than desync everyone at the first CRC check.
 		m_gxStartSetupStale = (msg->GameStart.setupTag != STARTSETUP_WIRE_TAG)
-			|| (msg->GameStart.setupHash != gxStartSetupHashOf(*m_currentGame));
+			|| (msg->GameStart.setupHash != gxStartRosterHashOf(*m_currentGame));	// and the roster: RequestGameStart
 		if (m_gxStartSetupStale)
 		{
 			fprintf(stderr, "[LAN] the start is for setup %08X, this lobby copy is %08X - refusing it (stale lobby options)\n",
-				(unsigned)msg->GameStart.setupHash, (unsigned)gxStartSetupHashOf(*m_currentGame));
+				(unsigned)msg->GameStart.setupHash, (unsigned)gxStartRosterHashOf(*m_currentGame));
 			fflush(stderr);
 		}
 #if defined(GX_TEST_INSTRUMENTS)

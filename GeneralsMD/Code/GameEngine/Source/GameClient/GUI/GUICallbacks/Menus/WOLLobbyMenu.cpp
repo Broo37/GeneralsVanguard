@@ -572,6 +572,8 @@ static UnicodeString relayPlatformLabel( const char *tag )
 		label = L"Linux";
 	else if (strcmp(tag, "iP") == 0)
 		label = L"iPad";
+	else if (strcmp(tag, "A") == 0)
+		label = L"Droid";			// "Android" would wrap: the column fits "Linux" (relayFixPlayerListColumns)
 	else
 		label.translate(AsciiString(tag));	// unknown platform: show what it claimed
 
@@ -1913,15 +1915,28 @@ static void relayRebuildStagingRooms()
 		// Prefix the row with the relay's region ("[EU] FFA 10k NO RULES"), composed here, not on the wire: the region
 		// belongs to the relay we asked. GameClient/ is not digested, so presentation lives here, not in LANAPI.
 		// The lobby name leads, host in parentheses; games with no lobby name get the plain row.
-		UnicodeString hostName;
+		// GeneralsX: Which devices the room refuses (GXDeviceRule.h) goes in with the region and ahead of it, "[no Android, EU] Name":
+		// the end of the row is what the column cuts when it is narrow, and this is the part a player must not miss. In English
+		// while the list is filtered by script: that filter (LobbyUtils.cpp insertGame) reads this whole title, and a Korean or
+		// Chinese tag of ours would hide or show a room by our word instead of by its own name.
+		UnicodeString where, hostName;
+		where.format(L"%hs", transport->getRelayRegion());
+		const GXDeviceRule::Text deviceTag = GXDeviceRule::listTag(listing->devicesRefused);
+		if (deviceTag != GXDeviceRule::TEXT_COUNT)
+		{
+			const Bool byScript = TheGameSpyInfo->getDisallowAsianText() || TheGameSpyInfo->getDisallowNonAsianText();
+			UnicodeString tag = byScript ? UnicodeString(GXDeviceRule::text(deviceTag, "english")) : gxDeviceText(deviceTag);
+			tag.concat(L", ");
+			tag.concat(where);
+			where = tag;
+		}
 		if (listing->lobbyName[0] != '\0')
 		{
-			hostName.format(L"[%hs] %hs (%hs)", transport->getRelayRegion(),
-				listing->lobbyName, listing->name);
+			hostName.format(L"[%ls] %hs (%hs)", where.str(), listing->lobbyName, listing->name);
 		}
 		else
 		{
-			hostName.format(L"[%hs] %hs", transport->getRelayRegion(), listing->name);
+			hostName.format(L"[%ls] %hs", where.str(), listing->name);
 		}
 
 		GameSpyStagingRoom room;
@@ -3160,8 +3175,8 @@ static void relayLobbyUpdate()
 			listPrint = (listPrint ^ 0xFFu) * 16777619u;	// field terminator
 		}
 
-		const UnsignedInt nums[3] = { l->hostVirtualIP, (UnsignedInt)l->players, (UnsignedInt)l->slots };
-		for (Int n = 0; n < 3; ++n)
+		const UnsignedInt nums[4] = { l->hostVirtualIP, (UnsignedInt)l->players, (UnsignedInt)l->slots, l->devicesRefused };
+		for (Int n = 0; n < 4; ++n)
 		{
 			for (Int shift = 0; shift < 32; shift += 8)
 				listPrint = (listPrint ^ ((nums[n] >> shift) & 0xFFu)) * 16777619u;
@@ -4438,7 +4453,10 @@ void WOLLobbyMenuInit( WindowLayout *layout, void *userData )
 		if (!alreadyInAGameRoom)
 			SetUpOnlineLobbyLAN();
 		else
+		{
 			DEBUG_LOG(("WOLLobbyMenuInit - keeping the identity we hold in the joined game's room"));
+			TheLAN->forgetFinishedGame();
+		}
 
 		if (TheGameSpyInfo == nullptr)
 		{

@@ -54,6 +54,7 @@ static void skirmishProRulesCreate( GameWindow *checkBoxLimitSuperweaponsIn, Gam
 #include "GameClient/ShellHooks.h"
 #include "GameClient/KeyDefs.h"
 #include "GameClient/GameWindowManager.h"
+#include "GameClient/InGameUI.h"
 #include "GameClient/GadgetListBox.h"
 #include "GameClient/GadgetCheckBox.h"
 #include "GameClient/GadgetComboBox.h"
@@ -480,6 +481,7 @@ void reallyDoStart()
 		msg->appendIntegerArgument(DIFFICULTY_NORMAL);	// not really used; just specified so we can add the game speed last
 		msg->appendIntegerArgument(0);									// not really used; just specified so we can add the game speed last
 		msg->appendIntegerArgument(maxFPS);							// FPS limit
+		TheInGameUI->setSoloMapFromSkirmish(TRUE);	// GeneralsX: after clearGameData above, whose reset forgets it
 	}
 }
 

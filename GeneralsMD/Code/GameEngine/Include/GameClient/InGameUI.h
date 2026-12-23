@@ -549,6 +549,9 @@ public:  // ********************************************************************
 	/// Set the ingame flag as to if we have the Quit menu up or not
 	virtual void setQuitMenuVisible( Bool t ) { m_isQuitMenuVisible = t; }
 	virtual Bool isQuitMenuVisible() const { return m_isQuitMenuVisible; }
+	// GeneralsX: See m_soloMapFromSkirmish.
+	void setSoloMapFromSkirmish( Bool t ) { m_soloMapFromSkirmish = t; }
+	Bool isSoloMapFromSkirmish() const { return m_soloMapFromSkirmish; }
 
 	/// GeneralsX: The newest skill/upgrade announcement, live or faded, for the spectator
 	/// HUD's event toast (GXSpectatorHud.inl). FALSE when nothing has been announced this match.
@@ -850,6 +853,11 @@ protected:
 	// what Options.ini turned off.
 	Bool												m_hudOverlayHidden;
 
+	// GeneralsX: This game is a one-start-spot map started from the Skirmish menu. It runs as GAME_SINGLE_PLAYER and nothing
+	// else tells it from a Campaign mission. Set by that menu and by a Restart, forgotten by reset(); display only (the player
+	// HUD, PlayerHudInSoloMaps), never saved.
+	Bool												m_soloMapFromSkirmish;
+
 	DisplayString *							m_networkLatencyString;
 	AsciiString									m_networkLatencyFont;
 	Int													m_networkLatencyPointSize;
@@ -981,7 +989,7 @@ protected:
 		struct LastValues
 		{
 			LastValues();
-			UnsignedInt values[LabelType_Count][MAX_PLAYER_COUNT];
+			Int64 values[LabelType_Count][MAX_PLAYER_COUNT];		// an UnsignedInt, or -1: nothing drawn yet
 			UnicodeString name[MAX_PLAYER_COUNT];
 			// GeneralsX: Army is a string that cannot change during a match, so it follows
 			// the set-once pattern `name` already uses rather than living in the UnsignedInt

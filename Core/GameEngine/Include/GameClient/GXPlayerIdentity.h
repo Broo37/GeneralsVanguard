@@ -112,15 +112,21 @@ public:
 	static GXAssertRole getVerifiedRole();
 	static long long   getVerifiedExpiry();		///< unix seconds, 0 when none
 	static Int         getVerifiedDaysLeft();	///< 0 when none; for the "log in again soon" hint
+	/// The PC clock when the sign-in held was checked, plus the time that has really passed since (it counts through sleep).
+	/// Differs from time() when the PC clock was changed under the game. Meaningless when there is none.
+	static long long   getVerifiedNow();
 
 	/// Bot mode: GX_IDENTITY_FILE is set and non-empty (the .cpp's botFileEnv). ONE predicate for the
 	/// loader, the relay declare (GXIdentityPush.h) and /login, so an empty value cannot be bot mode to
 	/// one of them and player mode - the player's GXLogin.txt - to another.
 	static Bool isBotMode();
 
-	/// Re-read the assertion file. Called after a login completes and after a logout, and nowhere
-	/// else - it is the only thing that makes a mid-session login visible.
-	static void refreshVerifiedIdentity();
+	/// Hold a sign-in that has just been verified and saved (GXLoginFlow only). `text` is the assertion `claims` came from,
+	/// `nowS` the clock it was checked against. The one held before is replaced only here, so a failed attempt keeps it.
+	static void holdVerifiedIdentity(const GXAssertionClaims &claims, const char *text, long long nowS);
+
+	/// Read the saved sign-in again if none is held. Not after a sign-out, which holds until the next sign-in.
+	static void retryVerifiedIdentity();
 
 	/// Sign out: delete the assertion file (and an interrupted write's .tmp) and drop the loaded
 	/// claims and the raw assertion. Deleting a file needs no HTTPS, so unlike logging IN this works

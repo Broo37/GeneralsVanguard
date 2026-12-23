@@ -153,7 +153,7 @@ inline GXVoteKickVerdict gxVoteKickStart( GXVoteKickState *s, const GXVoteKickRu
 {
 	if( s->target >= 0 )
 		return GXVK_REFUSED_BUSY;
-	const uint32_t sb = gxVoteKickBit( starter ), tb = gxVoteKickBit( target );
+	const GXVoteKickMask sb = gxVoteKickBit( starter ), tb = gxVoteKickBit( target );
 	if( ( living & sb ) == 0 )
 		return GXVK_REFUSED_STARTER;
 	if( ( living & tb ) == 0 || target == starter )
@@ -181,7 +181,7 @@ inline GXVoteKickVerdict gxVoteKickCast( GXVoteKickState *s, const GXVoteKickRul
 		return GXVK_REFUSED_NO_VOTE;
 	if( voteId != s->id )
 		return GXVK_REFUSED_WRONG_VOTE;
-	const uint32_t vb = gxVoteKickBit( voter );
+	const GXVoteKickMask vb = gxVoteKickBit( voter );
 	if( vb == 0 || ( gxVoteKickElectorate( s, living ) & vb ) == 0 )
 		return GXVK_REFUSED_NOT_VOTER;
 	if( ( s->yes & vb ) != 0 )

@@ -1014,7 +1014,11 @@ bool GameLogic::onNewGame(MAYBE_UNUSED GameMessage *msg)
 	// TheSuperHackers @fix stephanmeesters 11/03/2026
 	// Make sure we're ready to start a new game. This prevents an issue where an infinite disconnect screen
 	// can be force-triggered in an online match by using cheats.
-	if ( isInGame() || isClearingGameData() || isLoadingMap() )
+	// GeneralsX: Except over a menu map that was asked for but not loaded yet (m_startNewGame). The score screen's Continue
+	// pops back to the menu, whose Init orders the shell map, and orders the next mission right after: the guard refused the
+	// mission and its map came up as the menu's backdrop. The later order wins, as in retail (a second menu map does not).
+	const Bool menuMapPending = isInShellGame() && m_startNewGame && msg->getArgument( 0 )->integer != GAME_SHELL;
+	if ( isClearingGameData() || ( ( isInGame() || isLoadingMap() ) && !menuMapPending ) )
 	{
 		DEBUG_CRASH( ("Called MSG_NEW_GAME while game is not ready (inGame=%d, clearingData=%d, loadingMap=%d)",
 			isInGame(), isClearingGameData(), isLoadingMap()) );
@@ -2820,10 +2824,10 @@ void GameLogic::gxVoteKickResolved( GXVoteKickVerdict verdict, Int actor, GXVote
 	static Int s_refusals = 0;	// Trade-off: capped so a flood of refused orders cannot turn into a flood of fflush
 	if( !refused || s_refusals++ < 64 )
 	{
-		fprintf( stderr, "[GXVOTE] f=%u id=%u %s actor=%d starter=%d target=%d yes=0x%X living=0x%X\n",
+		fprintf( stderr, "[GXVOTE] f=%u id=%u %s actor=%d starter=%d target=%d yes=0x%llX living=0x%llX\n",
 			(unsigned)getFrame(), (unsigned)( running ? m_gxVoteKick.id : m_gxVoteKick.lastId ), gxVoteKickVerdictName( verdict ),
 			(int)actor, (int)( running ? m_gxVoteKick.starter : m_gxVoteKick.lastStarter ),
-			(int)( running ? m_gxVoteKick.target : m_gxVoteKick.lastTarget ), (unsigned)m_gxVoteKick.yes, (unsigned)living );
+			(int)( running ? m_gxVoteKick.target : m_gxVoteKick.lastTarget ), (unsigned long long)m_gxVoteKick.yes, (unsigned long long)living );
 		fflush( stderr );
 	}
 	if( verdict != GXVK_PASSED )

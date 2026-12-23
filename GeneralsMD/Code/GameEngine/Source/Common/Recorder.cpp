@@ -760,7 +760,9 @@ void RecorderClass::startRecording(GameDifficulty diff, Int originalGameMode, In
 	DEBUG_LOG(("RecorderClass::startRecording - theSlotList = %s", theSlotList.str()));
 
 	// write slot list (starting spots, color, alliances, etc
-	m_file->writeFormat("%s", theSlotList.str());
+	// GeneralsX: The bytes themselves: writeFormat stops at 1023 characters, and a lobby of about 28 named humans is longer
+	// (GX_REPLAY_OPTIONS_MAX). The cut list misaligned every field after it and the replay was unreadable.
+	m_file->write(theSlotList.str(), theSlotList.getLength());
 	m_file->writeChar("\0");
 
 	m_file->writeFormat("%d", localIndex);

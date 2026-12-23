@@ -81,7 +81,8 @@ static const Int g_announceSlotWorstCase   = 26;
 // enforced at runtime by GameInfoToAsciiString. The AD= admin slots are not announced.
 // +47 for host cheats' "HX=<43-character key>;" (GameInfo.cpp), announced so the game list and every joiner see it.
 // +12 for Pro Rules' "PR=<hex>;" (Common/GXProRules.h): 8 bytes today ("PR=FFFF;", 16 rules), room for 32 rules ("PR=FFFFFFFF;").
-static const Int g_announcePrefixAllowance = 130 + 28 + GX_STRESS_ANNOUNCE_BYTES + 47 + 12;
+// +12 for the devices a room refuses, "DR=<hex>;" (GXDeviceRule.h): 5 bytes today ("DR=1;"), room for 32 kinds.
+static const Int g_announcePrefixAllowance = 130 + 28 + GX_STRESS_ANNOUNCE_BYTES + 47 + 12 + 12;
 static_assert(MAX_HUMAN_SLOTS * g_announceSlotWorstCase + g_announcePrefixAllowance
 	<= m_lanMaxOptionsLength,
 	"MAX_HUMAN_SLOTS does not fit the lobby announce budget - widening the relay mask does NOT "
@@ -173,6 +174,10 @@ public:
 		// GeneralsX: APPENDED, same rule. The host took this address out of a seat moments ago (LobbyKickHolds) and tells
 		// it so, instead of leaving its join to time out.
 		RET_KICKED,				// OnGameJoin - the host removed us from this game
+
+		// GeneralsX: APPENDED, same rule. The host's "Allow Android players" switch, or its mirror on an Android host
+		// (GXDeviceRule.h). One reason for both: the refused player's own platform says which sentence it reads.
+		RET_DEVICE_REFUSED,		// OnGameJoin - this room does not take our kind of device
 	};
 	UnicodeString getErrorStringFromReturnType( ReturnType ret );
 
@@ -573,7 +578,7 @@ struct LANMessage
 			// GeneralsX: PRO RULES; see GXProRulesWire. Written on EVERY start, 0 included.
 			GXProRulesWire proRules;
 			// GeneralsX: (desync-commander-1123 H2) The lobby setup the host starts, as
-			// gxStartSetupHash (GameNetwork/GXStartSetup.h), tagged STARTSETUP_WIRE_TAG. A joiner whose own copy hashes
+			// gxStartRosterHashOf (GameInfo.h: the setup and who sits where), tagged STARTSETUP_WIRE_TAG. A joiner whose own copy hashes
 			// otherwise started on stale lobby options and would desync everyone at the first CRC check: it refuses to start
 			// (LANAPICallbacks.cpp OnGameStart) instead. Written on EVERY start.
 			UnsignedInt setupTag;
@@ -645,6 +650,11 @@ struct LANMessage
 			// GeneralsX: Which claim of this join this request is (1, 2, ...; 0 = not a claim), echoed on the deny, so a late
 			// verdict on an EARLIER claim cannot spend or end the newest one (jfs r4). Appended last.
 			UnsignedInt claimSeq;
+			// GeneralsX: The joiner's platform tag, as the relay roster shows it ("W", "M", "L", "iP", "A"), for the host's
+			// device switch (GXDeviceRule.h). platTag == GXDeviceRule::WIRE_TAG means it was written; a joiner without it is never
+			// refused for its device. Self-declared, so a comfort setting and nothing more. Appended last.
+			UnsignedInt platTag;
+			char plat[GXDeviceRule::PLATFORM_MAX];
 		} GameToJoin;
 
 		// GameJoined is sent with JOIN_ACCEPT
@@ -853,6 +863,9 @@ static_assert(offsetof(LANMessage, GameNotJoined.answersSeq) + sizeof(UnsignedIn
 static_assert(offsetof(LANMessage, GameToJoin.claimSeq) + sizeof(UnsignedInt)
 	<= offsetof(LANMessage, GameOptions.options) + g_lanLegacyOptionsLength + 1,
 	"GameToJoin.claimSeq now falls outside the bytes wireSize() actually sends - it would be written and never transmitted");
+static_assert(offsetof(LANMessage, GameToJoin.plat) + GXDeviceRule::PLATFORM_MAX
+	<= offsetof(LANMessage, GameOptions.options) + g_lanLegacyOptionsLength + 1,
+	"GameToJoin.plat now falls outside the bytes wireSize() actually sends - it would be written and never transmitted");
 static_assert(offsetof(LANMessage, GameToJoin.joinAttempt) + sizeof(UnsignedInt)
 	<= offsetof(LANMessage, GameOptions.options) + g_lanLegacyOptionsLength + 1,
 	"GameToJoin.joinAttempt now falls outside the bytes wireSize() actually sends - it would be written and never transmitted");
@@ -1200,6 +1213,7 @@ public:
 	Bool hasPendingAction() const { return m_pendingAction != ACT_NONE; }
 	/// GeneralsX: The host takes `slot` from its human (the player box: Open, Closed or an AI) - unless the relay names that
 	/// human an admin now: then nothing changes, the room is told once, and this returns FALSE.
+	void forgetFinishedGame();	///< GeneralsX: back in the Online lobby from a match: drop its game, keep the socket, the room and our address
 	Bool hostRemoveSeat( Int slot, SlotState to );
 	/// GeneralsX: (lobby-start-0981f) The host drops `slot`'s human the way it drops one it stopped
 	/// hearing (LANAPI::update's seat timeout: "dropped" to the room, the seat freed, every accept reset): for an observer
@@ -1376,6 +1390,14 @@ protected:
 	/// GeneralsX: The datagram half of RequestHasMap, callable from the
 	/// reassert timer in update() without re-printing the transfer notice or re-arming the burst.
 	void sendHasMapNow();
+	/// GeneralsX: A slot list of our own room was just parsed. If it holds no seat of ours the host removed us: leave that game for
+	/// good and say TRUE. `optionsBefore` = the list that still held us, put back so our colour and faction are saved.
+	/// confirm: the list may be older than our own join (an announce, sent to everybody all the time), so the first one without us
+	/// only starts a clock and our own list stays; the next one SEAT_GONE_CONFIRM_MS or more later, with none that holds us in
+	/// between, is believed. The host announces every 10 s, so a guest who really was removed leaves within 20 s.
+	Bool leaveIfSeatGone( const AsciiString &optionsBefore, Bool confirm );
+	enum { SEAT_GONE_CONFIRM_MS = 5000 };
+	UnsignedInt m_seatMissingSince;	///< when an announce of our own room first held no seat of ours; 0 = the newest one did
 	/// Host: mint a fresh single-use challenge and record it. Never returns 0.
 	UnsignedInt issuePasswordChallenge( UnsignedInt ip );
 	/// Host: does `response` answer `challenge` with our verifier? Consumes the challenge on a

@@ -105,6 +105,8 @@ AsciiString identityFilePath()
 Bool               s_verifiedLoaded = FALSE;
 GXAssertionClaims  s_claims = { { 0 }, { 0 }, 0, 0, GX_ROLE_PLAYER };
 Bool               s_verified = FALSE;
+long long          s_checkedAtS = 0;		// the PC clock when s_claims was verified...
+UnsignedInt        s_checkedAtMs = 0;		// ...and timeGetTime() then: getVerifiedNow
 // Set by a sign-out, cleared by a sign-in or reset(). While set, the bot
 // reload in loadVerified() does not run: clearVerifiedIdentity() leaves s_assertionText empty, so a bot
 // file the sign-out could not delete - or one the host's timer wrote afterwards - always "differs" from it
@@ -173,6 +175,32 @@ void readFirstLine(const char *path, char *out, size_t cap)
 		out[--n] = '\0';
 }
 
+/// getVerifiedNow's arithmetic. Trade-off: 32-bit milliseconds, so after 49.7 days in one process this is short by that much and
+/// only the PC clock asks for a renewal; use a 64-bit clock if a client is ever left running that long.
+long long verifiedNow()
+{
+	return s_checkedAtS + (long long)((UnsignedInt)timeGetTime() - s_checkedAtMs) / 1000;
+}
+
+/// Adopt a sign-in that has just been verified against nowS. The only place one starts being held.
+void hold(const GXAssertionClaims &claims, const char *text, long long nowS)
+{
+	// THE WHOLE BUFFER, not the first byte: a SHORTER assertion than
+	// the one held before would otherwise leave the rest of the previous token behind the terminator -
+	// the same tail GXLobbyIdentity::set clears for the lobby copy.
+	gxSecureClear(s_assertionText);
+	memcpy(s_assertionText, text, strlen(text) + 1);
+	s_claims = claims;
+	s_checkedAtS = nowS;
+	s_checkedAtMs = (UnsignedInt)timeGetTime();
+	s_verified = TRUE;
+	// The local verified role, and the ONLY thing in this client that reads it for anything but
+	// presentation - see ChatRateLimit.h for why that is allowed here and nowhere else. loadFile
+	// has already checked exp against nowS above, so this is a role from an assertion that was
+	// valid at this instant.
+	ChatRate::setSharedExempt(s_claims.role == GX_ROLE_ADMIN);
+}
+
 void loadVerified()
 {
 	const Bool bot = botFileEnv() != NULL;
@@ -186,7 +214,7 @@ void loadVerified()
 
 	// A bot's file is renewed underneath a running process (the host's
 	// 6-hourly timer). At most once a minute, and a full re-verify only when the BYTES changed; bot mode only -
-	// a player's file changes only through GXLoginFlow, which reloads explicitly (refreshVerifiedIdentity).
+	// a player's file changes only through GXLoginFlow, which hands over what it verified (holdVerifiedIdentity).
 	// gxDeclareIdentityIfChanged then re-declares the new assertion, because its fingerprint moved.
 	// The decision is GXIdentityAssertion::botRecheckDue/botReloadNeeded,
 	// pure, so gxidtest drives it - and it re-verifies a held login that has EXPIRED with the
@@ -228,26 +256,17 @@ void loadVerified()
 
 	if (st == GX_ASSERT_OK)
 	{
-		// THE WHOLE BUFFER, not the first byte: a SHORTER assertion than
-		// the one held before would otherwise leave the rest of the previous token behind the terminator -
-		// the same tail GXLobbyIdentity::set clears for the lobby copy.
-		gxSecureClear(s_assertionText);
-		memcpy(s_assertionText, text, strlen(text) + 1);
-		s_claims = claims;
-		s_verified = TRUE;
-		// The local verified role, and the ONLY thing in this client that reads it for anything but
-		// presentation - see ChatRateLimit.h for why that is allowed here and nowhere else. loadFile
-		// has already checked exp against nowS above, so this is a role from an assertion that was
-		// valid at this instant.
-		ChatRate::setSharedExempt(s_claims.role == GX_ROLE_ADMIN);
+		hold(claims, text, nowS);
 		return;
 	}
 
 	// A REFUSED BOT RELOAD KEEPS A HELD LOGIN THAT IS STILL VALID. One unreadable, missing or bad read at the minute
 	// check must not drop a login with up to 24 h left: gxDeclareIdentityIfChanged would send the relay a clear, and under
 	// enforcement the host would be dropped. The held bytes were verified when adopted, so nothing unchecked is sent; the
-	// next minute check tries the file again. Expiry uses the verifier's rule, so an expired held login is dropped.
-	const Bool keep = bot && s_verified && nowS - GX_ASSERTION_SKEW_S <= s_claims.exp;
+	// next minute check tries the file again. Expiry uses the verifier's rule, so an expired held login is dropped - when the
+	// time that really passed says so too: a PC clock that jumped ahead must not sign the bot out.
+	const Bool keep = bot && s_verified
+		&& (nowS - GX_ASSERTION_SKEW_S <= s_claims.exp || verifiedNow() - GX_ASSERTION_SKEW_S <= s_claims.exp);
 	if (!keep)
 	{
 		s_verified = FALSE;
@@ -817,9 +836,23 @@ Bool GXPlayerIdentity::isBotMode()
 	return botFileEnv() != NULL;
 }
 
-void GXPlayerIdentity::refreshVerifiedIdentity()
+long long GXPlayerIdentity::getVerifiedNow()
+{
+	loadVerified();
+	return verifiedNow();
+}
+
+void GXPlayerIdentity::holdVerifiedIdentity(const GXAssertionClaims &claims, const char *text, long long nowS)
 {
 	s_signedOut = FALSE;		// a sign-in: the bot reload may run again
+	s_verifiedLoaded = TRUE;
+	hold(claims, text, nowS);
+}
+
+void GXPlayerIdentity::retryVerifiedIdentity()
+{
+	if (s_verified || s_signedOut)
+		return;
 	s_verifiedLoaded = FALSE;
 	loadVerified();
 }

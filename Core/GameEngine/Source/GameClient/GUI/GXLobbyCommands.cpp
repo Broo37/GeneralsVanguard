@@ -268,17 +268,10 @@ static void gxHandleLogin( GXLobbySayFunc say )
 	// Signed out entirely - the arm belonged to an identity that is gone.
 	s_renewArmed = FALSE;
 
-	if (GXLoginFlow::state() == GX_LOGIN_WAITING)
-	{
-		say(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GXLoginWaiting",
-			L"Still waiting for your browser. Approve the sign-in there and come back."),
-			GX_HELP_TITLE_COLOR);
-		return;
-	}
-
 	// No platform split any more. The loopback flow needs no HTTP client, so the Windows engine
 	// runs exactly this - which is why the launcher's --login path and the "use the launcher"
 	// message that used to live here are both gone.
+	// While a page is open already, this opens the same one again: typing /login twice is what somebody does who closed it.
 	GXLoginFlow::start();
 	// start() queues its own line either way, so there is deliberately nothing to say here: two
 	// messages for one action is worse than one.

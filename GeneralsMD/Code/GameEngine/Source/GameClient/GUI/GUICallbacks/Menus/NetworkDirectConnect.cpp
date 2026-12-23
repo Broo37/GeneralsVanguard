@@ -173,6 +173,14 @@ void PopulateRemoteIPComboBox()
 			wideName.translate(AsciiString(game->name));
 			wideMap.translate(AsciiString(game->map));
 
+			// GeneralsX: and which devices the room refuses (GXDeviceRule.h), with the name, inside the parentheses.
+			const GXDeviceRule::Text deviceTag = GXDeviceRule::listTag(game->devicesRefused);
+			if (deviceTag != GXDeviceRule::TEXT_COUNT)
+			{
+				wideName.concat(L", ");
+				wideName.concat(gxDeviceText(deviceTag));
+			}
+
 			UnicodeString wideRoom;
 			wideRoom.translate(AsciiString(game->room));
 

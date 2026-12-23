@@ -188,6 +188,7 @@ public:
 	// manipulating files
 	Bool doesSaveGameExist( AsciiString filename );							///< does the save file exist
 	void populateSaveGameListbox( GameWindow *listbox, SaveLoadLayoutType layoutType );	///< populate listbox with available save games
+	UnsignedInt getSaveListSerial() const { return m_saveListSerial; }	///< changes whenever the records behind a save list's rows are freed
 	void getSaveGameInfoFromFile( AsciiString filename, SaveGameInfo *saveGameInfo );		///< get save game info from file
 
 	void friend_xferSaveDataForCRC( Xfer *xfer, SnapshotType which );		///< This should only be called to DeepCRC sanity checking
@@ -227,6 +228,7 @@ private:
 	void gameStatePostProcessLoad();											///< post process entry point after a game load
 
 	void clearAvailableGames();		///< clear any available games resources we got in our list
+	UnsignedInt m_saveListSerial;	///< GeneralsX: see getSaveListSerial
 
 	struct SnapshotBlock
 	{

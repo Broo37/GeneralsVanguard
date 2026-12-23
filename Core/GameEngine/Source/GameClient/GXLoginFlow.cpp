@@ -63,6 +63,7 @@ const char BASE32URL[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz01
 GXLoginState  s_state = GX_LOGIN_IDLE;
 UnsignedInt   s_startedMs = 0;
 char          s_nonce[GX_LOOPBACK_NONCE_LEN + 1] = { 0 };
+GXOnlineGate::Owner s_owner;	///< what happens after the attempt, or after the player's answer
 
 UnicodeString s_pendingLine;
 Color         s_pendingColor = 0;
@@ -209,7 +210,9 @@ Bool acceptDelivery(const char *assertion)
 		return FALSE;
 	}
 
-	GXPlayerIdentity::refreshVerifiedIdentity();
+	// HELD FROM THE BYTES JUST CHECKED, not from a second read of the file: a read that failed (a scanner holding the new
+	// file) dropped the old sign-in as well, and the relay was told the player has none.
+	GXPlayerIdentity::holdVerifiedIdentity(claims, assertion, nowS);
 
 	char line[128];
 	snprintf(line, sizeof(line), "Signed in as %s.",
@@ -218,6 +221,37 @@ Bool acceptDelivery(const char *assertion)
 	fprintf(stderr, "[GXLOGIN] verified identity stored, %d days\n",
 		GXPlayerIdentity::getVerifiedDaysLeft());
 	return TRUE;
+}
+
+/// Open the armed attempt's page and give it GIVE_UP_MS from now. The same port and nonce every time, so every page opened for
+/// one attempt can finish it.
+Bool openPage(void)
+{
+	char url[640];
+	// /start is the PORTAL: it offers the sign-in providers and arms the flow. /login is the older
+	// straight-to-Discord route, which the Worker still serves for clients that shipped before the
+	// portal existed - so an old peer keeps working and a new one gets the choice.
+	//
+	// This is the only place a port and a nonce ever enter a URL. Everything after it - the
+	// provider link, the callback - reads them from the Worker's cookie instead.
+	snprintf(url, sizeof(url), "%s/start?p=%d&n=%s", serviceBase(), GXLoopback::port(), s_nonce);
+
+	if (!openBrowser(url))
+	{
+		// A headless box, or a desktop with no browser association.
+		fprintf(stderr, "[GXLOGIN] could not open a browser\n");
+		queue("Could not open your browser.", COLOR_REFUSE);
+		return FALSE;
+	}
+	s_startedMs = (UnsignedInt)timeGetTime();
+	queue("Your browser is opening. Approve the sign-in there and come back.", COLOR_INFO);
+	return TRUE;
+}
+
+GXOnlineGate::Attempt attempt(void)
+{
+	return s_state == GX_LOGIN_WAITING ? GXOnlineGate::ATTEMPT_WAITING
+		: s_state == GX_LOGIN_OK ? GXOnlineGate::ATTEMPT_OK : GXOnlineGate::ATTEMPT_NONE;
 }
 
 }	// anonymous namespace
@@ -237,14 +271,16 @@ Bool GXLoginFlow::start(void)
 		return FALSE;
 	}
 
-	if (s_state == GX_LOGIN_WAITING)
-		return FALSE;
-
 	// Drop any undelivered message from the previous attempt. This one-slot queue's only consumer is the lobby
 	// (WOLLobbyMenu.cpp), and a failed login stays on the main menu, so an undrained line would leak into the next
 	// successful login. Cleared here so it holds however an attempt ends, and BEFORE the queue() calls below,
 	// which are this function's own failure reasons.
 	s_hasPending = FALSE;
+
+	// NEVER A SECOND ATTEMPT. The page may be closed, or hidden behind the game, and nothing tells us which: the same page
+	// again serves both. If it cannot be opened the attempt still waits, because the first page may still be there.
+	if (s_state == GX_LOGIN_WAITING)
+		return openPage();
 
 	if (!GXIdentityAssertion::keyIsPinned())
 	{
@@ -270,33 +306,19 @@ Bool GXLoginFlow::start(void)
 		return FALSE;
 	}
 
-	char url[640];
-	// /start is the PORTAL: it offers the sign-in providers and arms the flow. /login is the older
-	// straight-to-Discord route, which the Worker still serves for clients that shipped before the
-	// portal existed - so an old peer keeps working and a new one gets the choice.
-	//
-	// This is the only place a port and a nonce ever enter a URL. Everything after it - the
-	// provider link, the callback - reads them from the Worker's cookie instead.
-	snprintf(url, sizeof(url), "%s/start?p=%d&n=%s", serviceBase(), GXLoopback::port(), s_nonce);
-
-	if (!openBrowser(url))
+	if (!openPage())
 	{
-		// A headless box, or a desktop with no browser association. Nothing here is recoverable by
-		// the player, so the attempt is ended rather than left half-armed.
-		fprintf(stderr, "[GXLOGIN] could not open a browser\n");
+		// Nothing here is recoverable by the player, so the attempt is ended rather than left half-armed.
 		GXLoopback::close();
 		memset(s_nonce, 0, sizeof(s_nonce));
-		queue("Could not open your browser.", COLOR_REFUSE);
 		return FALSE;
 	}
 
 	s_state = GX_LOGIN_WAITING;
-	s_startedMs = (UnsignedInt)timeGetTime();
 	// The base is logged, never the nonce - it is in the URL, and a nonce in a log is a nonce that
 	// can inject a login into a player who is mid-flow.
 	fprintf(stderr, "[GXLOGIN] using %s, listening on 127.0.0.1:%d\n",
 		serviceBase(), GXLoopback::port());
-	queue("Your browser is opening. Approve the sign-in there and come back.", COLOR_INFO);
 	return TRUE;
 }
 
@@ -308,6 +330,7 @@ void GXLoginFlow::cancel(void)
 	memset(s_nonce, 0, sizeof(s_nonce));
 	if (s_state == GX_LOGIN_WAITING)
 		s_state = GX_LOGIN_CANCELLED;
+	s_owner.forget();
 }
 
 void GXLoginFlow::update(void)
@@ -340,6 +363,45 @@ void GXLoginFlow::update(void)
 GXLoginState GXLoginFlow::state(void)
 {
 	return s_state;
+}
+
+GXOnlineGate::Held GXLoginFlow::held(void)
+{
+	return GXOnlineGate::judge(GXPlayerIdentity::hasVerifiedIdentity() != FALSE,
+		GXPlayerIdentity::isBotMode() ? 0 : GXPlayerIdentity::getVerifiedExpiry(),
+		(long long)time(NULL), GXPlayerIdentity::getVerifiedNow());
+}
+
+GXOnlineGate::Press GXLoginFlow::onlinePressed(void)
+{
+	// A saved sign-in refused at launch may be good now: the usual reason is a PC clock that has been put right since.
+	GXPlayerIdentity::retryVerifiedIdentity();
+	return s_owner.onlinePressed(attempt(), held());
+}
+
+void GXLoginFlow::answer(Bool yes)
+{
+	if (yes && held() != GXOnlineGate::HELD_GOOD)
+	{
+		s_owner.saidYes(start() != FALSE);
+		return;
+	}
+	// No, or Yes to a sign-in that finished behind the box: nothing left to open.
+	if (!s_owner.onAttempt())
+		s_hasPending = FALSE;	// a line about an older attempt is not the reason for this No
+	s_owner.saidNo();
+}
+
+void GXLoginFlow::leftMenu(void)
+{
+	s_owner.forget();
+}
+
+GXOnlineGate::Next GXLoginFlow::menuNext(Bool menuFree)
+{
+	if (s_owner.idle())			// every frame of the menu: held() is what first reads the saved sign-in, so not for nothing
+		return GXOnlineGate::NEXT_NOTHING;
+	return s_owner.next(attempt(), held(), menuFree != FALSE);
 }
 
 Bool GXLoginFlow::takeMessage(UnicodeString *line, Color *color)

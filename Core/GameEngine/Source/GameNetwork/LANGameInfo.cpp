@@ -34,6 +34,7 @@
 #include "GameNetwork/LANGameInfo.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "Common/MultiplayerSettings.h"
+#include "Common/Registry.h"	// GetRegistryLanguage
 #include "WWLib/strtok_r.h"
 /*
 #include "GameNetwork/LAN.h"
@@ -196,6 +197,11 @@ void LANGameInfo::resetAccepted()
 // Misc game-related functionality --------------------
 
 
+UnicodeString gxDeviceText( GXDeviceRule::Text id )
+{
+	return TheGameText->FETCH_OR_SUBSTITUTE( GXDeviceRule::labelId( id ), GXDeviceRule::text( id, GetRegistryLanguage().str() ) );
+}
+
 void LANDisplayGameList( GameWindow *gameListbox, LANGameInfo *gameList )
 {
 	LANGameInfo *selectedPtr = nullptr;
@@ -242,6 +248,14 @@ void LANDisplayGameList( GameWindow *gameListbox, LANGameInfo *gameList )
 			// GeneralsX: HOST CHEATS - the list says so before anybody joins (the announce's "HX=1").
 			if( gameList->getGxHostCheats() )
 				txtGName.concat(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GXHostCheatsTag", L"  (cheats)"));
+			// GeneralsX: and which devices the room refuses (the announce's "DR=").
+			const GXDeviceRule::Text deviceTag = GXDeviceRule::listTag( gameList->getGxDevicesRefused() );
+			if( deviceTag != GXDeviceRule::TEXT_COUNT )
+			{
+				txtGName.concat(L"  (");
+				txtGName.concat(gxDeviceText( deviceTag ));
+				txtGName.concat(L")");
+			}
 			Int addedIndex = GadgetListBoxAddEntryText(gameListbox, txtGName, (gameList->isGameInProgress())?gameInProgressColor:gameColor, -1, -1);
 			GadgetListBoxSetItemData(gameListbox, (void *)gameList, addedIndex, 0 );
 

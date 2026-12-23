@@ -155,6 +155,9 @@ static GameWindow *checkboxLimitArmies = nullptr;
 // GeneralsX: HOST CHEATS ("HX=1", Common/GXHostCheats.h): built under SELECT MAP in InitLanGameGadgets. Matched by pointer.
 static GameWindow *checkboxHostCheats = nullptr;
 static Int s_hostCheatsShown = -1;	///< what this room last told its player about Host Cheats: -1 nothing yet, 0 off, 1 on
+// GeneralsX: "Allow Android players", or "Allow players on other devices" on an Android host (GXDeviceRule.h). Host only, built in the
+// action row in InitLanGameGadgets. Matched by pointer.
+static GameWindow *checkboxDevices = nullptr;
 static GameWindow *comboBoxStartingCash = nullptr;
 static GameWindow *windowMap = nullptr;
 
@@ -696,6 +699,8 @@ static void gxUpdateStartControl()
 	// Host Cheats likewise: turning them on under a countdown would start a match some players never saw them in.
 	if( checkboxHostCheats != nullptr )
 		checkboxHostCheats->winEnable( want != GXSTART_CTRL_CANCEL );
+	if( checkboxDevices != nullptr )
+		checkboxDevices->winEnable( want != GXSTART_CTRL_CANCEL );
 }
 
 /// Hand the countdown to the engine and lock the lobby down.
@@ -1642,7 +1647,9 @@ static void handleStartingCashSelection()
 {
   LANGameInfo *myGame = TheLAN->GetMyGame();
 
-  if (myGame)
+	// GeneralsX: The host's box only. A guest's gadget is set from the host's options (updateGameOptions) and
+	// that lands here too: every options message then wiped the guest's own copy of who is ready.
+  if (myGame && myGame->amIHost())
   {
     Int selIndex;
     GadgetComboBoxGetSelectedPos(comboBoxStartingCash, &selIndex);
@@ -1669,7 +1676,7 @@ static void handleLimitSuperweaponsClick()
 {
   LANGameInfo *myGame = TheLAN->GetMyGame();
 
-  if (myGame)
+  if (myGame && myGame->amIHost())	// as handleStartingCashSelection
   {
     // At the moment, 1 and 0 are the only choices supported in the GUI, though the system could
     // support more.
@@ -1794,6 +1801,87 @@ static void handleHostCheatsClick()
 		lanUpdateSlotList();
 	}
 	lanHostCheatsSync( myGame );
+}
+
+/// GeneralsX: The box says what the game says. Ticked = every device may join.
+static void lanDevicesSync( const GameInfo *game )
+{
+	if( game == nullptr || checkboxDevices == nullptr )
+		return;
+	const Bool on = game->getGxDevicesRefused() == 0;
+	if( GadgetCheckBoxIsChecked( checkboxDevices ) != on )
+		GadgetCheckBoxSetChecked( checkboxDevices, on );	// its GBM_SELECTED finds nothing to change (handleDevicesClick)
+}
+
+/// GeneralsX: WHICH DEVICES THIS ROOM TAKES (GXDeviceRule.h). It decides who may still knock, never who is here: nobody is un-readied and
+/// nobody leaves. Remembered like Limit Armies, so the next room this host opens starts the same way.
+static void handleDevicesClick()
+{
+	LANGameInfo *myGame = TheLAN->GetMyGame();
+	if (!myGame || !myGame->amIHost() || checkboxDevices == nullptr)
+		return;
+
+	const char *platform = GXDeviceRule::localPlatform();
+	const UnsignedInt mask = GadgetCheckBoxIsChecked( checkboxDevices ) ? 0 : GXDeviceRule::hostBit( platform );
+	if (mask == myGame->getGxDevicesRefused())
+		return;
+	if (s_lanStart.phase != LanStart::PHASE_IDLE || myGame->isGameInProgress())
+	{
+		lanDevicesSync( myGame );	// a start is under way: nobody can join any more
+		return;
+	}
+	myGame->setGxDevicesRefused( mask );
+	if (!s_isIniting)
+	{
+		LANPreferences pref;
+		pref.setBool( GXDeviceRule::prefKey( platform ), mask == 0 );
+		pref.write();
+		TheLAN->RequestGameOptions(GenerateGameOptionsString(), true);
+	}
+}
+
+/// GeneralsX: Build that box in the action row, level with BACK, in the Pro Rules column: the one stretch every layout leaves free, 800x600
+/// included. The retail checkbox's own art. A label too long for the stretch takes a smaller face, never a second line.
+static void lanDevicesCreate( void )
+{
+	checkboxDevices = nullptr;
+	if (TheLAN == nullptr || !TheLAN->AmIHost() || checkboxLimitSuperweapons == nullptr || buttonStart == nullptr || buttonBack == nullptr
+			|| comboBoxStartingCash == nullptr || checkboxLimitSuperweapons->winGetParent() == nullptr)
+		return;
+	// screen positions, so the buttons need not share the box's parent
+	Int px = 0, py = 0, stx = 0, sty = 0, stw = 0, sth = 0, bx = 0, by = 0, bw = 0, bh = 0, cx = 0, cy = 0, cw = 0, ch = 0, sw = 0, sh = 0;
+	checkboxLimitSuperweapons->winGetParent()->winGetScreenPosition( &px, &py );
+	checkboxLimitSuperweapons->winGetSize( &sw, &sh );
+	buttonStart->winGetScreenPosition( &stx, &sty );
+	buttonStart->winGetSize( &stw, &sth );
+	buttonBack->winGetScreenPosition( &bx, &by );
+	buttonBack->winGetSize( &bw, &bh );
+	comboBoxStartingCash->winGetScreenPosition( &cx, &cy );
+	comboBoxStartingCash->winGetSize( &cw, &ch );
+	const Bool android = GXDeviceRule::isAndroid( GXDeviceRule::localPlatform() );
+	const UnicodeString label = gxDeviceText( android ? GXDeviceRule::TEXT_ALLOW_OTHERS : GXDeviceRule::TEXT_ALLOW_ANDROID );
+	const UnicodeString tip = gxDeviceText( android ? GXDeviceRule::TEXT_TIP_OTHERS : GXDeviceRule::TEXT_TIP_ANDROID );
+	const Int gap = CodeGuiAtLeast( CodeGuiScaleX( 8 ), 4 );
+	const Int hair = CodeGuiAtLeast( CodeGuiScaleX( 2 ), 2 );
+	const Int left = stx + stw + gap, right = bx - gap;
+	const Int need = sh + CodeGuiTextWidth( checkboxLimitSuperweapons, label.str() ) + 2 * hair;
+	Int x = cx + cw + gap;				// where the Pro Rules box starts
+	if (x + need > right)
+		x = right - need;				// a longer language starts further left
+	if (x < left)
+		x = left;
+	const Int w = need < right - x ? need : right - x;
+	if (w < need && w < sh + CodeGuiAtLeast( CodeGuiScaleX( 70 ), 60 ))	// cut short AND too short to read
+	{
+		fprintf( stderr, "[GXDEVICES] lobby: no room for the device box in the action row (%d px)\n", w );
+		return;
+	}
+	checkboxDevices = CodeGuiCheckboxLike( checkboxLimitSuperweapons,
+		"LanGameOptionsMenu.wnd:CheckboxLimitSuperweapons", "LanGameOptionsMenu.wnd:CheckboxGXDevices",
+		x - px, by + ( bh - sh ) / 2 - py, w, label.str(), tip.str() );
+	if (checkboxDevices != nullptr)
+		CodeGuiFitTextWidth( checkboxDevices, w - sh - hair );
+	gxLobbyTrace("devices box screen x=%d y=%d w=%d", x, by + ( bh - sh ) / 2, w);
 }
 
 // GeneralsX: PRO RULES (Common/GXProRules.h, GameClient/GXProRulesPanel.h). The host's box opens the rules for editing; every
@@ -2320,6 +2408,7 @@ void InitLanGameGadgets()
 	// Last: under SELECT MAP, measured where everything above left it.
 	lanHostCheatsCreate();
 	lanProRulesCreate();	// GeneralsX: PRO RULES
+	lanDevicesCreate();	// GeneralsX: which devices this room takes
 }
 
 void DeinitLanGameGadgets()
@@ -2341,6 +2430,7 @@ void DeinitLanGameGadgets()
 	checkboxLimitArmies = nullptr;
 	checkboxHostCheats = nullptr;
 	s_hostCheatsShown = -1;
+	checkboxDevices = nullptr;
 	GXProRulesPanel::destroy();	// GeneralsX: PRO RULES
 	s_proRulesSeen = FALSE;
 	s_proRulesShown = 0;
@@ -2428,6 +2518,12 @@ void LanGameOptionsMenuInit( WindowLayout *layout, void *userData )
 			if( it == pref.end() || !GXProRules::parse( it->second.str(), it->second.getLength(), &proRules ) )
 				proRules = 0;
 			game->setGxProRules( proRules );
+		}
+		// GeneralsX: which devices this host's rooms take (handleDevicesClick); every one until it says otherwise.
+		{
+			const char *platform = GXDeviceRule::localPlatform();
+			const Bool allowed = pref.getBool( GXDeviceRule::prefKey( platform ), TRUE );
+			game->setGxDevicesRefused( allowed ? 0 : GXDeviceRule::hostBit( platform ) );
 		}
 		if (lanSlotMemoryApplies( game ))
 			armiesNoRoom = lanSlotMemoryRestore( game, pref, &armiesKept );
@@ -2557,6 +2653,7 @@ void updateGameOptions()
 		// Only on a change, and then the faction lists are wrong too (retail WOLGameSetupMenu pattern).
 		// GeneralsX: HOST CHEATS - a joiner learns of a change (or, on arrival, that they are on) here: the box and a line.
 		lanHostCheatsSync( theGame );
+		lanDevicesSync( theGame );
 		lanProRulesSync( theGame );	// GeneralsX: PRO RULES
 		if (checkboxLimitArmies && GadgetCheckBoxIsChecked( checkboxLimitArmies ) != theGame->oldFactionsOnly())
 		{
@@ -3249,6 +3346,10 @@ WindowMsgHandledType LanGameOptionsMenuSystem( GameWindow *window, UnsignedInt m
 				{
 					handleHostCheatsClick();
 				}
+				else if ( checkboxDevices != nullptr && control == checkboxDevices )
+				{
+					handleDevicesClick();
+				}
 				else
 				{
 					for (Int i = 0; i < MAX_SLOTS; i++)
@@ -3309,6 +3410,11 @@ WindowMsgHandledType LanGameOptionsMenuSystem( GameWindow *window, UnsignedInt m
 			if (checkboxHostCheats != nullptr && control == checkboxHostCheats)
 			{
 				lanHostCheatsSync( TheLAN->GetMyGame() );
+				break;
+			}
+			if (checkboxDevices != nullptr && control == checkboxDevices)	// likewise
+			{
+				lanDevicesSync( TheLAN->GetMyGame() );
 				break;
 			}
 			for (Int i = 0; i < MAX_SLOTS; i++)

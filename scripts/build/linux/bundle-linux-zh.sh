@@ -456,6 +456,25 @@ if [[ " $(ls "${GX_DATA_STAGE}" | tr '\n' ' ') " != *" data "* ]]; then
 fi
 if python3 "${PROJECT_ROOT}/scripts/tooling/make-weapon-ini.py" --search "${GX_PATCH_STAGE}" \
         --game-dir "${GX_SRC_DIR}" ${GX_GAME_DATA:+--game-dir "${GX_GAME_DATA}"} --out "${GX_DATA_STAGE}/Data/INI/Weapon.ini"; then
+    # The Object files once more, under the name the engine opens: it lists Data/INI/Object from the .big archives, whose
+    # entries are lower case, and the overlay lookup is exact-case (StdLocalFileSystem.cpp fixFilenameFromWindowsPath). With only
+    # .../Shared/Weapon/SupW_AuroraFuelAirBomb.ini here it took the archive's stock copy, so the tarball computed a dataID of its
+    # own and every join was refused as DATA_DIFFERS. Packaging on a case-insensitive volume cannot hold both names: refused.
+    # Every file that IS staged there gets its second name, so no list can leave one out.
+    gx_recipe="$(cd "${GX_DATA_STAGE}" && find Data/INI/Object -type f)"
+    if [[ -z "${gx_recipe}" ]]; then
+        echo "ERROR: make-weapon-ini.py staged no Data/INI/Object file any more - check this block against the recipe." >&2
+        exit 1
+    fi
+    while IFS= read -r gx_rel; do
+        gx_low="Data/INI/Object/$(printf '%s' "${gx_rel#Data/INI/Object/}" | LC_ALL=C tr 'A-Z' 'a-z')"
+        mkdir -p "$(dirname "${GX_DATA_STAGE}/${gx_low}")"
+        [[ -e "${GX_DATA_STAGE}/${gx_low}" ]] || cp "${GX_DATA_STAGE}/${gx_rel}" "${GX_DATA_STAGE}/${gx_low}"
+        if ! (cd "${GX_DATA_STAGE}" && find Data/INI/Object -type f) | grep -qxF "${gx_low}"; then
+            echo "ERROR: ${gx_low} could not be staged (a case-insensitive volume?). THIS TARBALL COULD JOIN NO GAME." >&2
+            exit 1
+        fi
+    done <<< "${gx_recipe}"
     echo "  + gamedata/ (Multiplayer.ini, Generals.csf, $(python3 "${PROJECT_ROOT}/scripts/tooling/make-weapon-ini.py" --list | sed 's|^Data/INI/||' | tr '\n' ' '); moves dataID)"
 elif [[ "${GX_BUNDLE_ALLOW_NO_OVERLAY:-0}" == "1" ]]; then
     # Stamped whatever the overlay block wrote, keeping only its list of missing archives (an

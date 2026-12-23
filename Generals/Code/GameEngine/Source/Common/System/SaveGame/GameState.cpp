@@ -299,6 +299,7 @@ GameState::GameState()
 {
 
 	m_availableGames = nullptr;
+	m_saveListSerial = 1;
 	m_isInLoadGame = FALSE;
 
 }
@@ -382,6 +383,9 @@ void GameState::reset()
 void GameState::clearAvailableGames()
 {
 	AvailableGameInfo *gameInfo;
+
+	// GeneralsX: The rows of every save list shown so far point at these records.
+	++m_saveListSerial;
 
 	while( m_availableGames )
 	{

@@ -53,7 +53,9 @@ static void every_moment_has_its_card()
 /// The girl of the side the player's general belongs to.
 static void whose_girl()
 {
-	CHECK( girlOf( "America" ) == G_USA );
+	CHECK( girlOf( "USA" ) == G_USA );		// the base side as the game's data spells it
+	CHECK( girlOf( "usa" ) == G_USA );
+	CHECK( girlOf( "America" ) == G_USA );		// the plain side, for a template without a base side
 	CHECK( girlOf( "china" ) == G_CHINA );
 	CHECK( girlOf( "GLA" ) == G_GLA );
 	CHECK( girlOf( "gla" ) == G_GLA );

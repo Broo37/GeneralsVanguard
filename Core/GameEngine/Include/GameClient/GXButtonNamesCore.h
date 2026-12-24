@@ -237,19 +237,27 @@ inline std::vector<std::string> twoLines( const std::string &name )
 	return out;
 }
 
-/// One line at fullPoints if it fits `width`; else two balanced lines at the largest size, fullPoints down to
-/// minPoints, at which both fit; else two lines at minPoints. widthOf( line, points ) gives a line's width.
+/// One line at the largest size, fullPoints down to onePoints, at which it fits `width`; else two balanced lines at
+/// the largest size, fullPoints down to minPoints, at which both fit; else two lines at minPoints. A name is easier
+/// to read a little smaller on one line than wrapped. widthOf( line, points ) gives a line's width.
 template <class Measure>
-inline Fit fit( const std::string &name, int width, int fullPoints, int minPoints, Measure widthOf )
+inline Fit fit( const std::string &name, int width, int fullPoints, int onePoints, int minPoints, Measure widthOf )
 {
 	Fit f;
 	if( minPoints > fullPoints )
 		minPoints = fullPoints;
-	if( widthOf( name, fullPoints ) <= width )
+	if( onePoints > fullPoints )
+		onePoints = fullPoints;
+	if( onePoints < minPoints )
+		onePoints = minPoints;
+	for( int points = fullPoints; points >= onePoints; --points )
 	{
-		f.points = fullPoints;
-		f.lines.push_back( name );
-		return f;
+		if( widthOf( name, points ) <= width )
+		{
+			f.points = points;
+			f.lines.push_back( name );
+			return f;
+		}
 	}
 	f.lines = twoLines( name );
 	for( int points = fullPoints; points >= minPoints; --points )

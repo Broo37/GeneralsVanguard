@@ -94,18 +94,24 @@ int main()
 
 	// ---- the fit
 	{
-		Fit f = fit( "Overlord", 100, 20, 8, fakeWidth );	// 8 * 20 / 2 = 80
+		Fit f = fit( "Overlord", 100, 20, 20, 8, fakeWidth );	// 8 * 20 / 2 = 80
 		CHECK( f.points == 20 && f.lines.size() == 1 );
-		f = fit( "Construction Dozer", 120, 20, 8, fakeWidth );	// one line 180; "Construction" 120 at 20
+		f = fit( "Construction Dozer", 120, 20, 20, 8, fakeWidth );	// one line 180; "Construction" 120 at 20
 		CHECK( f.points == 20 && f.lines.size() == 2 && f.lines[0] == "Construction" );
-		f = fit( "Construction Dozer", 100, 20, 8, fakeWidth );	// 12 * p / 2 <= 100 -> p = 16
+		f = fit( "Construction Dozer", 100, 20, 20, 8, fakeWidth );	// 12 * p / 2 <= 100 -> p = 16
 		CHECK( f.points == 16 && f.lines.size() == 2 );
-		f = fit( "Supercalifragilistic Expialidocious", 30, 20, 8, fakeWidth );	// never fits
+		f = fit( "Supercalifragilistic Expialidocious", 30, 20, 20, 8, fakeWidth );	// never fits
 		CHECK( f.points == 8 && f.lines.size() == 2 );
-		f = fit( "Overlord", 10, 20, 8, fakeWidth );	// one word, never fits: one line at the smallest size
+		f = fit( "Overlord", 10, 20, 20, 8, fakeWidth );	// one word, never fits: one line at the smallest size
 		CHECK( f.points == 8 && f.lines.size() == 1 );
-		f = fit( "Tank", 100, 6, 8, fakeWidth );	// minimum above the full size
+		f = fit( "Tank", 100, 6, 6, 8, fakeWidth );	// minimum above the full size
 		CHECK( f.points == 6 && f.lines.size() == 1 );
+		f = fit( "Construction Dozer", 150, 20, 14, 8, fakeWidth );	// one line: 18 * p / 2 <= 150 -> p = 16
+		CHECK( f.points == 16 && f.lines.size() == 1 );
+		f = fit( "Construction Dozer", 120, 20, 14, 8, fakeWidth );	// one line needs 13: under the floor, so it wraps
+		CHECK( f.points == 20 && f.lines.size() == 2 );
+		f = fit( "Overlord", 100, 20, 30, 8, fakeWidth );	// a floor above the full size
+		CHECK( f.points == 20 && f.lines.size() == 1 );
 	}
 
 	if( s_failed == 0 )

@@ -50,6 +50,7 @@ namespace gxnames
 
 static const Real NAME_POINTS_PER_PIXEL = 0.117f;	///< of the button's height: a 15 px face on a 96 px picture
 static const Int NAME_MIN_POINTS = 6;
+static const Real NAME_ONE_LINE = 0.72f;	///< a name shrinks to this share of its full size before it wraps
 static const Real KIND_BADGE_SHARE = 0.1875f;	///< the kind badge's side, of the button's height (18 of 96)
 static const Real HIT_BADGE_SHARE = 0.375f;	///< the can-hit block's height, of the button's height (36 of 96)
 
@@ -257,7 +258,7 @@ inline const Fit &fitOf( State &s, const std::string &name, Int width, Int fullP
 		return it->second;
 	Measure measure;
 	measure.s = &s;
-	return s_fits[ key ] = fit( name, width, fullPoints, NAME_MIN_POINTS, measure );
+	return s_fits[ key ] = fit( name, width, fullPoints, REAL_TO_INT_FLOOR( (Real)fullPoints * NAME_ONE_LINE + 0.5f ), NAME_MIN_POINTS, measure );
 }
 
 inline const Image *imageOf( State &s, const std::string &name )

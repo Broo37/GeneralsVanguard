@@ -55,6 +55,13 @@ jobs:
           set "VCPKG_ROOT=C:\vcpkg-gx"
           set "CC=cl"
           set "CXX=cl"
+          rem Small tests that need no engine (tests\gx): compiled and run first, so a broken one stops the build early.
+          if exist tests\gx\*.cpp (
+            for %%f in (tests\gx\*.cpp) do (
+              cl /std:c++17 /EHsc /nologo /I Core\GameEngine\Include /Fe:%%~nf.exe "%%f" || exit /b 1
+              %%~nf.exe || exit /b 1
+            )
+          )
           cmake --version
           cmake --preset win64 || exit /b 1
           cmake --build --preset win64 --target ${{ inputs.target }} || exit /b 1

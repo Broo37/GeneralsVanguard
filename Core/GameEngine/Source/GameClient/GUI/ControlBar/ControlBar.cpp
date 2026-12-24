@@ -3459,7 +3459,7 @@ void ControlBar::setControlCommand( GameWindow *button, const CommandButton *com
 	{
 		const GUICommandType gxType = commandButton->getCommandType();
 		const Bool gxNamed = !commandButton->getName().startsWithNoCase( "NonCommand_" )
-			&& gxType != GUI_COMMAND_EXIT_CONTAINER && gxType != GUI_COMMAND_EVACUATE
+			&& gxType != GUI_COMMAND_EXIT_CONTAINER
 			&& gxType != GUI_COMMAND_CANCEL_UNIT_BUILD && gxType != GUI_COMMAND_CANCEL_UPGRADE
 			&& gxType != GUI_COMMAND_DOZER_CONSTRUCT_CANCEL;
 		GadgetButtonSetNameSource( button, gxNamed ? GX_NAME_BUTTON : GX_NAME_NONE, commandButton );

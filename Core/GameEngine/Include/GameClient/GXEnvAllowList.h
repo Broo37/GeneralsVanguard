@@ -71,6 +71,8 @@ inline const char *const *gxEnvAllowListTable(size_t &count)
 		"GX_BENCH_HUD",
 		// and scene 3's Battle: the mixed armies the benchmark sends as spawn orders (GXBenchmarkArmy.h)
 		"GX_BENCH_ARMY",
+		// the flight recorder's switch (GameClient/GXRecorder.h): lines in the game's own log, nothing read back
+		"GX_REC",
 	};
 	count = sizeof(kAllowed) / sizeof(kAllowed[0]);
 	return kAllowed;

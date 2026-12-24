@@ -77,6 +77,7 @@ void ControlBar::populateButtonProc( Object *obj, void *userData )
 	const Image *image;
 	image = obj->getTemplate()->getButtonImage();
 	GadgetButtonSetEnabledImage( info->inventoryButtons[ info->buttonIndex ], image );
+	GadgetButtonSetNameSource( info->inventoryButtons[ info->buttonIndex ], GX_NAME_THING, obj->getTemplate() );	// GeneralsX: the occupant
 
 	//Show the auto-contained object's veterancy symbol!
 	image = calculateVeterancyOverlayForObject( obj );

@@ -60,6 +60,7 @@
 #include "GameClient/GameWindow.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GadgetPushButton.h"
+#include "GameClient/GXButtonNamesCore.h"
 
 
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
@@ -114,6 +115,7 @@ void ControlBar::populateInvDataCallback( Object *obj, void *userData )
 	const Image *image;
 	image = obj->getTemplate()->getButtonImage();
 	GadgetButtonSetEnabledImage( control, image );
+	GadgetButtonSetNameSource( control, GX_NAME_THING, obj->getTemplate() );	// GeneralsX: the passenger, not the exit command
 
 	//No longer used
 	//image = TheMappedImageCollection->findImageByName( obj->getTemplate()->getInventoryImageName( INV_IMAGE_HILITE ) );
@@ -421,6 +423,7 @@ void ControlBar::populateCommand( Object *obj )
 											else if( command->getScienceVec()[0] == science )
 											{
 												commandButton->copyImagesFrom( command, TRUE );
+												gxnames::noteLevelButton( commandButton, command );
 												commandButton->copyButtonTextFrom( command, FALSE, TRUE );
 												found = TRUE;
 												break;
@@ -440,6 +443,7 @@ void ControlBar::populateCommand( Object *obj )
 											else if( command->getScienceVec()[0] == science )
 											{
 												commandButton->copyImagesFrom( command, TRUE );
+												gxnames::noteLevelButton( commandButton, command );
 												commandButton->copyButtonTextFrom( command, FALSE, TRUE );
 												found = TRUE;
 												break;
@@ -459,6 +463,7 @@ void ControlBar::populateCommand( Object *obj )
 											else if( command->getScienceVec()[0] == science )
 											{
 												commandButton->copyImagesFrom( command, TRUE );
+												gxnames::noteLevelButton( commandButton, command );
 												commandButton->copyButtonTextFrom( command, FALSE, TRUE );
 												found = TRUE;
 												break;
@@ -595,6 +600,7 @@ void ControlBar::populateBuildQueue( Object *producer )
 
 		//Clear any potential veterancy rank, or else we'll see it when it's empty!
 		GadgetButtonDrawOverlayImage( m_queueData[ i ].control, nullptr );
+		GadgetButtonSetNameSource( m_queueData[ i ].control, GX_NAME_NONE, nullptr );	// GeneralsX: and no name on an empty slot
 
 	}
 
@@ -628,6 +634,7 @@ void ControlBar::populateBuildQueue( Object *producer )
 			m_queueData[ windowIndex ].control->winSetStatus( WIN_STATUS_USE_OVERLAY_STATES );
 			image = production->getProductionObject()->getButtonImage();
 			GadgetButtonSetEnabledImage( m_queueData[ windowIndex ].control, image );
+			GadgetButtonSetNameSource( m_queueData[ windowIndex ].control, GX_NAME_THING, production->getProductionObject() );	// GeneralsX: the queued unit
 
 			//No longer used.
 			//image = TheMappedImageCollection->findImageByName( production->getProductionObject()->getInventoryImageName( INV_IMAGE_HILITE ) );
@@ -661,6 +668,7 @@ void ControlBar::populateBuildQueue( Object *producer )
 			m_queueData[ windowIndex ].control->winSetStatus( WIN_STATUS_USE_OVERLAY_STATES );
 			image = ut->getButtonImage();
 			GadgetButtonSetEnabledImage( m_queueData[ windowIndex ].control, image );
+			GadgetButtonSetNameSource( m_queueData[ windowIndex ].control, GX_NAME_UPGRADE, ut );	// GeneralsX: the queued upgrade
 
 			//No longer used
 			//image = TheMappedImageCollection->findImageByName( ut->getQueueImageName( UpgradeTemplate::UPGRADE_HILITE ) );

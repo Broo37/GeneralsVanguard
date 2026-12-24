@@ -62,6 +62,7 @@
 
 // USER INCLUDES //////////////////////////////////////////////////////////////
 #include "GameClient/GameWindow.h"
+#include "GameClient/GXNameKind.h"
 // FORWARD REFERENCES /////////////////////////////////////////////////////////
 // TYPE DEFINES ///////////////////////////////////////////////////////////////
 
@@ -86,6 +87,9 @@ void GadgetButtonSetAltSound( GameWindow *g, AsciiString altSound );
 // the glyph on screen can never disagree with the key that actually fires.
 void GadgetButtonSetHotKeyLabel( GameWindow *g, const UnicodeString& label );
 UnicodeString GadgetButtonGetHotKeyLabel( GameWindow *g );
+// GeneralsX @feature Say what a button's picture shows (GXNameKind), for the name drawn over it.
+void GadgetButtonSetNameSource( GameWindow *g, GXNameKind kind, const void *ref );
+GXNameKind GadgetButtonGetNameSource( GameWindow *g, const void **ref );
 inline void GadgetButtonSetEnabledImage( GameWindow *g, const Image *image )					{ g->winSetEnabledImage( 0, image ); g->winSetEnabledImage( 5, nullptr );g->winSetEnabledImage( 6, nullptr );}
 inline void GadgetButtonSetEnabledColor( GameWindow *g, Color color )							{ g->winSetEnabledColor( 0, color ); }
 inline void GadgetButtonSetEnabledBorderColor( GameWindow *g, Color color )				{ g->winSetEnabledBorderColor( 0, color ); }

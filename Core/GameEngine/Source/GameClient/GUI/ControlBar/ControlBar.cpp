@@ -95,6 +95,7 @@
 #include "GameClient/Mouse.h"
 #include "GameClient/GameWindowTransitions.h"
 #include "GameClient/GUICallbacks.h"
+#include "GameClient/GXButtonNamesCore.h"
 
 #include "GameNetwork/GameInfo.h"
 
@@ -1845,6 +1846,15 @@ ControlBar::~ControlBar()
 		delete m_rightHUDCameoWindow->winGetUserData();
 		m_rightHUDCameoWindow->winSetUserData(nullptr);
 	}
+	// GeneralsX: The upgrade pictures beside the portrait are USER windows too; their name source made button data.
+	for( Int gxI = 0; gxI < MAX_UPGRADE_CAMEO_UPGRADES; ++gxI )
+	{
+		if( m_rightHUDUpgradeCameos[gxI] && m_rightHUDUpgradeCameos[gxI]->winGetUserData() )
+		{
+			delete (PushButtonData *)m_rightHUDUpgradeCameos[gxI]->winGetUserData();
+			m_rightHUDUpgradeCameos[gxI]->winSetUserData(nullptr);
+		}
+	}
 
 }
 void ControlBarPopupDescriptionUpdateFunc( WindowLayout *layout, void *param );
@@ -2135,6 +2145,7 @@ void ControlBar::reset()
 {
 	hideSpecialPowerShortcut();
 	resetLogicStateMemos();
+	gxnames::forgetLevels();	// GeneralsX: the level table points at buttons; before the overridden ones are deleted
 	// GeneralsX: Before the overridden buttons below are deleted: the cache points at buttons.
 	clearPurchaseScienceSources();
 	if( TheHotKeyManager )
@@ -3442,6 +3453,18 @@ void ControlBar::setControlCommand( GameWindow *button, const CommandButton *com
 	GadgetButtonSetData(button, (void*)commandButton);
 	//button->winSetUserData( commandButton );
 
+	// GeneralsX @feature The name drawn over the picture (GXButtonNames.h) is this command's, except on the bar's own
+	// buttons (Options, Idle Worker...) and on exit and cancel commands, whose slot shows a passenger or a queued unit
+	// that the caller names right after this (or an empty slot, which has no name).
+	{
+		const GUICommandType gxType = commandButton->getCommandType();
+		const Bool gxNamed = !commandButton->getName().startsWithNoCase( "NonCommand_" )
+			&& gxType != GUI_COMMAND_EXIT_CONTAINER && gxType != GUI_COMMAND_EVACUATE
+			&& gxType != GUI_COMMAND_CANCEL_UNIT_BUILD && gxType != GUI_COMMAND_CANCEL_UPGRADE
+			&& gxType != GUI_COMMAND_DOZER_CONSTRUCT_CANCEL;
+		GadgetButtonSetNameSource( button, gxNamed ? GX_NAME_BUTTON : GX_NAME_NONE, commandButton );
+	}
+
 	setCommandBarBorder(button, commandButton->getCommandButtonMappedBorderType());
 
 	if (TheHotKeyManager)
@@ -3543,6 +3566,7 @@ void ControlBar::setPortraitByImage( const Image *image )
 	{
 		m_rightHUDUnitSelectParent->winHide(FALSE);
 		m_rightHUDCameoWindow->winSetEnabledImage( 0, image );
+		GadgetButtonSetNameSource( m_rightHUDCameoWindow, GX_NAME_NONE, nullptr );	// GeneralsX: a bare picture has no name
 		//m_rightHUDWindow->winSetEnabledImage( 0, image );
 		m_rightHUDWindow->winClearStatus( WIN_STATUS_IMAGE );
 		m_rightHUDCameoWindow->winSetStatus( WIN_STATUS_IMAGE );
@@ -3608,6 +3632,9 @@ void ControlBar::setPortraitByObject( Object *obj )
 		m_rightHUDUnitSelectParent->winHide(FALSE);
 		// enable the window window as an image window and set the image
 		m_rightHUDCameoWindow->winSetEnabledImage( 0, portrait );
+		// GeneralsX @feature The portrait is drawn by the push-button draw: its name and badges are the unit's (the one
+		// it is disguised as, like the picture).
+		GadgetButtonSetNameSource( m_rightHUDCameoWindow, portrait ? GX_NAME_THING : GX_NAME_NONE, thing );
 
 		//Display the veterancy rank of the object on the portrait.
 		const Image *image = calculateVeterancyOverlayForObject( obj );
@@ -3634,6 +3661,7 @@ void ControlBar::setPortraitByObject( Object *obj )
 
 			m_rightHUDUpgradeCameos[i]->winHide(FALSE);
 			m_rightHUDUpgradeCameos[i]->winSetEnabledImage( 0, ut->getButtonImage() );
+			GadgetButtonSetNameSource( m_rightHUDUpgradeCameos[i], GX_NAME_UPGRADE, ut );	// GeneralsX: the upgrade's name
 			if( obj->hasUpgrade(ut) )
 			{
 				//Object level upgrades
@@ -3663,6 +3691,7 @@ void ControlBar::setPortraitByObject( Object *obj )
 
 		//Clear any overlay the portrait had on it.
 		GadgetButtonDrawOverlayImage( m_rightHUDCameoWindow, nullptr );
+		GadgetButtonSetNameSource( m_rightHUDCameoWindow, GX_NAME_NONE, nullptr );	// GeneralsX: and its name
 	}
 
 }
@@ -4522,6 +4551,7 @@ void ControlBar::populateSpecialPowerShortcut( Player *player)
 									else if( command->getScienceVec()[0] == science )
 									{
 										commandButton->copyImagesFrom( command, TRUE );
+										gxnames::noteLevelButton( commandButton, command );
 										commandButton->copyButtonTextFrom( command, TRUE, TRUE );
 										found = TRUE;
 										break;
@@ -4541,6 +4571,7 @@ void ControlBar::populateSpecialPowerShortcut( Player *player)
 									else if( command->getScienceVec()[0] == science )
 									{
 										commandButton->copyImagesFrom( command, TRUE );
+										gxnames::noteLevelButton( commandButton, command );
 										commandButton->copyButtonTextFrom( command, TRUE, TRUE );
 										found = TRUE;
 										break;
@@ -4560,6 +4591,7 @@ void ControlBar::populateSpecialPowerShortcut( Player *player)
 									else if( command->getScienceVec()[0] == science )
 									{
 										commandButton->copyImagesFrom( command, TRUE );
+										gxnames::noteLevelButton( commandButton, command );
 										commandButton->copyButtonTextFrom( command, TRUE, TRUE );
 										found = TRUE;
 										break;

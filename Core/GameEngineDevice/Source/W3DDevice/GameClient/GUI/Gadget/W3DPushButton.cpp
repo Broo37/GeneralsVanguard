@@ -196,6 +196,32 @@ static GameFont *getHotKeyFont( Int buttonHeight, Real scale )
 	return font;
 }
 
+// GeneralsX @feature How much of the button's bottom line the hotkey plate takes, left and right, so the name drawn
+// there can step aside. Same sums as drawHotKeyLabel below.
+static void gxHotKeyPlateRoom( GameWindow *window, const ICoord2D& size, Int *left, Int *right )
+{
+	*left = 0;
+	*right = 0;
+	if( window == nullptr || TheHotKeyManager == nullptr || TheHotKeyManager->getShowCommandButtonIndicators() == FALSE )
+		return;
+	const HotKeyManager::BadgeCorner corner = TheHotKeyManager->getBadgeCorner();
+	if( corner == HotKeyManager::BADGE_TOP_LEFT || corner == HotKeyManager::BADGE_TOP_RIGHT )
+		return;
+	UnicodeString label = GadgetButtonGetHotKeyLabel( window );
+	if( label.isEmpty() )
+		return;
+	DisplayString *ds = getHotKeyDisplayString( label, getHotKeyFont( size.y, TheHotKeyManager->getBadgeScale() ) );
+	if( ds == nullptr )
+		return;
+	Int w = 0, h = 0;
+	ds->getSize( &w, &h );
+	const Int room = w + 2 * 2 + 1 + 1;	// glyph + pad each side + the inner bleed + a pixel of air
+	if( corner == HotKeyManager::BADGE_BOTTOM_RIGHT )
+		*right = room;
+	else
+		*left = room;
+}
+
 static void drawHotKeyLabel( GameWindow *window, const ICoord2D& start, const ICoord2D& size )
 {
 	if( window == nullptr || TheHotKeyManager == nullptr )
@@ -544,7 +570,11 @@ void W3DGadgetPushButtonImageDrawOne( GameWindow *window,
 	// GeneralsX @feature The name strip and badges of what this button pictures: over the picture, under the veterancy
 	// overlay, the build clock, the border and the hotkey plate.
 	if( pData && pData->gxNameKind != GX_NAME_NONE && image != nullptr )
-		gxnames::drawOnButton( window, start, size );
+	{
+		Int gxLeft = 0, gxRight = 0;
+		gxHotKeyPlateRoom( window, size, &gxLeft, &gxRight );
+		gxnames::drawOnButton( window, start, size, gxLeft, gxRight );
+	}
 
 	if( pData )
 	{

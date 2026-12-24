@@ -558,6 +558,9 @@ public:  // ********************************************************************
 	/// GeneralsX: Where a special power was aimed, told by the simulation where it triggers the power
 	/// (SpecialPowerModule::triggerSpecialPower): the spectator toast's click jumps there (GXSpectatorHud.inl). Client state only.
 	void gxNoteSpecialPowerTarget( const Object *caster, const SpecialPowerTemplate *power, const Coord3D *target );
+	/// One of the local player's things took damage, told where the game tries its own "under attack" alert
+	/// (Object::attemptDamage): the attack alerts' fronts (GameClient/GXAttackAlert.h). Client state only.
+	void gxNoteAttack( const Object *victim );
 	/// The radius decal the power's caster saw while aiming it (its command button's RadiusCursorType), at `at`: FALSE if none.
 	Bool gxPowerTargetDecal( const SpecialPowerTemplate *power, const Coord3D &at, RadiusDecal &out ) const;
 

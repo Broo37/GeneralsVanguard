@@ -100,6 +100,7 @@
 #include "Common/GXKickTicket.h"
 #include "GameClient/GXKick.h"
 #include "GameClient/GXPickProbe.h"
+#include "GameClient/GXAttackAlert.h"
 #include "GameClient/GXRecorder.h"
 #include "GameClient/Display.h"
 #include "GameClient/Mouse.h"
@@ -3311,7 +3312,18 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			// You don't need radar for the space bar. That's silly.
 			Coord3D lastEvent;
 
-			if( TheRadar->getLastEventLoc( &lastEvent ) )
+			// The attack alerts: pressed again soon after, the key goes round the older fronts (GXAttackAlert::jump).
+			GXAttackAlert::State &fronts = GXAttackAlert::state();
+			const Int older = TheGameLogic != nullptr ? GXAttackAlert::jump( fronts, TheGameLogic->getFrame() ) : -1;
+			if( older >= 0 && older < fronts.count )
+			{
+				lastEvent.x = fronts.fronts[ older ].x;
+				lastEvent.y = fronts.fronts[ older ].y;
+				lastEvent.z = 0.0f;
+				TheTacticalView->userLookAt( &lastEvent );
+				GXRecorder::note( "attack.jump.older", "front %d of %d", (int)older, (int)fronts.count );
+			}
+			else if( TheRadar->getLastEventLoc( &lastEvent ) )
 			{
 				TheTacticalView->userLookAt( &lastEvent );
 			}

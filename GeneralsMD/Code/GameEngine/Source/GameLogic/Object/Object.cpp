@@ -2079,7 +2079,12 @@ void Object::attemptDamage( DamageInfo *damageInfo )
 			m_radarData != nullptr &&
 			isLocallyControlled() &&
 			!isKindOf( KINDOF_NO_ATTACK_WARNING ) )
+	{
 		TheRadar->tryUnderAttackEvent( this );
+		// The attack alerts hear of every such hit, also the ones the radar keeps quiet about; nothing is read back.
+		if( TheInGameUI )
+			TheInGameUI->gxNoteAttack( this );
+	}
 
 }
 

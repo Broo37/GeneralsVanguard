@@ -5072,6 +5072,8 @@ static void underWindows( Bool overlayHidden )
 // was just fired at. The ring on the ground is drawn with the range rings (W3DDevice/GameClient/GXRangeRings.h).
 // ---------------------------------------------------------------------------------------------------------------------
 
+static Bool s_attacksOn = TRUE;		///< "Attacks" in GXStrikes.ini, read with the strike settings
+
 /// GXStrikes.ini in the user-data folder, read once a run. No file, or one that cannot be read, means the usual.
 static const GXStrikeWarn::Settings &strikeSettings()
 {
@@ -5079,6 +5081,7 @@ static const GXStrikeWarn::Settings &strikeSettings()
 	static GXStrikeWarn::Settings s_strike = { true, GXStrikeWarn::DEFAULT_WARN_SECONDS };
 	if (s_read || TheGlobalData == nullptr)
 		return s_strike;
+	s_attacksOn = TRUE;
 	s_read = TRUE;
 	AsciiString path = TheGlobalData->getPath_UserData();
 	path.concat( "GXStrikes.ini" );
@@ -5090,7 +5093,168 @@ static const GXStrikeWarn::Settings &strikeSettings()
 	fclose( file );
 	text[got] = 0;
 	s_strike = GXStrikeWarn::settingsIn( text );
+	s_attacksOn = GXAttackAlert::onIn( text );
 	return s_strike;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Attack alerts (GameClient/GXAttackAlert.h): every fight over the player's things is a front. A new front is told
+// also while the game's own alert is in its ten quiet seconds; a front that is out of view gets an arrow on the
+// screen's edge. "Attacks = Off" in GXStrikes.ini switches it off.
+// ---------------------------------------------------------------------------------------------------------------------
+
+static Bool attacksOn()
+{
+	strikeSettings();		// reads the file once
+	return s_attacksOn;
+}
+
+/// A hit, as the simulation's side saw it.
+struct AttackHit
+{
+	Real x, y, z;
+	Int kind;
+	UnsignedInt frame;
+	Bool gameTold;		///< the game's own alert fired for this very hit: its ping and sound are there already
+};
+
+/// The HUD's side: a hit opens a front or keeps one alive. A new front the game kept quiet about gets its ping (the
+/// jump key goes there) and the game's own alert sound.
+static void attackLanded( const AttackHit &hit )
+{
+	if (!GXAttackAlert::hit( GXAttackAlert::state(), hit.x, hit.y, hit.kind, hit.frame ))
+		return;
+	GXRecorder::note( hit.gameTold ? "attack.front" : "attack.front.second", "%s at %.0f,%.0f", GXAttackAlert::words( hit.kind ), hit.x, hit.y );
+	if (hit.gameTold)
+		return;
+	Coord3D at;
+	at.x = hit.x;
+	at.y = hit.y;
+	at.z = hit.z;
+	if (TheRadar != nullptr)
+		TheRadar->createEvent( &at, RADAR_EVENT_UNDER_ATTACK );
+	if (TheAudio != nullptr && TheAudio->getMiscAudio() != nullptr && ThePlayerList != nullptr && ThePlayerList->getLocalPlayer() != nullptr)
+	{
+		AudioEventRTS sound = TheAudio->getMiscAudio()->m_radarStructureUnderAttackSound;
+		sound.setPlayerIndex( ThePlayerList->getLocalPlayer()->getPlayerIndex() );
+		TheAudio->addAudioEvent( &sound );
+	}
+}
+
+/// The arrows: for every front that was hit a moment ago and is out of view, a chevron on the screen's edge pointing
+/// at it and what is being hit.
+static void drawAttackAlerts()
+{
+	if (!inMatch() || TheGameLogic == nullptr || TheTacticalView == nullptr || TheTerrainLogic == nullptr || !attacksOn())
+		return;
+	GXAttackAlert::State &st = GXAttackAlert::state();
+	const UnsignedInt frame = TheGameLogic->getFrame();
+	GXAttackAlert::tick( st, frame );
+	const Int sw = TheDisplay->getWidth(), sh = TheDisplay->getHeight();
+	Int drawn = 0;
+	for (Int i = st.count - 1; i >= 0 && drawn < 3; --i)
+	{
+		const GXAttackAlert::Front &front = st.fronts[i];
+		if (!GXAttackAlert::flashing( front, frame ))
+			continue;
+		Coord3D at;
+		at.x = front.x;
+		at.y = front.y;
+		at.z = TheTerrainLogic->getGroundHeight( at.x, at.y );
+		ICoord2D spot;
+		if (TheTacticalView->worldToScreenTriReturn( &at, &spot ) == View::WTS_INSIDE_FRUSTUM
+				&& spot.x >= 0 && spot.x < sw && spot.y >= 0 && spot.y < sh)
+			continue;		// in view: the fight itself is the alert
+
+		// Which way on the screen: a short step from where the camera looks toward the front, both put on the screen.
+		Coord3D look = TheTacticalView->getPosition();
+		look.z = TheTerrainLogic->getGroundHeight( look.x, look.y );
+		const Real wx = at.x - look.x, wy = at.y - look.y;
+		const Real far = (Real)sqrt( wx * wx + wy * wy );
+		if (far < 1.0f)
+			continue;
+		Coord3D step = look;
+		step.x += wx / far * 40.0f;
+		step.y += wy / far * 40.0f;
+		step.z = TheTerrainLogic->getGroundHeight( step.x, step.y );
+		ICoord2D a, b;
+		if (TheTacticalView->worldToScreenTriReturn( &look, &a ) == View::WTS_INVALID
+				|| TheTacticalView->worldToScreenTriReturn( &step, &b ) == View::WTS_INVALID)
+			continue;
+		Real dx = (Real)(b.x - a.x), dy = (Real)(b.y - a.y);
+		const Real len = (Real)sqrt( dx * dx + dy * dy );
+		float ex, ey;
+		if (len < 0.5f || !GXAttackAlert::edgePoint( dx, dy, (float)sw, (float)sh, (float)S( 46.0f ), ex, ey ))
+			continue;
+		dx /= len;
+		dy /= len;
+
+		// the chevron: its tip on the edge point, two wings back, twice for weight; it beats while the hits go on
+		const Real beat = 0.65f + 0.35f * (Real)sin( (Real)(frame - front.from) * 0.35f );
+		const Color hot = GameMakeColor( 255, front.kind == GXAttackAlert::BASE ? 60 : 130, 50, (Int)(255.0f * beat) );
+		const Real wing = (Real)S( 26.0f );
+		for (Int k = 0; k < 2; ++k)
+		{
+			const Real tx = ex - dx * (Real)S( 14.0f ) * (Real)k, ty = ey - dy * (Real)S( 14.0f ) * (Real)k;
+			const Real bx = tx - dx * wing, by = ty - dy * wing;
+			TheDisplay->drawLine( (Int)tx, (Int)ty, (Int)(bx - dy * wing), (Int)(by + dx * wing), (Real)S( 4.0f ), hot );
+			TheDisplay->drawLine( (Int)tx, (Int)ty, (Int)(bx + dy * wing), (Int)(by - dx * wing), (Real)S( 4.0f ), hot );
+		}
+		const Int kind = front.kind;
+		DisplayString *words = txt( "aa.words", kind, 16, TRUE, kind, [kind]() {
+			UnicodeString u;
+			u.format( L"%hs", GXAttackAlert::words( kind ) );
+			return u;
+		} );
+		Int cx = (Int)(ex - dx * (Real)S( 84.0f )), cy = (Int)(ey - dy * (Real)S( 84.0f )) - th( 16 ) / 2;
+		const Int half = tw( words ) / 2 + S( 6.0f );
+		cx = max( half, min( sw - half, cx ) );
+		cy = max( S( 4.0f ), min( sh - th( 16 ) - S( 4.0f ), cy ) );
+		fill( cx - half, cy - S( 2.0f ), 2 * half, th( 16 ) + S( 4.0f ), GameMakeColor( 22, 12, 10, 190 ) );
+		putC( words, cx, cy, hot );
+		GXRecorder::note( "attack.arrow", "%s edge %.0f,%.0f of %dx%d", GXAttackAlert::words( kind ), ex, ey, (int)sw, (int)sh );
+		++drawn;
+	}
+}
+
+/// The control bar's "under attack" mark beside the radar sits at a fixed place of the radar's window. A map that is
+/// not square fills only part of that window, so the mark hung in the empty margin: it is moved to the top right corner
+/// of the map's own picture, and back for a map that fills the window.
+static void fitAttackMark()
+{
+	static GameWindow *s_mark = nullptr;
+	static ICoord2D s_home = { 0, 0 };
+	GameWindow *mark = findChild( barWindow(), "ControlBar.wnd:WinUAttack" );
+	GameWindow *radar = barChild( BW_RADAR );
+	if (mark == nullptr || radar == nullptr || TheRadar == nullptr || mark->winGetParent() == nullptr)
+		return;
+	if (mark != s_mark)
+	{
+		s_mark = mark;
+		mark->winGetPosition( &s_home.x, &s_home.y );
+	}
+	const Rect r = screenRect( radar );
+	if (r.w <= 0 || r.h <= 0)
+		return;
+	ICoord2D ul, lr;
+	TheRadar->findDrawPositions( 0, 0, r.w, r.h, &ul, &lr );
+	Int wantX = s_home.x, wantY = s_home.y;
+	if (ul.x > 1 || ul.y > 1 || lr.x < r.w - 1 || lr.y < r.h - 1)
+	{
+		Int mw = 0, mh = 0, px = 0, py = 0;
+		mark->winGetSize( &mw, &mh );
+		mark->winGetParent()->winGetScreenPosition( &px, &py );
+		wantX = r.x + lr.x - mw - px;
+		wantY = r.y + ul.y - py;
+	}
+	Int nowX = 0, nowY = 0;
+	mark->winGetPosition( &nowX, &nowY );
+	if (nowX != wantX || nowY != wantY)
+	{
+		mark->winSetPosition( wantX, wantY );
+		GXRecorder::note( "attack.mark", "moved to %d,%d from %d,%d; radar %d,%d %dx%d map %d,%d..%d,%d", (int)wantX, (int)wantY,
+				(int)s_home.x, (int)s_home.y, (int)r.x, (int)r.y, (int)r.w, (int)r.h, (int)ul.x, (int)ul.y, (int)lr.x, (int)lr.y );
+	}
 }
 
 static void strikeSiren()
@@ -5226,6 +5390,8 @@ static Bool drawPlayerMode()
 {
 	GXRecorder::Timed timed( GXRecorder::SLOT_HUD );
 	drawStrikeWarning();		// before everything: it shows with the bar hidden too
+	drawAttackAlerts();
+	fitAttackMark();
 	GameWindow *bar = barWindow();
 	if (s_boardHeld && IsInGameChatActive())
 		s_boardHeld = FALSE;		// chat eats the release; ownership stays, so ownedKeyDrained still swallows its up
@@ -6635,6 +6801,32 @@ void InGameUI::gxNoteSpecialPowerTarget( const Object *caster, const SpecialPowe
 	GXSpecHud::notePowerTarget( note, at );
 	if (warn)
 		GXSpecHud::strikeLanded( shot );
+}
+
+/// Called by the simulation where it tries its own "under attack" alert for one of the local player's things
+/// (Object::attemptDamage). As gxNoteSpecialPowerTarget: a copy into client state, deferred to the HUD's side.
+void InGameUI::gxNoteAttack( const Object *victim )
+{
+	if (victim == nullptr || TheGameLogic == nullptr || !GXSpecHud::attacksOn())
+		return;
+	GXSpecHud::AttackHit hit;
+	const Coord3D *pos = victim->getPosition();
+	hit.x = pos->x;
+	hit.y = pos->y;
+	hit.z = pos->z;
+	hit.kind = victim->isKindOf( KINDOF_STRUCTURE ) ? GXAttackAlert::BASE
+			: victim->isKindOf( KINDOF_HARVESTER ) ? GXAttackAlert::SUPPLY : GXAttackAlert::UNITS;
+	hit.frame = TheGameLogic->getFrame();
+	Coord3D told;
+	hit.gameTold = TheRadar != nullptr && TheRadar->getLastEventLoc( &told )
+			&& fabs( told.x - pos->x ) < 1.0f && fabs( told.y - pos->y ) < 1.0f;
+	GXRenderSplit &split = GXRenderSplit::get();
+	if (split.simSide())
+	{
+		split.defer( GXRenderSplit::Banner, hit.frame, [hit]() { GXSpecHud::attackLanded( hit ); } );
+		return;
+	}
+	GXSpecHud::attackLanded( hit );
 }
 
 /// The superweapon pass of InGameUI's draw tells every launcher here, once a frame: begin, one call per launcher, and the

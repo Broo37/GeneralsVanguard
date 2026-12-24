@@ -5098,6 +5098,340 @@ static const GXStrikeWarn::Settings &strikeSettings()
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// Faction girls (GameClient/GXGirl.h): a small drawn aide of the player's side. Her face and a line in the strike box
+// for a danger, a small note at the screen's edge for everyday news, the whole girl above the HUD for a special
+// moment. Her pictures are the user's own files in the user-data Textures folder (GXGirl_<side>_<face>.tga); without
+// them the cards show without a face. "Girls = Off" in GXGirl.ini switches her off, "GoodNews = Off" keeps the
+// warnings only. Drawing and reading only: nothing here reaches the simulation.
+// ---------------------------------------------------------------------------------------------------------------------
+
+static GXGirl::State s_girl;
+static GXGirl::Settings s_girlSet = { true, true };
+static char s_girlText[8192];			///< GXGirl.ini: the settings and her own lines
+static Bool s_girlRead = FALSE;
+static GXGirl::Girl s_girlWho = GXGirl::G_NONE;
+static Bool s_girlWhoLooked = FALSE;
+static Image *s_girlPic[GXGirl::G_COUNT][GXGirl::F_COUNT];
+static Bool s_girlPicLooked[GXGirl::G_COUNT][GXGirl::F_COUNT];
+static UnsignedInt s_girlFrame = 0;
+static Bool s_girlGreeted = FALSE, s_girlWon = FALSE;
+static char s_girlSpeech[2][GXGirl::LINE_CHARS];		///< what she says in the strike box: a strike fired, one ready soon
+static long long s_girlSpeechId[2] = { -1, -1 };
+
+/// A new match: nothing of the last one counts, and the file is read again.
+static void girlReset()
+{
+	GXGirl::reset( s_girl );
+	s_girlRead = FALSE;
+	s_girlWhoLooked = FALSE;
+	s_girlWho = GXGirl::G_NONE;
+	s_girlFrame = 0;
+	s_girlGreeted = s_girlWon = FALSE;
+	s_girlSpeech[0][0] = s_girlSpeech[1][0] = 0;
+	s_girlSpeechId[0] = s_girlSpeechId[1] = -1;
+}
+
+/// GXGirl.ini in the user-data folder, read once a match. No file, or one that cannot be read, means the usual.
+static const GXGirl::Settings &girlSettings()
+{
+	if (s_girlRead || TheGlobalData == nullptr)
+		return s_girlSet;
+	s_girlRead = TRUE;
+	s_girlSet.on = s_girlSet.goodNews = true;
+	s_girlText[0] = 0;
+	AsciiString path = TheGlobalData->getPath_UserData();
+	path.concat( "GXGirl.ini" );
+	FILE *file = fopen( path.str(), "rb" );
+	if (file == nullptr)
+		return s_girlSet;
+	const size_t got = fread( s_girlText, 1, sizeof( s_girlText ) - 1, file );
+	fclose( file );
+	s_girlText[got] = 0;
+	s_girlSet = GXGirl::settingsIn( s_girlText );
+	return s_girlSet;
+}
+
+/// Is somebody playing whom she could talk to? Not an observer, not a replay's viewer without a side.
+static Bool girlHasCommander()
+{
+	const Player *local = ThePlayerList != nullptr ? ThePlayerList->getLocalPlayer() : nullptr;
+	return local != nullptr && !local->isPlayerObserver();
+}
+
+/// Whose girl: by the base side of the local player's general, looked up once a match.
+static GXGirl::Girl girlWho()
+{
+	if (s_girlWhoLooked)
+		return s_girlWho;
+	const Player *local = ThePlayerList != nullptr ? ThePlayerList->getLocalPlayer() : nullptr;
+	const PlayerTemplate *pt = local != nullptr ? local->getPlayerTemplate() : nullptr;
+	if (pt == nullptr)
+		return GXGirl::G_NONE;
+	s_girlWhoLooked = TRUE;
+	s_girlWho = GXGirl::girlOf( pt->getBaseSide().isNotEmpty() ? pt->getBaseSide().str() : pt->getSide().str() );
+	return s_girlWho;
+}
+
+/// The picture of one face, looked for once a run; null when the user has none.
+static Image *girlFile( GXGirl::Girl girl, GXGirl::Face face )
+{
+	if (girl == GXGirl::G_NONE)
+		return nullptr;
+	if (!s_girlPicLooked[girl][face])
+	{
+		s_girlPicLooked[girl][face] = TRUE;
+		char name[32];
+		GXGirl::fileName( girl, face, name );
+		AsciiString path;
+		path.format( USER_TGA_DIR_PATH, TheGlobalData ? TheGlobalData->getPath_UserData().str() : "" );
+		path.concat( name );
+		if (TheFileSystem != nullptr && TheFileSystem->doesFileExist( path.str() ))
+		{
+			Image *pic = newInstance( Image );
+			ICoord2D size = { 512, 512 };
+			pic->setName( AsciiString( name ) );
+			pic->setFilename( AsciiString( name ) );
+			pic->setTextureWidth( 512 );
+			pic->setTextureHeight( 512 );
+			pic->setImageSize( &size );
+			s_girlPic[girl][face] = pic;
+		}
+	}
+	return s_girlPic[girl][face];
+}
+
+/// The picture to show for a face: that face, else the nearest one the user has (a set may be half made).
+static Image *girlPicture( GXGirl::Face face )
+{
+	static const GXGirl::Face closest[GXGirl::F_COUNT][GXGirl::F_COUNT] =
+	{
+		{ GXGirl::F_CALM, GXGirl::F_HAPPY, GXGirl::F_WORRIED, GXGirl::F_ANGRY, GXGirl::F_PANIC },
+		{ GXGirl::F_HAPPY, GXGirl::F_CALM, GXGirl::F_WORRIED, GXGirl::F_ANGRY, GXGirl::F_PANIC },
+		{ GXGirl::F_WORRIED, GXGirl::F_PANIC, GXGirl::F_ANGRY, GXGirl::F_CALM, GXGirl::F_HAPPY },
+		{ GXGirl::F_PANIC, GXGirl::F_WORRIED, GXGirl::F_ANGRY, GXGirl::F_CALM, GXGirl::F_HAPPY },
+		{ GXGirl::F_ANGRY, GXGirl::F_PANIC, GXGirl::F_WORRIED, GXGirl::F_CALM, GXGirl::F_HAPPY }
+	};
+	const GXGirl::Girl girl = girlWho();
+	if (face < 0 || face >= GXGirl::F_COUNT)
+		return nullptr;
+	for (Int i = 0; i < GXGirl::F_COUNT; ++i)
+		if (Image *pic = girlFile( girl, closest[face][i] ))
+			return pic;
+	return nullptr;
+}
+
+/// Draws her picture into `r`: her head only, or the whole girl. FALSE when there is no picture.
+static Bool girlDraw( GXGirl::Face face, const Rect &r, Bool head )
+{
+	Image *pic = girlPicture( face );
+	if (pic == nullptr || TheDisplay == nullptr || r.w <= 0 || r.h <= 0)
+		return FALSE;
+	Region2D uv;
+	uv.lo.x = uv.lo.y = 0.0f;
+	uv.hi.x = uv.hi.y = 1.0f;
+	if (head)
+		GXGirl::headBox( uv.lo.x, uv.lo.y, uv.hi.x, uv.hi.y );
+	pic->setUV( &uv );
+	TheDisplay->drawImage( pic, r.x, r.y, r.x + r.w, r.y + r.h, 0xFFFFFFFF );
+	return TRUE;
+}
+
+/// Her line as the screen's text, in quotes. The file is UTF-8; a letter the font's text cannot hold becomes '?'.
+static UnicodeString girlWide( const char *line )
+{
+	WideChar wide[GXGirl::LINE_CHARS + 4];
+	Int o = 0;
+	wide[o++] = L'"';
+	for (const unsigned char *p = (const unsigned char *)line; *p != 0 && o < GXGirl::LINE_CHARS + 1; )
+	{
+		unsigned code = *p++;
+		Int more = code >= 0xF0 ? 3 : code >= 0xE0 ? 2 : code >= 0xC0 ? 1 : 0;
+		if (more > 0)
+			code &= 0x3F >> more;
+		for (; more > 0 && ( *p & 0xC0 ) == 0x80; --more)
+			code = ( code << 6 ) | ( *p++ & 0x3F );
+		wide[o++] = ( more > 0 || code > 0xFFFF || code < 0x20 ) ? L'?' : (WideChar)code;
+	}
+	wide[o++] = L'"';
+	wide[o] = 0;
+	return UnicodeString( wide );
+}
+
+static Color girlTone( GXGirl::Tone tone )
+{
+	return tone == GXGirl::T_RED ? GameMakeColor( 255, 70, 55, 255 )
+			: tone == GXGirl::T_AMBER ? GameMakeColor( 232, 163, 61, 255 ) : GameMakeColor( 52, 192, 107, 255 );
+}
+
+/// A moment happened (the HUD's side). The limits decide whether and how she shows it; a line is picked for it.
+static void girlTell( GXGirl::Moment moment )
+{
+	if (!inMatch() || TheGameLogic == nullptr || !girlHasCommander())
+		return;
+	const GXGirl::Settings &set = girlSettings();
+	const UnsignedInt frame = TheGameLogic->getFrame();
+	if (frame < s_girlFrame)
+		girlReset();		// the clock went back: another match
+	s_girlFrame = frame;
+	const GXStrikeWarn::State &strikes = GXStrikeWarn::state();
+	const Bool danger = strikes.strikeCount > 0 || strikes.soonCount > 0;
+	// the whole girl needs a picture; without one a special moment is a note
+	const Bool noBuddy = GXGirl::designOf( moment ) == GXGirl::D_BUDDY && girlPicture( GXGirl::faceOf( moment ) ) == nullptr;
+	const int shown = GXGirl::tell( s_girl, girlSettings(), moment, frame, LOGICFRAMES_PER_SECOND, danger || noBuddy );
+	if (shown < 0 || !set.on)
+		return;
+	GXGirl::Note *said = nullptr;
+	if (shown == GXGirl::D_BUDDY)
+		said = &s_girl.buddy;
+	else if (shown == GXGirl::D_NOTE)
+		for (Int i = s_girl.noteCount - 1; i >= 0 && said == nullptr; --i)
+			if (s_girl.notes[i].moment == moment)
+				said = &s_girl.notes[i];
+	if (said != nullptr && said->line[0] == 0)
+	{
+		int index = -1;
+		GXGirl::lineFor( s_girlText, moment, girlWho(), frame / 7 + (unsigned)moment, s_girl.lastLine[moment], said->line, &index );
+		s_girl.lastLine[moment] = index;
+	}
+	GXRecorder::note( "girl.card", "%s %s girl=%s", shown == GXGirl::D_BUDDY ? "buddy" : shown == GXGirl::D_NOTE ? "note" : "speech",
+			GXGirl::momentName( moment ), GXGirl::girlName( girlWho() ) );
+}
+
+/// The moment an EVA message stands for, or -1: she comments what EVA says.
+static Int girlMomentOfEva( Int eva )
+{
+	switch (eva)
+	{
+		case EVA_LowPower:												return GXGirl::M_LOW_POWER;
+		case EVA_InsufficientFunds:								return GXGirl::M_NO_MONEY;
+		case EVA_BuldingLost:											return GXGirl::M_BUILDING_LOST;
+		case EVA_UnitLost:												return GXGirl::M_UNIT_LOST;
+		case EVA_VehicleStolen:
+		case EVA_BuildingStolen:
+		case EVA_CashStolen:											return GXGirl::M_STOLEN;
+		case EVA_UpgradeComplete:									return GXGirl::M_UPGRADE_DONE;
+		case EVA_GeneralLevelUp:									return GXGirl::M_RANK_UP;
+		case EVA_SuperweaponReady_Own_ParticleCannon:
+		case EVA_SuperweaponReady_Own_Nuke:
+		case EVA_SuperweaponReady_Own_ScudStorm:	return GXGirl::M_OWN_SUPER_READY;
+		default:																	return -1;
+	}
+}
+
+/// What she says in the strike box about the danger shown there (0: a strike fired, 1: one ready soon); a new line
+/// for every new danger. Null when she is off.
+static DisplayString *girlSpeech( Int kind, long long id, UnsignedInt frame )
+{
+	if (!girlSettings().on || !girlHasCommander())
+		return nullptr;
+	const GXGirl::Moment moment = kind == 0 ? GXGirl::M_STRIKE_FIRED : GXGirl::M_STRIKE_SOON;
+	if (id != s_girlSpeechId[kind] || s_girlSpeech[kind][0] == 0)
+	{
+		s_girlSpeechId[kind] = id;
+		int index = -1;
+		GXGirl::lineFor( s_girlText, moment, girlWho(), frame / 7, s_girl.lastLine[moment], s_girlSpeech[kind], &index );
+		s_girl.lastLine[moment] = index;
+	}
+	return txt( "girl.said", kind, 14, FALSE, id, [kind]() { return girlWide( s_girlSpeech[kind] ); } );
+}
+
+/// The notes at the right edge (newest on top) and the whole girl above the HUD. Every frame, after the strike box.
+static void drawGirlCards()
+{
+	if (!inMatch() || TheGameLogic == nullptr || TheDisplay == nullptr || !girlHasCommander())
+		return;
+	const UnsignedInt frame = TheGameLogic->getFrame();
+	if (frame < s_girlFrame)
+		girlReset();
+	s_girlFrame = frame;
+	if (!girlSettings().on)
+		return;
+	if (!s_girlGreeted && frame >= 3 * LOGICFRAMES_PER_SECOND)
+	{
+		s_girlGreeted = TRUE;
+		if (frame < 20 * LOGICFRAMES_PER_SECOND)		// a saved match that is loaded later is not greeted
+			girlTell( GXGirl::M_MATCH_START );
+	}
+	if (!s_girlWon && TheVictoryConditions != nullptr && TheVictoryConditions->isLocalAlliedVictory())
+	{
+		s_girlWon = TRUE;
+		girlTell( GXGirl::M_VICTORY );
+	}
+	GXGirl::tick( s_girl, frame );
+
+	const Int sw = TheDisplay->getWidth(), sh = TheDisplay->getHeight();
+	const Int pad = S( 6.0f ), edge = S( 5.0f );
+	Int y = S( 44.0f );
+	for (Int i = s_girl.noteCount - 1; i >= 0; --i)
+	{
+		const GXGirl::Note n = s_girl.notes[i];
+		const Color c = girlTone( GXGirl::toneOf( n.moment ) );
+		DisplayString *head = txt( "girl.head", i, 15, TRUE, (long long)n.from * 4096 + n.moment * 64 + n.count, [n]() {
+			UnicodeString u;
+			if (n.moment == GXGirl::M_BUILDING_DONE && n.count > 1)
+				u.format( L"%d BUILDINGS READY", n.count );
+			else
+				u.format( L"%hs", GXGirl::headline( n.moment ) );
+			return u;
+		} );
+		DisplayString *line = txt( "girl.line", i, 12, FALSE, (long long)n.from * 64 + n.moment, [n]() { return girlWide( n.line ); } );
+		const Int h = th( 15 ) + th( 12 ) + S( 2.0f ) + 2 * pad;
+		const Int faceSize = h - 2 * pad;
+		const Bool has = girlPicture( GXGirl::faceOf( n.moment ) ) != nullptr;
+		const Int textX = edge + pad + (has ? faceSize + pad : 0);
+		Rect r;
+		r.w = max( S( 260.0f ), textX + max( tw( head ), tw( line ) ) + 2 * pad );
+		r.h = h;
+		r.x = sw - S( 8.0f ) - r.w;
+		r.y = y;
+		fill( r, GameMakeColor( 12, 16, 24, 226 ) );
+		fill( r.x, r.y, edge, r.h, c );
+		if (has)
+		{
+			const Rect face = { r.x + edge + pad, r.y + pad, faceSize, faceSize };
+			girlDraw( GXGirl::faceOf( n.moment ), face, TRUE );
+		}
+		put( head, r.x + textX, r.y + pad, c );
+		put( line, r.x + textX, r.y + pad + th( 15 ) + S( 2.0f ), white() );
+		y += h + S( 6.0f );
+	}
+
+	if (s_girl.buddyOn)
+	{
+		const GXGirl::Note n = s_girl.buddy;
+		const Bool green = GXGirl::toneOf( n.moment ) == GXGirl::T_GREEN;
+		const Color c = green ? GameMakeColor( 30, 140, 75, 255 ) : girlTone( GXGirl::toneOf( n.moment ) );
+		const Int size = S( 170.0f );
+		const Rect girl = { sw - S( 24.0f ) - size, (Int)(sh * 0.76f) - size, size, size };
+		if (girlDraw( GXGirl::faceOf( n.moment ), girl, FALSE ))
+		{
+			DisplayString *head = txt( "girl.bhead", 0, 16, TRUE, (long long)n.from * 64 + n.moment, [n]() {
+				UnicodeString u;
+				u.format( L"%hs", GXGirl::headline( n.moment ) );
+				return u;
+			} );
+			DisplayString *line = txt( "girl.bline", 0, 13, FALSE, (long long)n.from * 64 + n.moment, [n]() { return girlWide( n.line ); } );
+			const Int bpad = S( 10.0f );
+			Rect bubble;
+			bubble.w = max( tw( head ), tw( line ) ) + 2 * bpad;
+			bubble.h = th( 16 ) + th( 13 ) + S( 3.0f ) + 2 * bpad;
+			bubble.x = girl.x - S( 4.0f ) - bubble.w;
+			bubble.y = girl.y + S( 14.0f );
+			fill( bubble, GameMakeColor( 244, 246, 250, 242 ) );
+			box( bubble, c );
+			Rect inner = bubble;
+			inner.x += 1;
+			inner.y += 1;
+			inner.w -= 2;
+			inner.h -= 2;
+			box( inner, c );
+			put( head, bubble.x + bpad, bubble.y + bpad, c );
+			put( line, bubble.x + bpad, bubble.y + bpad + th( 16 ) + S( 3.0f ), GameMakeColor( 20, 26, 36, 255 ) );
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Attack alerts (GameClient/GXAttackAlert.h): every fight over the player's things is a front. A new front is told
 // also while the game's own alert is in its ten quiet seconds; a front that is out of view gets an arrow on the
 // screen's edge. "Attacks = Off" in GXStrikes.ini switches it off.
@@ -5125,6 +5459,7 @@ static void attackLanded( const AttackHit &hit )
 	if (!GXAttackAlert::hit( GXAttackAlert::state(), hit.x, hit.y, hit.kind, hit.frame ))
 		return;
 	GXRecorder::note( hit.gameTold ? "attack.front" : "attack.front.second", "%s at %.0f,%.0f", GXAttackAlert::words( hit.kind ), hit.x, hit.y );
+	girlTell( GXGirl::M_UNDER_ATTACK );
 	if (hit.gameTold)
 		return;
 	Coord3D at;
@@ -5302,6 +5637,7 @@ static void strikeLanded( const StrikeShot &shot )
 			GXStrikeWarn::RING_SECONDS * LOGICFRAMES_PER_SECOND ))
 		return;
 	GXRecorder::note( "strike.fired", "%s r=%.0f at %.0f,%.0f", shot.name, shot.radius, shot.x, shot.y );
+	girlTell( GXGirl::M_STRIKE_FIRED );
 	Coord3D at;
 	at.x = shot.x;
 	at.y = shot.y;
@@ -5370,10 +5706,18 @@ static void drawStrikeWarning()
 	}
 
 	GXRecorder::note( strike != nullptr ? "strike.box.red" : "strike.box.amber", "strikes=%d soon=%d", st.strikeCount, st.soonCount );
+	// Faction girls: what she says goes between the two rows and her face to their left. With her switched off
+	// `said` is null and the plate is the one it always was.
+	const GXGirl::Face face = strike != nullptr ? GXGirl::F_PANIC : GXGirl::F_WORRIED;
+	DisplayString *said = girlSpeech( strike != nullptr ? 0 : 1,
+			strike != nullptr ? 1000000LL + strike->from : (long long)first->id, frame );
 	const Int pad = S( 10.0f );
+	const Int saidH = said != nullptr ? th( 14 ) + pad / 2 : 0;
 	Rect plate;
-	plate.w = max( tw( title ), tw( note ) ) + 4 * pad;
-	plate.h = th( 22 ) + th( 14 ) + 3 * pad;
+	plate.h = th( 22 ) + th( 14 ) + 3 * pad + saidH;
+	const Int faceSize = said != nullptr && girlPicture( face ) != nullptr ? plate.h - 2 * pad : 0;
+	const Int faceW = faceSize > 0 ? faceSize + pad : 0;
+	plate.w = max( max( tw( title ), tw( note ) ), tw( said ) ) + 4 * pad + faceW;
 	plate.x = (TheDisplay->getWidth() - plate.w) / 2;
 	plate.y = TheDisplay->getHeight() / 9;
 	fill( plate, GameMakeColor( 22, 12, 10, 228 ) );
@@ -5384,8 +5728,17 @@ static void drawStrikeWarning()
 	inner.w -= 2;
 	inner.h -= 2;
 	box( inner, edgeColor );
-	putC( title, plate.x + plate.w / 2, plate.y + pad, edgeColor );
-	putC( note, plate.x + plate.w / 2, plate.y + 2 * pad + th( 22 ), white() );
+	if (faceSize > 0)
+	{
+		const Rect head = { plate.x + pad, plate.y + pad, faceSize, faceSize };
+		girlDraw( face, head, TRUE );
+		box( head, edgeColor );
+	}
+	const Int centre = plate.x + faceW + (plate.w - faceW) / 2;
+	putC( title, centre, plate.y + pad, edgeColor );
+	if (said != nullptr)
+		putC( said, centre, plate.y + 2 * pad + th( 22 ), white() );
+	putC( note, centre, plate.y + 2 * pad + th( 22 ) + saidH, said != nullptr ? GameMakeColor( 176, 184, 198, 255 ) : white() );
 }
 
 static Bool drawPlayerMode()
@@ -5393,6 +5746,7 @@ static Bool drawPlayerMode()
 	GXRecorder::Timed timed( GXRecorder::SLOT_HUD );
 	drawStrikeWarning();		// before everything: it shows with the bar hidden too
 	drawAttackAlerts();
+	drawGirlCards();
 	fitAttackMark();
 	GameWindow *bar = barWindow();
 	if (s_boardHeld && IsInGameChatActive())
@@ -5786,6 +6140,7 @@ static void reset()
 	s_forceView = -1;
 	clearReticle();
 	s_notes.clear();			// last match's ids and frames mean nothing in this one
+	girlReset();
 	s_rightOwned = FALSE;
 	s_leftOwned = FALSE;
 	s_inspectID = INVALID_ID;
@@ -6805,6 +7160,33 @@ void InGameUI::gxNoteSpecialPowerTarget( const Object *caster, const SpecialPowe
 		GXSpecHud::strikeLanded( shot );
 }
 
+/// A moment for the faction girls (GameClient/GXGirl.h), told from wherever the game notices it. As gxNoteAttack: a
+/// number copied into client state, deferred to the HUD's side; nothing is read back.
+static void gxGirlMoment( Int moment )
+{
+	if (moment < 0 || moment >= GXGirl::M_COUNT || TheGameLogic == nullptr)
+		return;
+	GXRenderSplit &split = GXRenderSplit::get();
+	if (split.simSide())
+	{
+		split.defer( GXRenderSplit::Banner, TheGameLogic->getFrame(), [moment]() { GXSpecHud::girlTell( (GXGirl::Moment)moment ); } );
+		return;
+	}
+	GXSpecHud::girlTell( (GXGirl::Moment)moment );
+}
+
+/// EVA is about to say this message (Eva::playMessage): she comments it.
+void InGameUI::gxNoteEva( Int evaMessage )
+{
+	gxGirlMoment( GXSpecHud::girlMomentOfEva( evaMessage ) );
+}
+
+/// One of the local player's buildings was finished by a builder (Player::onStructureConstructionComplete).
+void InGameUI::gxNoteBuildingDone( void )
+{
+	gxGirlMoment( GXGirl::M_BUILDING_DONE );
+}
+
 /// Called by the simulation where it tries its own "under attack" alert for one of the local player's things
 /// (Object::attemptDamage). As gxNoteSpecialPowerTarget: a copy into client state, deferred to the HUD's side.
 void InGameUI::gxNoteAttack( const Object *victim )
@@ -6859,6 +7241,7 @@ static void gxStrikeSoon( const Object *launcher, const SpecialPowerTemplate *po
 	if (!GXStrikeWarn::soon( GXStrikeWarn::state(), (unsigned)launcher->getID(), name, readySecs, pos->x, pos->y, settings.warnSeconds ))
 		return;
 	GXRecorder::note( "strike.soon", "%s in %ds (warn %ds)", name, (int)readySecs, settings.warnSeconds );
+	GXSpecHud::girlTell( GXGirl::M_STRIKE_SOON );
 	if (TheRadar != nullptr)
 		TheRadar->createEvent( pos, RADAR_EVENT_INFORMATION, 6.0f );
 	GXSpecHud::strikeSiren();

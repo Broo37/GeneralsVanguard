@@ -561,6 +561,10 @@ public:  // ********************************************************************
 	/// One of the local player's things took damage, told where the game tries its own "under attack" alert
 	/// (Object::attemptDamage): the attack alerts' fronts (GameClient/GXAttackAlert.h). Client state only.
 	void gxNoteAttack( const Object *victim );
+	/// Moments for the faction girls (GameClient/GXGirl.h): EVA is about to say a message; a builder finished one of
+	/// the local player's buildings. Client state only.
+	void gxNoteEva( Int evaMessage );
+	void gxNoteBuildingDone( void );
 	/// The radius decal the power's caster saw while aiming it (its command button's RadiusCursorType), at `at`: FALSE if none.
 	Bool gxPowerTargetDecal( const SpecialPowerTemplate *power, const Coord3D &at, RadiusDecal &out ) const;
 

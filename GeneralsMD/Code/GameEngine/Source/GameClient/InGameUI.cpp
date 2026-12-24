@@ -125,6 +125,8 @@
 #include "Common/MiscAudio.h"
 #include "GameClient/GXRecorder.h"		// [GXREC] the flight recorder (GX_REC)
 #include "GameClient/GXStrikeWarn.h"	// strike warnings: superweapons ready soon, where a power was fired at
+#include "GameClient/GXGirl.h"				// faction girls: her face on warnings, notes and special moments
+#include "GameLogic/VictoryConditions.h"
 #include "Common/UnitTimings.h" //Contains the DO_UNIT_TIMINGS define jba.
 
 // GeneralsX: render-split step 1: a deferred call carries its own copy of the text. A

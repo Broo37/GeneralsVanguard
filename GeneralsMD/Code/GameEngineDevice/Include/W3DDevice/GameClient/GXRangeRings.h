@@ -25,6 +25,8 @@
 //             player's armed structures close enough to matter.
 //   HOLD KEY  while Caps Lock is held: every armed structure of the local player.
 //
+//   STRIKES   where an enemy power was just fired at: a red ring (GameClient/GXStrikeWarn.h).
+//
 //   OFF       SELECT and PLACE can be switched off; HOLD KEY always works. The start value comes from GXRings.ini in
 //             the user-data folder (Rings = Off), and Ctrl+Caps Lock flips it until the game is closed.
 //
@@ -49,12 +51,14 @@
 
 #include "GameClient/Drawable.h"
 #include "GameClient/GXRingMath.h"
+#include "GameClient/GXStrikeWarn.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/View.h"
 
 #include "GameLogic/Module/ContainModule.h"
 #include "GameLogic/Module/SpawnBehavior.h"
+#include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/TerrainLogic.h"
 #include "GameLogic/Weapon.h"
@@ -305,6 +309,24 @@ inline void collect( Frame &frame )
 	const Player *local = ThePlayerList->getLocalPlayer();
 	if( local == nullptr )
 		return;
+
+	// STRIKES: where an enemy power was just fired at (GameClient/GXStrikeWarn.h). A red ring that beats, and a dashed
+	// one inside it. Shown whatever the rings switch says: this is a warning, with a switch of its own.
+	const GXStrikeWarn::State &strikes = GXStrikeWarn::state();
+	const UnsignedInt now = TheGameLogic != nullptr ? TheGameLogic->getFrame() : 0;
+	for( Int s = 0; s < strikes.strikeCount; ++s )
+	{
+		const GXStrikeWarn::Strike &strike = strikes.strikes[s];
+		if( strike.until <= now )
+			continue;
+		Coord3D at;
+		at.x = strike.x;
+		at.y = strike.y;
+		at.z = 0.0f;
+		const Real beat = 0.75f + 0.25f * (Real)sin( (Real)( now - strike.from ) * 0.2f );
+		addRing( frame, at, strike.radius, Vector3( 1.0f, 0.12f, 0.08f ) * beat, 3.4f, FALSE );
+		addRing( frame, at, strike.radius * 0.55f, Vector3( 1.0f, 0.45f, 0.1f ) * beat, 2.0f, TRUE );
+	}
 
 	const Bool on = ringsOn();
 

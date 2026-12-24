@@ -1669,6 +1669,11 @@ void Player::onStructureConstructionComplete( Object *builder, Object *structure
 	// concerned. jba.
 	TheScriptEngine->notifyOfObjectCreationOrDestruction();
 
+	// The faction girls say a word about a building the local player's builder finished (GameClient/GXGirl.h);
+	// the buildings a match starts with have no builder. Told to the HUD only; nothing comes back.
+	if (builder != nullptr && TheInGameUI != nullptr && ThePlayerList != nullptr && this == ThePlayerList->getLocalPlayer())
+		TheInGameUI->gxNoteBuildingDone();
+
 	// Update the pathfind footprint.  Sometimes when rubble has to be removed
 	// to build, the initial footprint while building is goofy.  jba.
 	TheAI->pathfinder()->removeObjectFromPathfindMap(structure);

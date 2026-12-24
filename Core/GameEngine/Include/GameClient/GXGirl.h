@@ -159,10 +159,11 @@ inline bool isWord( const char *text, const char *word )
 	return text != nullptr && strlen( text ) == strlen( word ) && GXStrikeWarn::sameWord( text, word );
 }
 
-/// Whose girl: by the base side of the player's general ("America", "China", "GLA"). Another side has none.
+/// Whose girl: by the base side of the player's general ("USA", "China", "GLA"; "America" is the plain side's own
+/// name, for a template that names no base side). Another side has none.
 inline Girl girlOf( const char *baseSide )
 {
-	if( isWord( baseSide, "america" ) )
+	if( isWord( baseSide, "usa" ) || isWord( baseSide, "america" ) )
 		return G_USA;
 	if( isWord( baseSide, "china" ) )
 		return G_CHINA;

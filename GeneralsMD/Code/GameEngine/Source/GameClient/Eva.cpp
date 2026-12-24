@@ -27,6 +27,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 #include "GameClient/ControlBar.h"
 #include "GameClient/Eva.h"
+#include "GameClient/InGameUI.h"
 
 #include "Common/GameUtility.h"
 #include "Common/Player.h"
@@ -454,6 +455,10 @@ void Eva::playMessage(EvaMessage messageToTest, UnsignedInt currentFrame)
 	check.m_alreadyPlayed = FALSE;
 
 	m_checks.push_back(check);
+
+	// The faction girls comment what EVA says (GameClient/GXGirl.h). A number copied to the HUD; nothing comes back.
+	if (TheInGameUI != nullptr)
+		TheInGameUI->gxNoteEva( (Int)messageToTest );
 }
 
 //-------------------------------------------------------------------------------------------------

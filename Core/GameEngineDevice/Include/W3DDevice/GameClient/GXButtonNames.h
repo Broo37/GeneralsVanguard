@@ -23,6 +23,7 @@
 #include "Common/PlayerList.h"
 #include "Common/ThingTemplate.h"
 #include "Common/Upgrade.h"
+#include "GameClient/Color.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/Display.h"
 #include "GameClient/DisplayStringManager.h"
@@ -49,8 +50,8 @@ namespace gxnames
 
 static const Real NAME_POINTS_PER_PIXEL = 0.117f;	///< of the button's height: a 15 px face on a 96 px picture
 static const Int NAME_MIN_POINTS = 6;
-static const Real KIND_BADGE_SHARE = 0.20f;	///< the kind badge's side, of the button's height
-static const Real HIT_BADGE_SHARE = 0.385f;	///< the can-hit block's height, of the button's height
+static const Real KIND_BADGE_SHARE = 0.1875f;	///< the kind badge's side, of the button's height (18 of 96)
+static const Real HIT_BADGE_SHARE = 0.375f;	///< the can-hit block's height, of the button's height (36 of 96)
 
 struct State
 {
@@ -224,13 +225,24 @@ inline DisplayString *textOf( const std::string &line, GameFont *font )
 	return ds;
 }
 
+/// A line's width in a size. One scratch string does all the measuring: a fit tries several sizes, and only the
+/// lines it settles on are worth keeping (textOf).
 struct Measure
 {
 	State *s;
 	int operator()( const std::string &line, int points ) const
 	{
-		DisplayString *ds = textOf( line, fontOf( *s, points ) );
-		return ds != nullptr ? ds->getWidth() : 0;
+		static DisplayString *s_scratch = nullptr;
+		GameFont *font = fontOf( *s, points );
+		if( font == nullptr || TheDisplayStringManager == nullptr )
+			return 0;
+		if( s_scratch == nullptr )
+			s_scratch = TheDisplayStringManager->newDisplayString();
+		if( s_scratch == nullptr )
+			return 0;
+		s_scratch->setFont( font );
+		s_scratch->setText( fromUtf8( line ) );
+		return s_scratch->getWidth();
 	}
 };
 

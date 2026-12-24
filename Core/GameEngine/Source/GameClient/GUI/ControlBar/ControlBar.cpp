@@ -2958,7 +2958,21 @@ CommandSet* ControlBar::findNonConstCommandSet( const AsciiString& name )
 		s_gxCommandSetByNameValid = TRUE;
 	}
 	const std::unordered_map<std::string, CommandSet*>::const_iterator it = s_gxCommandSetByName.find( std::string( name.str() ) );
-	return it != s_gxCommandSetByName.end() ? it->second : nullptr;  // null: set not found
+	CommandSet *gxFound = it != s_gxCommandSetByName.end() ? it->second : nullptr;
+	{	// PROBE ONLY: with GX_FACTMEMO_VERIFY=1, walk the list as before and compare.
+		static int s_verify = -1; static unsigned s_calls = 0, s_bad = 0;
+		if (s_verify < 0) { const char *e = getenv("GX_FACTMEMO_VERIFY"); s_verify = (e != nullptr && e[0] == '1') ? 1 : 0; }
+		++s_calls;
+		if (s_verify)
+		{
+			CommandSet *old = nullptr;
+			for( CommandSet *set = m_commandSets; set != nullptr; set = set->friend_getNext() )
+				if( set->getName() == name ) { old = set; break; }
+			if (old != gxFound) ++s_bad;
+			if ((s_calls % 200000) == 0 || (s_bad && s_bad < 20)) { fprintf(stderr, "[GXSETINDEX] calls=%u bad=%u\n", s_calls, s_bad); fflush(stderr); }
+		}
+	}
+	return gxFound;
 
 }
 // GX-SIMID-END

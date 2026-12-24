@@ -2164,9 +2164,9 @@ Object *AIPlayer::findFactory(const ThingTemplate *thing, Bool busyOK)
 			if (s_verify)
 			{
 				if (gxScanForFactory(thing, busyOK) != m_gxFactoryMemo[i].factory) ++s_bad;
-				if ((s_hits % 2000) == 0 || s_bad) { fprintf(stderr, "[GXFACTMEMO] f=%u hits=%u bad=%u\n", (unsigned)TheGameLogic->getFrame(), s_hits, s_bad); fflush(stderr); }
+				if ((s_hits % 500) == 0 || s_bad) { fprintf(stderr, "[GXFACTMEMO] f=%u hits=%u bad=%u\n", (unsigned)TheGameLogic->getFrame(), s_hits, s_bad); fflush(stderr); }
 			}
-			else if ((s_hits % 20000) == 0) { fprintf(stderr, "[GXFACTMEMO] f=%u hits=%u (not verified)\n", (unsigned)TheGameLogic->getFrame(), s_hits); fflush(stderr); }
+			else if ((s_hits % 2000) == 0) { fprintf(stderr, "[GXFACTMEMO] f=%u hits=%u (not verified)\n", (unsigned)TheGameLogic->getFrame(), s_hits); fflush(stderr); }
 			return m_gxFactoryMemo[i].factory;
 		}
 	Object *found = gxScanForFactory(thing, busyOK);

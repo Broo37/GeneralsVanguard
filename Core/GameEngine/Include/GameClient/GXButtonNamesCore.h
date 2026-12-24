@@ -31,6 +31,7 @@ struct Row
 	std::string air, ground;	///< can-hit badge: "now", "later", "off" or empty
 	std::string detect, hide;	///< stealth tiles, or empty
 	bool power = false;	///< switches off when its player's power runs low
+	int energy = 0;	///< the power it gives (+) or uses (-) once built; 0: none, the badge keeps its icon
 };
 
 typedef std::unordered_map<std::string, Row> Table;
@@ -124,7 +125,7 @@ inline List parseList( const char *text, size_t size )
 		Table *table = f[0][0] == 'B' ? &list.buttons : f[0][0] == 'T' ? &list.things : f[0][0] == 'U' ? &list.upgrades : nullptr;
 		if( table == nullptr )
 			continue;
-		f.resize( 9 );
+		f.resize( 10 );
 		Row row;
 		row.name = f[2];
 		row.kind = lowered( f[3] );
@@ -133,6 +134,7 @@ inline List parseList( const char *text, size_t size )
 		row.detect = lowered( f[6] );
 		row.hide = lowered( f[7] );
 		row.power = f[8] == "1";
+		row.energy = (int)strtol( f[9].c_str(), nullptr, 10 );	// "+5", "-4"; anything else is 0
 		( *table )[ lowered( f[1] ) ] = row;	// a later row of the same key wins
 	}
 	return list;

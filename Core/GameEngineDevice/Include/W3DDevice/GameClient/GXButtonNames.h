@@ -324,7 +324,53 @@ inline const Row *rowOf( State &s, GXNameKind kind, const void *ref, std::string
 	return row;
 }
 
-inline void drawBadges( State &s, const Row &row, const ICoord2D &start, const ICoord2D &size, Bool hitBlock )
+inline void drawHitBlock( State &s, const Row &row, const ICoord2D &start, const ICoord2D &size, Bool hitBlock );
+
+/// A building's power number in place of its kind icon: yellow for what it uses, green for what it gives, on the
+/// badge's dark box; a red box when building it now would leave its player short of power (`toBuild`: the row is a
+/// build button's); the yellow box of the low-power badge while its player is short already. FALSE: nothing drawn.
+inline Bool drawPowerNumber( State &s, const Row &row, const ICoord2D &start, const ICoord2D &size, Bool toBuild, Bool low )
+{
+	const Int side = REAL_TO_INT_FLOOR( (Real)size.y * KIND_BADGE_SHARE + 0.5f );
+	char number[16];
+	snprintf( number, sizeof( number ), "%+d", row.energy );
+	// a face about four fifths of the box high (a point is about 1.33 px, see NAME_POINTS_PER_PIXEL)
+	Int points = REAL_TO_INT_FLOOR( (Real)side * 0.62f + 0.5f );
+	if( points < NAME_MIN_POINTS )
+		points = NAME_MIN_POINTS;
+	DisplayString *text = textOf( number, fontOf( s, points ) );
+	if( text == nullptr )
+		return FALSE;
+	Int w = 0, h = 0;
+	text->getSize( &w, &h );
+	Bool wouldRunShort = FALSE;
+	if( toBuild && row.energy < 0 && ThePlayerList != nullptr && ThePlayerList->getLocalPlayer() != nullptr )
+	{
+		const Energy *energy = ThePlayerList->getLocalPlayer()->getEnergy();
+		wouldRunShort = energy->getProduction() - energy->getConsumption() + row.energy < 0;
+	}
+	const Int wide = w + 4 > side ? w + 4 : side;
+	const Int x1 = start.x + size.x - 1, y0 = start.y + 1;
+	Color box = GameMakeColor( 0, 0, 0, 150 );
+	Color ink = row.energy > 0 ? GameMakeColor( 120, 220, 120, 255 ) : GameMakeColor( 255, 214, 64, 255 );
+	Color drop = GameMakeColor( 0, 0, 0, 255 );
+	if( wouldRunShort )
+	{
+		box = GameMakeColor( 200, 50, 45, 255 );
+		ink = GameMakeColor( 255, 255, 255, 255 );
+	}
+	else if( low )
+	{
+		box = GameMakeColor( 255, 214, 64, 255 );
+		ink = GameMakeColor( 34, 40, 49, 255 );
+		drop = GameMakeColor( 255, 214, 64, 255 );	// no shadow on the yellow box
+	}
+	TheDisplay->drawFillRect( x1 - wide, y0, wide, side, box );
+	text->draw( x1 - wide + ( wide - w ) / 2, y0 + ( side - h ) / 2, ink, drop );
+	return TRUE;
+}
+
+inline void drawBadges( State &s, const Row &row, const ICoord2D &start, const ICoord2D &size, Bool hitBlock, Bool toBuild )
 {
 	if( TheDisplay == nullptr )
 		return;
@@ -333,6 +379,8 @@ inline void drawBadges( State &s, const Row &row, const ICoord2D &start, const I
 		Bool low = FALSE;
 		if( row.power && ThePlayerList != nullptr && ThePlayerList->getLocalPlayer() != nullptr )
 			low = !ThePlayerList->getLocalPlayer()->getEnergy()->hasSufficientPower();
+		if( row.energy != 0 && drawPowerNumber( s, row, start, size, toBuild, low ) )
+			return drawHitBlock( s, row, start, size, hitBlock );
 		const Image *image = low ? imageOf( s, "GXBadge_kind_" + row.kind + "_power" ) : nullptr;
 		if( image == nullptr )
 			image = imageOf( s, "GXBadge_kind_" + row.kind );
@@ -343,6 +391,11 @@ inline void drawBadges( State &s, const Row &row, const ICoord2D &start, const I
 			TheDisplay->drawImage( image, x1 - side, y0, x1, y0 + side );
 		}
 	}
+	drawHitBlock( s, row, start, size, hitBlock );
+}
+
+inline void drawHitBlock( State &s, const Row &row, const ICoord2D &start, const ICoord2D &size, Bool hitBlock )
+{
 	if( hitBlock && ( !row.air.empty() || !row.ground.empty() || !row.detect.empty() || !row.hide.empty() ) )
 	{
 		const std::string name = "GXBadge_hit_" + ( row.air.empty() ? std::string( "x" ) : row.air ) + "_"
@@ -441,7 +494,8 @@ inline void drawOnButton( GameWindow *window, const ICoord2D &start, const ICoor
 
 	// A side-bar power button writes its countdown in the top left corner: no can-hit block there.
 	if( s.settings.badges && row != nullptr )
-		drawBadges( s, *row, start, size, BitIsSet( window->winGetStatus(), WIN_STATUS_SHORTCUT_BUTTON ) == 0 );
+		drawBadges( s, *row, start, size, BitIsSet( window->winGetStatus(), WIN_STATUS_SHORTCUT_BUTTON ) == 0,
+			kind == GX_NAME_BUTTON );
 }
 
 }	// namespace gxnames

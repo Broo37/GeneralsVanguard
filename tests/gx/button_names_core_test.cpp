@@ -27,18 +27,28 @@ int main()
 			"B\tCommand_Plain\t\r\n"
 			"T\tChinaTankOverlord\tOverlord\ttank\toff\tnow\tdetect\thide\t1\n"
 			"U\tUpgrade_ChinaChainGuns\tChain Guns\n"
+			"B\tCommand_Reactor\tReactor\tbuilding\t\t\t\t\t\t+5\n"
+			"B\tCommand_Turret\tTurret\tbuilding\t\tnow\t\t\t1\t-4\r\n"
+			"B\tCommand_Odd\tOdd\tbuilding\t\t\t\t\t\tmany\n"
 			"X\tNotARow\tNo\n"
 			"B\n"
 			"B\tcommand_second\tFirst\n"
 			"B\tCommand_Second\tSecond\n";
 		const List list = parseList( text.c_str(), text.size() );
 		CHECK( list.loaded );
-		CHECK( list.buttons.size() == 3 );
+		CHECK( list.buttons.size() == 6 );
 		CHECK( list.things.size() == 1 );
 		CHECK( list.upgrades.size() == 1 );
 		const Row *r = find( list.buttons, "command_constructchinatankoverlord" );
 		CHECK( r != nullptr && r->name == "Overlord" && r->kind == "tank" && r->air == "later" && r->ground == "now" );
 		CHECK( r != nullptr && r->detect.empty() && r->hide.empty() && !r->power );
+		CHECK( r != nullptr && r->energy == 0 );	// a row of the list before the power number: none
+		r = find( list.buttons, "Command_Reactor" );
+		CHECK( r != nullptr && r->energy == 5 && !r->power );
+		r = find( list.buttons, "Command_Turret" );
+		CHECK( r != nullptr && r->energy == -4 && r->power && r->ground == "now" );
+		r = find( list.buttons, "Command_Odd" );
+		CHECK( r != nullptr && r->energy == 0 );	// not a number: none
 		r = find( list.buttons, "COMMAND_PLAIN" );
 		CHECK( r != nullptr && r->name.empty() );	// a row with an empty name: draw none
 		CHECK( find( list.buttons, "Command_Missing" ) == nullptr );

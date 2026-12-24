@@ -45,6 +45,7 @@
 #include "GameClient/GameClient.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GXGraphicsSettings.h"
+#include "GameClient/GXKeyList.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/KeyDefs.h"
 #include "GameClient/ParticleSys.h"	// for ParticleSystemDebugDisplay
@@ -1132,6 +1133,105 @@ static void gxYieldRemasteredChord(const MetaMapRec *first)
 #endif
 
 //-------------------------------------------------------------------------------------------------
+// GeneralsX: the key list (GameClient/GXKeyList.h). Written once the map is final, so a launcher can show which keys
+// this game really has: every meta-map record, the chords caught in front of the map, and the added features' own
+// keys. Shown only: nothing reads it back, and a failed write is one line on stderr.
+static const char *gxKeyListName(const LookupListRec *table, Int value, const char *none)
+{
+	for (const LookupListRec *r = table; r->name; ++r)
+	{
+		if (r->value == value)
+			return r->name;
+	}
+	return none;
+}
+
+static void gxWriteKeyList(const MetaMapRec *first)
+{
+	if (TheGlobalData == nullptr)
+		return;
+	std::string text = GXKeyList::header();
+	text += "\n# mod=";
+	text += GXKeyList::field(TheGlobalData->m_modDir.str());
+	text += "\n";
+	for (const MetaMapRec *r = first; r != nullptr; r = r->m_next)
+	{
+		const char *action = GameMessage::getCommandTypeAsString(r->m_meta);
+		if (action == nullptr)
+			continue;
+		if (strncmp(action, "MSG_META_", 9) == 0)
+			action += 9;
+		std::string usable;
+		for (Int bit = 0; TheCommandUsableInNames[bit] != nullptr; ++bit)
+		{
+			if ((r->m_usableIn & (1 << bit)) != 0)
+			{
+				if (!usable.empty())
+					usable += " ";
+				usable += TheCommandUsableInNames[bit];
+			}
+		}
+		text += GXKeyList::row("map", action,
+			gxKeyListName(KeyNames, r->m_key, "KEY_NONE"),
+			gxKeyListName(ModifierNames, r->m_modState, "NONE"),
+			gxKeyListName(TransitionNames, r->m_transition, "DOWN"),
+			usable.c_str(),
+			gxKeyListName(CategoryListName, r->m_category, ""),
+			GXKeyList::utf8(r->m_displayName.str()).c_str(),
+			GXKeyList::utf8(r->m_description.str()).c_str());
+	}
+
+	struct General { const char *action; Int key; Int mods; const char *name; const char *description; };
+	const General general[] =
+	{
+		{ "GXSelectInfantryKey", s_gxSelectInfantry.key, s_gxSelectInfantry.mods, "Select all infantry", "Every infantry unit of yours." },
+		{ "GXSelectAllKey", s_gxSelectAllUnits.key, s_gxSelectAllUnits.mods, "Select all units", "Every unit of yours." },
+		{ "GXCameraResetKey", s_gxCameraReset.key, s_gxCameraReset.mods, "Reset the camera", "For a keyboard without a number pad." },
+		{ "GXRemasteredKey", s_gxRemastered.mods != NONE ? s_gxRemastered.key : MK_NONE, s_gxRemastered.mods, "Remastered graphics on or off", "" },
+#if RTS_ZEROHOUR
+		{ "GXFriendsKey", s_gxFriendsKey, NONE, "Friends list", "In the online lobby, a game room and a match." },
+#endif
+	};
+	for (size_t i = 0; i < sizeof(general) / sizeof(general[0]); ++i)
+	{
+		if (general[i].key == MK_NONE)
+			continue;	// switched off, or given up to another record
+		text += GXKeyList::row("general", general[i].action,
+			gxKeyListName(KeyNames, general[i].key, "KEY_NONE"),
+			gxKeyListName(ModifierNames, general[i].mods, "NONE"),
+			"DOWN", "GAME", "", general[i].name, general[i].description);
+	}
+	for (const GXKeyList::Ours *o = GXKeyList::ours(); o->action != nullptr; ++o)
+		text += GXKeyList::row("ours", o->action, o->key, o->mods, "DOWN", "GAME", "", o->name, o->description);
+
+	AsciiString path = TheGlobalData->getPath_UserData();
+	path.concat(GXKeyList::fileName());
+	AsciiString fresh = path;
+	fresh.concat(".new");
+	FILE *file = fopen(fresh.str(), "wb");
+	const Bool wrote = file != nullptr && fwrite(text.data(), 1, text.size(), file) == text.size();
+	if (file != nullptr && fclose(file) != 0)
+	{
+		fprintf(stderr, "[GXKEYS] key list: could not finish %s\n", fresh.str());
+		remove(fresh.str());
+		return;
+	}
+	if (!wrote)
+	{
+		fprintf(stderr, "[GXKEYS] key list: could not write %s\n", fresh.str());
+		if (file != nullptr)
+			remove(fresh.str());
+		return;
+	}
+	remove(path.str());	// rename does not replace a file on every system
+	if (rename(fresh.str(), path.str()) != 0)
+	{
+		fprintf(stderr, "[GXKEYS] key list: could not name %s\n", path.str());
+		remove(fresh.str());
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
 void MetaMap::generateMetaMap()
 {
 	// GeneralsX: THE LAUNCHER'S KEY OVERRIDES LIVE IN GENERALSX'S OWN FOLDER.
@@ -1416,6 +1516,8 @@ void MetaMap::generateMetaMap()
 			s_gxCameraReset.mods = NONE;
 		}
 	}
+
+	gxWriteKeyList(getFirstMetaMapRec());	// last: every key above is final
 }
 
 //-------------------------------------------------------------------------------------------------

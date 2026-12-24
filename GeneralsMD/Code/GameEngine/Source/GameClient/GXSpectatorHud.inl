@@ -4087,6 +4087,7 @@ static void drawOwnMoney( const Row &me )
 	const Rect cw = screenRect( barChild( BW_COMMAND ) ), mo = screenRect( barChild( BW_MONEY ) );
 	if (cw.w <= 0 || mo.w <= 0)
 		return;
+	GXRecorder::note( "hud.row", "at %d,%d %dx%d", (int)mo.x, (int)mo.y, (int)mo.w, (int)mo.h );
 	const Rect box_ = { mo.x - S( 8 ), mo.y, mo.w + S( 16 ), mo.h };
 	fill( box_, navyDeep( 255 ) );
 	box( box_, steelDim() );
@@ -4717,6 +4718,7 @@ static void strikeLanded( const StrikeShot &shot )
 	if (!GXStrikeWarn::fired( GXStrikeWarn::state(), shot.name, shot.x, shot.y, shot.radius, shot.frame,
 			GXStrikeWarn::RING_SECONDS * LOGICFRAMES_PER_SECOND ))
 		return;
+	GXRecorder::note( "strike.fired", "%s r=%.0f at %.0f,%.0f", shot.name, shot.radius, shot.x, shot.y );
 	Coord3D at;
 	at.x = shot.x;
 	at.y = shot.y;
@@ -4784,6 +4786,7 @@ static void drawStrikeWarning()
 		edgeColor = GameMakeColor( 255, 180, 50, 255 );
 	}
 
+	GXRecorder::note( strike != nullptr ? "strike.box.red" : "strike.box.amber", "strikes=%d soon=%d", st.strikeCount, st.soonCount );
 	const Int pad = S( 10.0f );
 	Rect plate;
 	plate.w = max( tw( title ), tw( note ) ) + 4 * pad;
@@ -4804,6 +4807,7 @@ static void drawStrikeWarning()
 
 static Bool drawPlayerMode()
 {
+	GXRecorder::Timed timed( GXRecorder::SLOT_HUD );
 	drawStrikeWarning();		// before everything: it shows with the bar hidden too
 	GameWindow *bar = barWindow();
 	if (s_boardHeld && IsInGameChatActive())
@@ -6224,6 +6228,7 @@ static void gxStrikeSoon( const Object *launcher, const SpecialPowerTemplate *po
 	const Coord3D *pos = launcher->getPosition();
 	if (!GXStrikeWarn::soon( GXStrikeWarn::state(), (unsigned)launcher->getID(), name, readySecs, pos->x, pos->y, settings.warnSeconds ))
 		return;
+	GXRecorder::note( "strike.soon", "%s in %ds (warn %ds)", name, (int)readySecs, settings.warnSeconds );
 	if (TheRadar != nullptr)
 		TheRadar->createEvent( pos, RADAR_EVENT_INFORMATION, 6.0f );
 	GXSpecHud::strikeSiren();

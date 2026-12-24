@@ -134,7 +134,8 @@ inline List parseList( const char *text, size_t size )
 		row.detect = lowered( f[6] );
 		row.hide = lowered( f[7] );
 		row.power = f[8] == "1";
-		row.energy = (int)strtol( f[9].c_str(), nullptr, 10 );	// "+5", "-4"; anything else is 0
+		const long energy = strtol( f[9].c_str(), nullptr, 10 );	// "+5", "-4"; text that starts with no number is 0
+		row.energy = energy > 9999 ? 9999 : energy < -9999 ? -9999 : (int)energy;
 		( *table )[ lowered( f[1] ) ] = row;	// a later row of the same key wins
 	}
 	return list;

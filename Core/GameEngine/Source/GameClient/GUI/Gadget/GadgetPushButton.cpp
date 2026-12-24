@@ -51,6 +51,7 @@
 #include "Common/Language.h"
 #include "Common/GameAudio.h"
 #include "GameClient/Gadget.h"
+#include "GameClient/GadgetPushButton.h"	// GeneralsX: GXNameKind
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/InGameUI.h"
 

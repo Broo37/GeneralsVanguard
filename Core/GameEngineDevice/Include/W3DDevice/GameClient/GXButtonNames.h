@@ -359,7 +359,8 @@ inline void drawBadges( State &s, const Row &row, const ICoord2D &start, const I
 }
 
 /// Draw the name strip and the badges of `window`'s name source over its picture at start/size.
-inline void drawOnButton( GameWindow *window, const ICoord2D &start, const ICoord2D &size )
+/// keepLeft / keepRight: pixels of the bottom line the hotkey plate takes; the name's last line stays clear of them.
+inline void drawOnButton( GameWindow *window, const ICoord2D &start, const ICoord2D &size, Int keepLeft, Int keepRight )
 {
 	if( window == nullptr || TheDisplay == nullptr || size.x < 16 || size.y < 16 )
 		return;
@@ -397,7 +398,9 @@ inline void drawOnButton( GameWindow *window, const ICoord2D &start, const ICoor
 			Int full = REAL_TO_INT_FLOOR( (Real)size.y * NAME_POINTS_PER_PIXEL * (Real)s.settings.nameSize / 100.0f + 0.5f );
 			if( full < NAME_MIN_POINTS )
 				full = NAME_MIN_POINTS;
-			const Fit &f = fitOf( s, name, size.x - 4, full );
+			if( keepLeft < 0 || keepRight < 0 || keepLeft + keepRight > size.x / 2 )
+				keepLeft = keepRight = 0;
+			const Fit &f = fitOf( s, name, size.x - 4 - keepLeft - keepRight, full );
 			GameFont *font = fontOf( s, f.points );
 			DisplayString *lines[2] = { nullptr, nullptr };
 			Int wide[2] = { 0, 0 }, high = 0;
@@ -425,7 +428,12 @@ inline void drawOnButton( GameWindow *window, const ICoord2D &start, const ICoor
 				const Color text = enabled ? GameMakeColor( 255, 255, 255, 255 ) : GameMakeColor( 165, 165, 165, 255 );
 				const Color drop = GameMakeColor( 0, 0, 0, 255 );
 				for( Int i = 0; i < count; ++i )
-					lines[i]->draw( start.x + ( size.x - wide[i] ) / 2, top + 1 + i * high, text, drop );
+				{
+					// only the bottom line shares its row with the plate
+					const Int l = i == count - 1 ? keepLeft : 0;
+					const Int r = i == count - 1 ? keepRight : 0;
+					lines[i]->draw( start.x + l + ( size.x - l - r - wide[i] ) / 2, top + 1 + i * high, text, drop );
+				}
 			}
 		}
 	}

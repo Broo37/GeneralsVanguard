@@ -6297,6 +6297,11 @@ void GameLogic::setControlBarOverride(const AsciiString& commandSetName, Int slo
 // ------------------------------------------------------------------------------------------------
 Bool GameLogic::findControlBarOverride(const AsciiString& commandSetName, Int slot, ConstCommandButtonPtr& commandButton) const
 {
+	// GeneralsX: Asked for all 18 slots of a command set by every isPossibleToMakeUnit, and the lookup below builds a
+	// string key each time. A map whose scripts override no button (nearly all) has nothing to find.
+	if (m_controlBarOverrides.empty())
+		return false;
+
 	char buf[256];
 	buf[0] = '0' + slot;
 	strcpy(&buf[1], commandSetName.str());

@@ -58,6 +58,8 @@
 #include "GameLogic/Module/ProductionUpdate.h"
 #include "GameLogic/Module/OCLUpdate.h"
 #include <algorithm>
+#include <string>
+#include <unordered_map>
 #include "GameLogic/Module/ContainModule.h"
 #include "GameLogic/Module/SpecialPowerModule.h"
 #include "GameLogic/Module/StealthUpdate.h"
@@ -1612,10 +1614,23 @@ const CommandButton* CommandSet::getCommandButton(Int i) const
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 // GX-SIMID-BEGIN the simulation reads this - resources/gitinfo/simsourcedigest_watcher.cmake
+// GeneralsX: findNonConstCommandSet walked the whole list comparing names (about 10 us with a large mod's command
+// sets), and the AI asks it for every building x unit it considers (BuildAssistant::isPossibleToMakeUnit). This is
+// the same answer from a table: the FIRST set of that name in list order. The table is thrown away whenever the
+// list changes and built again on the next lookup.
+static std::unordered_map<std::string, CommandSet*> s_gxCommandSetByName;
+static Bool s_gxCommandSetByNameValid = FALSE;
+static void gxForgetCommandSetIndex()
+{
+	s_gxCommandSetByName.clear();
+	s_gxCommandSetByNameValid = FALSE;
+}
+
 void CommandSet::friend_addToList(CommandSet** listHead)
 {
 	m_next = *listHead;
 	*listHead = this;
+	gxForgetCommandSetIndex();
 }
 // GX-SIMID-END
 
@@ -1644,6 +1659,7 @@ ControlBar::ControlBar()
 	// GX-SIMID-BEGIN the simulation reads this - the command dictionaries' roots, which region code links and walks
 	m_commandButtons = nullptr;
 	m_commandSets = nullptr;
+	gxForgetCommandSetIndex();
 	// GX-SIMID-END
 	m_controlBarSchemeManager = nullptr;
 	m_isObserverCommandBar = FALSE;
@@ -1788,6 +1804,7 @@ ControlBar::~ControlBar()
 //	m_controlBarResizer = nullptr;
 
 	// destroy all the command set definitions
+	gxForgetCommandSetIndex();
 	CommandSet *set;
 	while( m_commandSets )
 	{
@@ -2164,6 +2181,7 @@ void ControlBar::reset()
 
 	// GX-SIMID-BEGIN the simulation reads this - resources/gitinfo/simsourcedigest_watcher.cmake
 	// Remove any overridden sets.
+	gxForgetCommandSetIndex();
 	CommandSet *set, *nextSet;
 	set = m_commandSets;
 	while (set) {
@@ -2932,13 +2950,15 @@ CommandButton *ControlBar::newCommandButtonOverride( CommandButton *buttonToOver
 // GX-SIMID-BEGIN the simulation reads this - resources/gitinfo/simsourcedigest_watcher.cmake
 CommandSet* ControlBar::findNonConstCommandSet( const AsciiString& name )
 {
-	CommandSet* set;
-
-	for( set = m_commandSets; set != nullptr; set = set->friend_getNext() )
-		if( set->getName() == name )
-			return const_cast<CommandSet*>((const CommandSet *) set);
-
-	return nullptr;  // set not found
+	if( !s_gxCommandSetByNameValid )
+	{
+		s_gxCommandSetByName.clear();
+		for( CommandSet *set = m_commandSets; set != nullptr; set = set->friend_getNext() )
+			s_gxCommandSetByName.emplace( std::string( set->getName().str() ), set );	// keeps the first of a name
+		s_gxCommandSetByNameValid = TRUE;
+	}
+	const std::unordered_map<std::string, CommandSet*>::const_iterator it = s_gxCommandSetByName.find( std::string( name.str() ) );
+	return it != s_gxCommandSetByName.end() ? it->second : nullptr;  // null: set not found
 
 }
 // GX-SIMID-END

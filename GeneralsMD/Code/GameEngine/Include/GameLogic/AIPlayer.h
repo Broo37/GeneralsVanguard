@@ -311,6 +311,13 @@ protected:
 	void clearTeamsInQueue();			///< Delete all teams in the build queue.
 	void computeCenterAndRadiusOfBase(Coord3D *center, Real *radius);
 	Object *findFactory(const ThingTemplate *thing, Bool busyOK); ///< Find a factory to build a unit.  If force is true, may return a busy factory.
+	Object *gxScanForFactory(const ThingTemplate *thing, Bool busyOK);	///< findFactory's search of the build list
+	/// findFactory(thing, true) answers remembered for one pass of selectTeamToBuild's team loop - see there. Not saved.
+	enum { GX_FACTORY_MEMO_MAX = 64 };
+	struct GXFactoryMemo { const ThingTemplate *thing; Object *factory; };
+	GXFactoryMemo m_gxFactoryMemo[GX_FACTORY_MEMO_MAX];
+	Int m_gxFactoryMemoCount;
+	Bool m_gxFactoryMemoOn;
 	void queueUnits();						///< Check the team build list, & queue up units at any idle factories.
 	void checkForSupplyCenter( BuildListInfo *info, Object *bldg);
  	void queueSupplyTruck();

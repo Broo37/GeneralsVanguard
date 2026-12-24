@@ -639,6 +639,8 @@ PushButtonData * getNewPushButtonData()
 	p->drawBorder = FALSE;
 	p->drawClock = NO_CLOCK;
 	p->overlayImage = nullptr;
+	p->gxNameKind = GX_NAME_NONE;
+	p->gxNameRef = nullptr;
 	return p;
 }
 
@@ -780,6 +782,46 @@ void GadgetButtonSetHotKeyLabel( GameWindow *g, const UnicodeString& label )
 		g->winSetUserData( pData );
 	}
 	pData->hotKeyLabel = label;
+}
+
+// GadgetButtonSetNameSource ==================================================
+/** Say what this button's picture shows (see GXNameKind). GX_NAME_NONE clears it. */
+//=============================================================================
+void GadgetButtonSetNameSource( GameWindow *g, GXNameKind kind, const void *ref )
+{
+	if( g == nullptr )
+		return;
+
+	PushButtonData *pData = (PushButtonData *)g->winGetUserData();
+	if( !pData )
+	{
+		if( kind == GX_NAME_NONE )
+			return;
+		pData = getNewPushButtonData();
+		if( !pData )
+			return;
+		g->winSetUserData( pData );
+	}
+	pData->gxNameKind = (UnsignedByte)( ref != nullptr ? kind : GX_NAME_NONE );
+	pData->gxNameRef = ref;
+}
+
+// GadgetButtonGetNameSource ==================================================
+/** What this button's picture shows; GX_NAME_NONE (and a null ref) when nothing was set. */
+//=============================================================================
+GXNameKind GadgetButtonGetNameSource( GameWindow *g, const void **ref )
+{
+	if( ref != nullptr )
+		*ref = nullptr;
+	if( g == nullptr )
+		return GX_NAME_NONE;
+
+	PushButtonData *pData = (PushButtonData *)g->winGetUserData();
+	if( !pData || pData->gxNameRef == nullptr )
+		return GX_NAME_NONE;
+	if( ref != nullptr )
+		*ref = pData->gxNameRef;
+	return (GXNameKind)pData->gxNameKind;
 }
 
 // GadgetButtonGetHotKeyLabel =================================================

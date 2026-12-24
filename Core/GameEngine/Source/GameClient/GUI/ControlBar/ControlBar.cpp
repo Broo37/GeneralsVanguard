@@ -92,6 +92,7 @@
 #include "GameClient/Mouse.h"
 #include "GameClient/GameWindowTransitions.h"
 #include "GameClient/GUICallbacks.h"
+#include "GameClient/GXButtonNamesCore.h"
 
 #include "GameNetwork/GameInfo.h"
 
@@ -1992,6 +1993,7 @@ void ControlBar::reset()
 {
 	hideSpecialPowerShortcut();
 	resetLogicStateMemos();
+	gxnames::forgetLevels();	// GeneralsX: the level table points at buttons; before the overridden ones are deleted
 	// GeneralsX: Before the overridden buttons below are deleted: the cache points at buttons.
 	clearPurchaseScienceSources();
 	if( TheHotKeyManager )
@@ -3295,6 +3297,18 @@ void ControlBar::setControlCommand( GameWindow *button, const CommandButton *com
 	GadgetButtonSetData(button, (void*)commandButton);
 	//button->winSetUserData( commandButton );
 
+	// GeneralsX @feature The name drawn over the picture (GXButtonNames.h) is this command's, except on the bar's own
+	// buttons (Options, Idle Worker...) and on exit and cancel commands, whose slot shows a passenger or a queued unit
+	// that the caller names right after this (or an empty slot, which has no name).
+	{
+		const GUICommandType gxType = commandButton->getCommandType();
+		const Bool gxNamed = !commandButton->getName().startsWithNoCase( "NonCommand_" )
+			&& gxType != GUI_COMMAND_EXIT_CONTAINER && gxType != GUI_COMMAND_EVACUATE
+			&& gxType != GUI_COMMAND_CANCEL_UNIT_BUILD && gxType != GUI_COMMAND_CANCEL_UPGRADE
+			&& gxType != GUI_COMMAND_DOZER_CONSTRUCT_CANCEL;
+		GadgetButtonSetNameSource( button, gxNamed ? GX_NAME_BUTTON : GX_NAME_NONE, commandButton );
+	}
+
 	setCommandBarBorder(button, commandButton->getCommandButtonMappedBorderType());
 
 	if (TheHotKeyManager)
@@ -4327,6 +4341,7 @@ void ControlBar::populateSpecialPowerShortcut( Player *player)
 									else if( command->getScienceVec()[0] == science )
 									{
 										commandButton->copyImagesFrom( command, TRUE );
+										gxnames::noteLevelButton( commandButton, command );
 										commandButton->copyButtonTextFrom( command, TRUE, TRUE );
 										found = TRUE;
 										break;
@@ -4346,6 +4361,7 @@ void ControlBar::populateSpecialPowerShortcut( Player *player)
 									else if( command->getScienceVec()[0] == science )
 									{
 										commandButton->copyImagesFrom( command, TRUE );
+										gxnames::noteLevelButton( commandButton, command );
 										commandButton->copyButtonTextFrom( command, TRUE, TRUE );
 										found = TRUE;
 										break;
@@ -4365,6 +4381,7 @@ void ControlBar::populateSpecialPowerShortcut( Player *player)
 									else if( command->getScienceVec()[0] == science )
 									{
 										commandButton->copyImagesFrom( command, TRUE );
+										gxnames::noteLevelButton( commandButton, command );
 										commandButton->copyButtonTextFrom( command, TRUE, TRUE );
 										found = TRUE;
 										break;

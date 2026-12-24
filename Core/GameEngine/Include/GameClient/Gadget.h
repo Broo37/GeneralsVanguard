@@ -435,6 +435,10 @@ typedef struct _PushButtonData
 	// GeneralsX @feature wh1ter0se 20/08/2026 The hotkey letter is DRAWN, not painted into the art.
 	// Empty means "this button has no hotkey"; see GadgetButtonSetHotKeyLabel.
 	UnicodeString hotKeyLabel;	///< engine-drawn hotkey indicator, kept in sync with the real binding
+	// GeneralsX @feature What the picture on this button shows, for the name the engine draws over it
+	// (GXButtonNames.h): a GXNameKind and the CommandButton, ThingTemplate or UpgradeTemplate. See GadgetButtonSetNameSource.
+	UnsignedByte gxNameKind;
+	const void *gxNameRef;
 } PushButtonData;
 
 // TabControlData ------------------------------------------------------------

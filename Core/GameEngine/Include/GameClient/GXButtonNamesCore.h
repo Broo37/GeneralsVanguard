@@ -267,4 +267,30 @@ inline Fit fit( const std::string &name, int width, int fullPoints, int minPoint
 	return f;
 }
 
+// A General's Power with science levels shows one shortcut button whose picture and text are copied from the level
+// the player owns (CommandButton::copyImagesFrom). The button's name does not change, so the level is noted here:
+// shortcut button -> the level's button. Pointers only; ControlBar::reset forgets them.
+inline std::unordered_map<const void *, const void *> &levelTable()
+{
+	static std::unordered_map<const void *, const void *> s_levels;
+	return s_levels;
+}
+
+inline void noteLevelButton( const void *shortcut, const void *level )
+{
+	if( shortcut != nullptr && level != nullptr )
+		levelTable()[ shortcut ] = level;
+}
+
+inline const void *levelButtonOf( const void *shortcut )
+{
+	const std::unordered_map<const void *, const void *>::const_iterator it = levelTable().find( shortcut );
+	return it != levelTable().end() ? it->second : nullptr;
+}
+
+inline void forgetLevels()
+{
+	levelTable().clear();
+}
+
 }	// namespace gxnames

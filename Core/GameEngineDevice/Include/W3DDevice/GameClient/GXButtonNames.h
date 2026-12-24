@@ -323,7 +323,7 @@ inline const Row *rowOf( State &s, GXNameKind kind, const void *ref, std::string
 	return row;
 }
 
-inline void drawBadges( State &s, const Row &row, const ICoord2D &start, const ICoord2D &size )
+inline void drawBadges( State &s, const Row &row, const ICoord2D &start, const ICoord2D &size, Bool hitBlock )
 {
 	if( TheDisplay == nullptr )
 		return;
@@ -342,7 +342,7 @@ inline void drawBadges( State &s, const Row &row, const ICoord2D &start, const I
 			TheDisplay->drawImage( image, x1 - side, y0, x1, y0 + side );
 		}
 	}
-	if( !row.air.empty() || !row.ground.empty() || !row.detect.empty() || !row.hide.empty() )
+	if( hitBlock && ( !row.air.empty() || !row.ground.empty() || !row.detect.empty() || !row.hide.empty() ) )
 	{
 		const std::string name = "GXBadge_hit_" + ( row.air.empty() ? std::string( "x" ) : row.air ) + "_"
 			+ ( row.ground.empty() ? std::string( "x" ) : row.ground ) + "_"
@@ -413,7 +413,9 @@ inline void drawOnButton( GameWindow *window, const ICoord2D &start, const ICoor
 			}
 			if( count > 0 && high > 0 )
 			{
-				const Int strip = high * count + 2;
+				Int strip = high * count + 2;
+				if( strip > size.y )
+					strip = size.y;
 				const Int top = start.y + size.y - strip;
 				TheDisplay->drawFillRect( start.x, top, size.x, strip, GameMakeColor( 0, 0, 0, enabled ? 165 : 120 ) );
 				const Color text = enabled ? GameMakeColor( 255, 255, 255, 255 ) : GameMakeColor( 165, 165, 165, 255 );
@@ -424,8 +426,9 @@ inline void drawOnButton( GameWindow *window, const ICoord2D &start, const ICoor
 		}
 	}
 
+	// A side-bar power button writes its countdown in the top left corner: no can-hit block there.
 	if( s.settings.badges && row != nullptr )
-		drawBadges( s, *row, start, size );
+		drawBadges( s, *row, start, size, BitIsSet( window->winGetStatus(), WIN_STATUS_SHORTCUT_BUTTON ) == 0 );
 }
 
 }	// namespace gxnames

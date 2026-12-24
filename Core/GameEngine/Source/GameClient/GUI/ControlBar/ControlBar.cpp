@@ -1703,6 +1703,15 @@ ControlBar::~ControlBar()
 		delete m_rightHUDCameoWindow->winGetUserData();
 		m_rightHUDCameoWindow->winSetUserData(nullptr);
 	}
+	// GeneralsX: The upgrade pictures beside the portrait are USER windows too; their name source made button data.
+	for( Int gxI = 0; gxI < MAX_UPGRADE_CAMEO_UPGRADES; ++gxI )
+	{
+		if( m_rightHUDUpgradeCameos[gxI] && m_rightHUDUpgradeCameos[gxI]->winGetUserData() )
+		{
+			delete (PushButtonData *)m_rightHUDUpgradeCameos[gxI]->winGetUserData();
+			m_rightHUDUpgradeCameos[gxI]->winSetUserData(nullptr);
+		}
+	}
 
 }
 void ControlBarPopupDescriptionUpdateFunc( WindowLayout *layout, void *param );
@@ -3478,7 +3487,7 @@ void ControlBar::setPortraitByObject( Object *obj )
 		m_rightHUDCameoWindow->winSetEnabledImage( 0, portrait );
 		// GeneralsX @feature The portrait is drawn by the push-button draw: its name and badges are the unit's (the one
 		// it is disguised as, like the picture).
-		GadgetButtonSetNameSource( m_rightHUDCameoWindow, GX_NAME_THING, thing );
+		GadgetButtonSetNameSource( m_rightHUDCameoWindow, portrait ? GX_NAME_THING : GX_NAME_NONE, thing );
 
 		//Display the veterancy rank of the object on the portrait.
 		const Image *image = calculateVeterancyOverlayForObject( obj );

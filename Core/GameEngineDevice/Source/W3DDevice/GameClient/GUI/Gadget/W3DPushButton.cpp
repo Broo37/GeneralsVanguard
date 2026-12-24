@@ -543,7 +543,7 @@ void W3DGadgetPushButtonImageDrawOne( GameWindow *window,
 
 	// GeneralsX @feature The name strip and badges of what this button pictures: over the picture, under the veterancy
 	// overlay, the build clock, the border and the hotkey plate.
-	if( pData && pData->gxNameKind != GX_NAME_NONE )
+	if( pData && pData->gxNameKind != GX_NAME_NONE && image != nullptr )
 		gxnames::drawOnButton( window, start, size );
 
 	if( pData )

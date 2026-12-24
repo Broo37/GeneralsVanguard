@@ -49,6 +49,7 @@
 
 // USER INCLUDES //////////////////////////////////////////////////////////////
 #include "GameClient/GameWindow.h"
+#include "GameClient/GXNameKind.h"
 #include "GameClient/Image.h"
 
 // FORWARD REFERENCES /////////////////////////////////////////////////////////
@@ -421,11 +422,6 @@ typedef struct _RadioButtonData
 #define NO_CLOCK			0
 #define NORMAL_CLOCK	1
 #define INVERSE_CLOCK	2
-
-// GeneralsX @feature The thing pictured on a button, which is not always the button's command: a build-queue slot
-// holds a cancel command and shows a unit. GX_NAME_NONE draws no name. Here, not in GadgetPushButton.h, because
-// GadgetPushButton.cpp cannot include that header (it repeats a default argument).
-enum GXNameKind { GX_NAME_NONE = 0, GX_NAME_BUTTON, GX_NAME_THING, GX_NAME_UPGRADE };
 
 typedef struct _PushButtonData
 {

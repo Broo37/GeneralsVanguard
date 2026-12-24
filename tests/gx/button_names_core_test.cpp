@@ -30,13 +30,14 @@ int main()
 			"B\tCommand_Reactor\tReactor\tbuilding\t\t\t\t\t\t+5\n"
 			"B\tCommand_Turret\tTurret\tbuilding\t\tnow\t\t\t1\t-4\r\n"
 			"B\tCommand_Odd\tOdd\tbuilding\t\t\t\t\t\tmany\n"
+			"B\tCommand_Huge\tHuge\tbuilding\t\t\t\t\t\t-99999999999999999999\n"
 			"X\tNotARow\tNo\n"
 			"B\n"
 			"B\tcommand_second\tFirst\n"
 			"B\tCommand_Second\tSecond\n";
 		const List list = parseList( text.c_str(), text.size() );
 		CHECK( list.loaded );
-		CHECK( list.buttons.size() == 6 );
+		CHECK( list.buttons.size() == 7 );
 		CHECK( list.things.size() == 1 );
 		CHECK( list.upgrades.size() == 1 );
 		const Row *r = find( list.buttons, "command_constructchinatankoverlord" );
@@ -49,6 +50,8 @@ int main()
 		CHECK( r != nullptr && r->energy == -4 && r->power && r->ground == "now" );
 		r = find( list.buttons, "Command_Odd" );
 		CHECK( r != nullptr && r->energy == 0 );	// not a number: none
+		r = find( list.buttons, "Command_Huge" );
+		CHECK( r != nullptr && r->energy == -9999 );	// kept small: the drawing adds it to the player's power
 		r = find( list.buttons, "COMMAND_PLAIN" );
 		CHECK( r != nullptr && r->name.empty() );	// a row with an empty name: draw none
 		CHECK( find( list.buttons, "Command_Missing" ) == nullptr );

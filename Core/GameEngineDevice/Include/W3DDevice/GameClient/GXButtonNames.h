@@ -52,6 +52,7 @@ static const Real NAME_POINTS_PER_PIXEL = 0.117f;	///< of the button's height: a
 static const Int NAME_MIN_POINTS = 6;
 static const Real NAME_ONE_LINE = 0.85f;	///< a name shrinks to this share of its full size before it wraps
 static const Real KIND_BADGE_SHARE = 0.1875f;	///< the kind badge's side, of the button's height (18 of 96)
+static const Int POWER_NUMBER_MIN_SIDE = 12;	///< a kind badge smaller than this keeps its icon, a number would not fit
 static const Real HIT_BADGE_SHARE = 0.375f;	///< the can-hit block's height, of the button's height (36 of 96)
 
 struct State
@@ -332,6 +333,8 @@ inline void drawHitBlock( State &s, const Row &row, const ICoord2D &start, const
 inline Bool drawPowerNumber( State &s, const Row &row, const ICoord2D &start, const ICoord2D &size, Bool toBuild, Bool low )
 {
 	const Int side = REAL_TO_INT_FLOOR( (Real)size.y * KIND_BADGE_SHARE + 0.5f );
+	if( side < POWER_NUMBER_MIN_SIDE )
+		return FALSE;	// a queue or passenger slot: digits would be taller than the box; the icon stays
 	char number[16];
 	snprintf( number, sizeof( number ), "%+d", row.energy );
 	// a face about four fifths of the box high (a point is about 1.33 px, see NAME_POINTS_PER_PIXEL)
@@ -350,23 +353,23 @@ inline Bool drawPowerNumber( State &s, const Row &row, const ICoord2D &start, co
 		wouldRunShort = energy->getProduction() - energy->getConsumption() + row.energy < 0;
 	}
 	const Int wide = w + 4 > side ? w + 4 : side;
+	if( wide > size.x / 2 )
+		return FALSE;	// would reach the can-hit block: the icon stays
 	const Int x1 = start.x + size.x - 1, y0 = start.y + 1;
 	Color box = GameMakeColor( 0, 0, 0, 150 );
 	Color ink = row.energy > 0 ? GameMakeColor( 120, 220, 120, 255 ) : GameMakeColor( 255, 214, 64, 255 );
-	Color drop = GameMakeColor( 0, 0, 0, 255 );
-	if( wouldRunShort )
+	if( low )	// short already: the low-power badge's look, also on a build button
+	{
+		box = GameMakeColor( 255, 214, 64, 255 );
+		ink = GameMakeColor( 34, 40, 49, 255 );
+	}
+	else if( wouldRunShort )
 	{
 		box = GameMakeColor( 200, 50, 45, 255 );
 		ink = GameMakeColor( 255, 255, 255, 255 );
 	}
-	else if( low )
-	{
-		box = GameMakeColor( 255, 214, 64, 255 );
-		ink = GameMakeColor( 34, 40, 49, 255 );
-		drop = GameMakeColor( 255, 214, 64, 255 );	// no shadow on the yellow box
-	}
 	TheDisplay->drawFillRect( x1 - wide, y0, wide, side, box );
-	text->draw( x1 - wide + ( wide - w ) / 2, y0 + ( side - h ) / 2, ink, drop );
+	text->draw( x1 - wide + ( wide - w ) / 2, y0 + ( side - h ) / 2, ink, GameMakeColor( 0, 0, 0, 255 ) );
 	return TRUE;
 }
 

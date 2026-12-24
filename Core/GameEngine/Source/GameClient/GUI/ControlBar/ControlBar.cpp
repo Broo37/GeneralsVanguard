@@ -3410,6 +3410,7 @@ void ControlBar::setPortraitByImage( const Image *image )
 	{
 		m_rightHUDUnitSelectParent->winHide(FALSE);
 		m_rightHUDCameoWindow->winSetEnabledImage( 0, image );
+		GadgetButtonSetNameSource( m_rightHUDCameoWindow, GX_NAME_NONE, nullptr );	// GeneralsX: a bare picture has no name
 		//m_rightHUDWindow->winSetEnabledImage( 0, image );
 		m_rightHUDWindow->winClearStatus( WIN_STATUS_IMAGE );
 		m_rightHUDCameoWindow->winSetStatus( WIN_STATUS_IMAGE );
@@ -3475,6 +3476,9 @@ void ControlBar::setPortraitByObject( Object *obj )
 		m_rightHUDUnitSelectParent->winHide(FALSE);
 		// enable the window window as an image window and set the image
 		m_rightHUDCameoWindow->winSetEnabledImage( 0, portrait );
+		// GeneralsX @feature The portrait is drawn by the push-button draw: its name and badges are the unit's (the one
+		// it is disguised as, like the picture).
+		GadgetButtonSetNameSource( m_rightHUDCameoWindow, GX_NAME_THING, thing );
 
 		//Display the veterancy rank of the object on the portrait.
 		const Image *image = calculateVeterancyOverlayForObject( obj );
@@ -3501,6 +3505,7 @@ void ControlBar::setPortraitByObject( Object *obj )
 
 			m_rightHUDUpgradeCameos[i]->winHide(FALSE);
 			m_rightHUDUpgradeCameos[i]->winSetEnabledImage( 0, ut->getButtonImage() );
+			GadgetButtonSetNameSource( m_rightHUDUpgradeCameos[i], GX_NAME_UPGRADE, ut );	// GeneralsX: the upgrade's name
 			if( obj->hasUpgrade(ut) )
 			{
 				//Object level upgrades
@@ -3530,6 +3535,7 @@ void ControlBar::setPortraitByObject( Object *obj )
 
 		//Clear any overlay the portrait had on it.
 		GadgetButtonDrawOverlayImage( m_rightHUDCameoWindow, nullptr );
+		GadgetButtonSetNameSource( m_rightHUDCameoWindow, GX_NAME_NONE, nullptr );	// GeneralsX: and its name
 	}
 
 }

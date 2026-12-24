@@ -22,6 +22,39 @@ static bool pretty( const char *from, const char *want )
 	return std::strcmp( out, want ) == 0;
 }
 
+/// A power that does the player no harm gets no warning: told by its kind (the Enum of its SpecialPower block).
+static void harmless_powers_stay_quiet()
+{
+	CHECK( harmless( "SPECIAL_GPS_SCRAMBLER" ) );			// hides the enemy's own units
+	CHECK( harmless( "SPECIAL_CRATE_DROP" ) );				// money for the enemy
+	CHECK( harmless( "SPECIAL_REPAIR_VEHICLES" ) );
+	CHECK( harmless( "SPECIAL_FRENZY" ) );
+	CHECK( harmless( "SPECIAL_SPY_SATELLITE" ) );
+	CHECK( harmless( "SPECIAL_SPY_DRONE" ) );
+	CHECK( harmless( "SPECIAL_RADAR_VAN_SCAN" ) );
+	CHECK( harmless( "SPECIAL_CIA_INTELLIGENCE" ) );
+	CHECK( harmless( "SPECIAL_CASH_BOUNTY" ) );
+	CHECK( harmless( "SPECIAL_CHANGE_BATTLE_PLANS" ) );
+	CHECK( harmless( "SPECIAL_CLEANUP_AREA" ) );
+	CHECK( harmless( "SPECIAL_COMMUNICATIONS_DOWNLOAD" ) );
+	CHECK( harmless( "SLTH_SPECIAL_GPS_SCRAMBLER" ) );	// a general's own copy of a kind
+	CHECK( harmless( "EARLY_SPECIAL_REPAIR_VEHICLES" ) );
+	CHECK( harmless( "EARLY_SPECIAL_FRENZY" ) );
+	CHECK( !harmless( "NUKE_SPECIAL_CLUSTER_MINES" ) );
+	CHECK( !harmless( "EARLY_SPECIAL_LEAFLET_DROP" ) );
+	CHECK( !harmless( "SPECIAL_SCUD_STORM" ) );
+	CHECK( !harmless( "SPECIAL_NEUTRON_MISSILE" ) );
+	CHECK( !harmless( "SPECIAL_EMP_PULSE" ) );
+	CHECK( !harmless( "SPECIAL_LEAFLET_DROP" ) );			// it stops the player's units
+	CHECK( !harmless( "SPECIAL_CASH_HACK" ) );				// it takes the player's money
+	CHECK( !harmless( "SPECIAL_AMBUSH" ) );
+	CHECK( !harmless( "SPECIAL_SPY_SATELLITE_2" ) );		// the whole name, not its start
+	CHECK( !harmless( "SPECIAL_SPY" ) );
+	CHECK( !harmless( "SPECIAL_INVALID" ) );
+	CHECK( !harmless( "" ) );
+	CHECK( !harmless( nullptr ) );										// a kind nobody knows is warned about
+}
+
 /// The name on the screen comes from the power's name in the game's data.
 static void a_readable_name()
 {
@@ -170,6 +203,7 @@ static void superweapons_ready_soon()
 int main()
 {
 	a_readable_name();
+	harmless_powers_stay_quiet();
 	the_clock();
 	the_ring_size();
 	settings_from_the_file();

@@ -16,39 +16,45 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// THROWAWAY TEST: attack-range rings drawn on the ground, as thin lines that follow the terrain.
+// Attack-range rings drawn on the ground, as thin lines that follow the terrain.
 //
-//   SELECT    every selected object shows how far its weapons reach: a solid ring for ground targets and a dashed
-//             ring for air targets when that reach differs. Own objects green / blue, anyone else's red / orange
-//             (only an object the local player can see).
-//   PLACE     while a building with a weapon is being placed: its rings at the mouse, and faint rings for the local
+//   SELECT    every selected object shows how far it reaches: a solid ring for ground targets and a dashed ring for
+//             air targets when that reach differs. Own objects green / blue, anyone else's red / orange (only an
+//             object the local player can see).
+//   PLACE     while a building that can shoot is being placed: its rings at the mouse, and faint rings for the local
 //             player's armed structures close enough to matter.
 //   HOLD KEY  while Caps Lock is held: every armed structure of the local player.
 //
 //   OFF       SELECT and PLACE can be switched off; HOLD KEY always works. The start value comes from GXRings.ini in
 //             the user-data folder (Rings = Off), and Ctrl+Caps Lock flips it until the game is closed.
 //
-// Reach is the weapon's range plus the owner's bounding circle, which is how the game measures an attack
-// (Weapon.cpp ATTACK_RANGE_CALC_TYPE = FROM_BOUNDINGSPHERE_2D). Display only: nothing here writes game state.
-// Included by W3dWaypointBuffer.cpp alone, which draws these with its own line after the waypoint lines.
+// Reach is the weapon's range plus the shooter's bounding circle, which is how the game measures an attack
+// (Weapon.cpp ATTACK_RANGE_CALC_TYPE = FROM_BOUNDINGSPHERE_2D). A thing also reaches as far as those who shoot from
+// it: passengers allowed to fire (a bunker, a garrisoned building, a troop carrier with fire ports) and the soldiers
+// it spawns (a Stinger Site). The sums are in GameClient/GXRingMath.h.
+//
+// Display only: nothing here writes game state. Included by W3dWaypointBuffer.cpp alone, which draws these with its
+// own line after the waypoint lines and calls shutdown() when it goes.
 
 #pragma once
 
-#include <math.h>
 #include <stdio.h>
-#include <string.h>
 
 #include "Common/GlobalData.h"
 #include "Common/KindOf.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
+#include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
 
 #include "GameClient/Drawable.h"
+#include "GameClient/GXRingMath.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/View.h"
 
+#include "GameLogic/Module/ContainModule.h"
+#include "GameLogic/Module/SpawnBehavior.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/TerrainLogic.h"
 #include "GameLogic/Weapon.h"
@@ -56,26 +62,24 @@
 
 #include "WW3D2/rinfo.h"
 #include "WW3D2/segline.h"
+#include "WW3D2/surfaceclass.h"
+#include "WW3D2/texture.h"
 
 namespace gxrings
 {
 
+using GXRingMath::Reach;
+
 enum
 {
-	MAX_RINGS = 64,							///< rings drawn in one frame
+	MAX_RINGS = 128,						///< rings drawn in one frame
 	MAX_SELECTED_EACH = 12,			///< above this many selected objects, one ring set per kind of object
-	MAX_POINTS = 161,						///< points of one ring
-	DASHES = 28									///< dashes of a dashed ring
+	MAX_DEPTH = 2,							///< soldiers in a bunker on a tank: how deep "who shoots from it" is followed
+	DASH_PICTURE_WIDTH = 8,
+	DASH_PICTURE_HEIGHT = 16
 };
 
-const Real MAX_SANE_RANGE = 3000.0f;		///< longer than any map-wide weapon worth a ring
-const Real LIFT = 0.6f;									///< above the ground, so the line does not sink into it
-
-struct Reach
-{
-	Real ground;		///< 0 = cannot hit ground targets
-	Real air;				///< 0 = cannot hit air targets
-};
+const Real LIFT = 0.6f;				///< above the ground, so the line does not sink into it
 
 struct Ring
 {
@@ -94,32 +98,14 @@ struct Frame
 
 inline void takeWeapon( Reach &reach, Int antiMask, Real range )
 {
-	if( range <= 0.0f || range >= MAX_SANE_RANGE )
-		return;
-	if( ( antiMask & WEAPON_ANTI_GROUND ) != 0 && range > reach.ground )
-		reach.ground = range;
-	if( ( antiMask & ( WEAPON_ANTI_AIRBORNE_VEHICLE | WEAPON_ANTI_AIRBORNE_INFANTRY ) ) != 0 && range > reach.air )
-		reach.air = range;
+	GXRingMath::take( reach,
+		( antiMask & WEAPON_ANTI_GROUND ) != 0,
+		( antiMask & ( WEAPON_ANTI_AIRBORNE_VEHICLE | WEAPON_ANTI_AIRBORNE_INFANTRY ) ) != 0,
+		range );
 }
 
-inline Reach reachOf( const Object *obj )
-{
-	Reach reach = { 0.0f, 0.0f };
-	for( Int slot = 0; slot < WEAPONSLOT_COUNT; ++slot )
-	{
-		const Weapon *weapon = obj->getWeaponInWeaponSlot( (WeaponSlotType)slot );
-		if( weapon != nullptr )
-			takeWeapon( reach, weapon->getAntiMask(), weapon->getAttackRange( obj ) );
-	}
-	const Real body = obj->getGeometryInfo().getBoundingCircleRadius();
-	if( reach.ground > 0.0f )
-		reach.ground += body;
-	if( reach.air > 0.0f )
-		reach.air += body;
-	return reach;
-}
-
-inline Reach reachOf( const ThingTemplate *thing )
+/// What the plain template of a thing reaches with its own weapons, body included.
+inline Reach ownReachOf( const ThingTemplate *thing )
 {
 	Reach reach = { 0.0f, 0.0f };
 	WeaponSetFlags plain;
@@ -133,11 +119,74 @@ inline Reach reachOf( const ThingTemplate *thing )
 		if( weapon != nullptr )
 			takeWeapon( reach, weapon->getAntiMask(), weapon->getAttackRange( noBonus ) );
 	}
-	const Real body = thing->getTemplateGeometryInfo().getBoundingCircleRadius();
-	if( reach.ground > 0.0f )
-		reach.ground += body;
-	if( reach.air > 0.0f )
-		reach.air += body;
+	return GXRingMath::grown( reach, thing->getTemplateGeometryInfo().getBoundingCircleRadius() );
+}
+
+/// A thing not built yet: its own weapons, and the soldiers it will spawn (a Stinger Site), who stand on it.
+inline Reach reachOf( const ThingTemplate *thing )
+{
+	Reach reach = ownReachOf( thing );
+	if( TheThingFactory == nullptr )
+		return reach;
+	const ModuleInfo &modules = thing->getBehaviorModuleInfo();
+	for( Int i = 0; i < modules.getCount(); ++i )
+	{
+		if( modules.getNthName( i ).compare( "SpawnBehavior" ) != 0 )
+			continue;
+		const SpawnBehaviorModuleData *spawn = (const SpawnBehaviorModuleData *)modules.getNthData( i );
+		if( spawn == nullptr || spawn->m_spawnNumberData <= 0 )
+			continue;
+		for( size_t n = 0; n < spawn->m_spawnTemplateNameData.size(); ++n )
+		{
+			const ThingTemplate *soldier = TheThingFactory->findTemplate( spawn->m_spawnTemplateNameData[n], FALSE );
+			if( soldier != nullptr && soldier != thing )
+				GXRingMath::merge( reach, GXRingMath::grown( ownReachOf( soldier ), thing->getTemplateGeometryInfo().getBoundingCircleRadius() ) );
+		}
+	}
+	return reach;
+}
+
+/// A thing in the game: its own weapons as they are now (upgrades and bonuses included), and those who shoot from it.
+inline Reach reachOf( const Object *obj, Int depth = 0 )
+{
+	Reach reach = { 0.0f, 0.0f };
+	for( Int slot = 0; slot < WEAPONSLOT_COUNT; ++slot )
+	{
+		const Weapon *weapon = obj->getWeaponInWeaponSlot( (WeaponSlotType)slot );
+		if( weapon != nullptr )
+			takeWeapon( reach, weapon->getAntiMask(), weapon->getAttackRange( obj ) );
+	}
+	const Real body = obj->getGeometryInfo().getBoundingCircleRadius();
+	reach = GXRingMath::grown( reach, body );
+	if( depth >= MAX_DEPTH )
+		return reach;
+
+	// Passengers who may fire. In a garrisoned building they shoot from its windows, so the building's size is added;
+	// in a bunker or a carrier they count as standing at its middle.
+	const ContainModuleInterface *contain = obj->getContain();
+	const ContainedItemsList *riders = contain != nullptr && contain->getContainCount() > 0 ? contain->getContainedItemsList() : nullptr;
+	if( riders != nullptr )
+	{
+		const Real carry = contain->isGarrisonable() ? body : 0.0f;
+		for( ContainedItemsList::const_iterator it = riders->begin(); it != riders->end(); ++it )
+		{
+			const Object *rider = *it;
+			if( rider == nullptr || rider == obj || rider->isEffectivelyDead() )
+				continue;
+			if( !contain->isPassengerAllowedToFire( rider->getID() ) )
+				continue;
+			GXRingMath::merge( reach, GXRingMath::grown( reachOf( rider, depth + 1 ), carry ) );
+		}
+	}
+
+	// The soldiers a structure spawns, who stand on it: one of them speaks for all.
+	if( obj->isKindOf( KINDOF_STRUCTURE ) )
+	{
+		SpawnBehaviorInterface *spawn = obj->getSpawnBehaviorInterface();
+		Object *soldier = spawn != nullptr && spawn->getSlaveCount() > 0 ? spawn->getClosestSlave( obj->getPosition() ) : nullptr;
+		if( soldier != nullptr && soldier != obj && !soldier->isEffectivelyDead() )
+			GXRingMath::merge( reach, GXRingMath::grown( reachOf( soldier, depth + 1 ), body ) );
+	}
 	return reach;
 }
 
@@ -153,26 +202,24 @@ inline void addRing( Frame &frame, const Coord3D &center, Real radius, const Vec
 	ring.dashed = dashed;
 }
 
-/// The one or two rings of a reach: solid for ground, dashed for air when it differs (solid when air is all it has).
+/// The one or two rings of a reach: solid for ground, dashed for air.
 inline void addReach( Frame &frame, const Coord3D &center, const Reach &reach, Bool mine, Real brightness, Real width )
 {
 	const Vector3 ground = ( mine ? Vector3( 0.25f, 1.0f, 0.35f ) : Vector3( 1.0f, 0.2f, 0.15f ) ) * brightness;
 	const Vector3 air = ( mine ? Vector3( 0.35f, 0.7f, 1.0f ) : Vector3( 1.0f, 0.6f, 0.15f ) ) * brightness;
 
-	if( reach.ground > 0.0f )
+	const GXRingMath::RingPair pair = GXRingMath::rings( reach );
+	if( pair.ground )
 		addRing( frame, center, reach.ground, ground, width, FALSE );
-	if( reach.air > 0.0f && ( reach.ground <= 0.0f || fabs( reach.air - reach.ground ) > 2.0f ) )
-		addRing( frame, center, reach.air, air, width, TRUE );
+	if( pair.air )
+		addRing( frame, center, reach.air, air, width, pair.ground );		// air alone is drawn solid
 }
 
-inline Bool isArmedStructure( const Object *obj )
+inline Bool isLiveStructure( const Object *obj )
 {
 	if( obj == nullptr || obj->isEffectivelyDead() || !obj->isKindOf( KINDOF_STRUCTURE ) )
 		return FALSE;
-	if( obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) || obj->testStatus( OBJECT_STATUS_SOLD ) )
-		return FALSE;
-	const Reach reach = reachOf( obj );
-	return reach.ground > 0.0f || reach.air > 0.0f;
+	return !obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) && !obj->testStatus( OBJECT_STATUS_SOLD );
 }
 
 struct OwnStructures
@@ -188,18 +235,14 @@ struct OwnStructures
 inline void addOwnStructure( Object *obj, void *userData )
 {
 	OwnStructures *want = (OwnStructures *)userData;
-	if( !isArmedStructure( obj ) )
+	if( !isLiveStructure( obj ) )
 		return;
 	const Reach reach = reachOf( obj );
+	if( !GXRingMath::armed( reach ) )
+		return;
 	const Coord3D *pos = obj->getPosition();
-	if( want->nearOnly )
-	{
-		const Real mine = reach.ground > reach.air ? reach.ground : reach.air;
-		const Real dx = pos->x - want->nearCenter.x, dy = pos->y - want->nearCenter.y;
-		const Real limit = ( mine + want->nearReach ) * 1.5f;
-		if( dx * dx + dy * dy > limit * limit )
-			return;
-	}
+	if( want->nearOnly && !GXRingMath::nearEnough( pos->x - want->nearCenter.x, pos->y - want->nearCenter.y, GXRingMath::longest( reach ), want->nearReach ) )
+		return;
 	addReach( *want->frame, *pos, reach, TRUE, want->brightness, want->width );
 }
 
@@ -218,84 +261,40 @@ inline Bool holdKeyDown( void )
 	return capsDown() && !ctrlDown();
 }
 
-inline Bool sameWord( const char *text, const char *word )
+/// GXRings.ini in the user-data folder, read once. No file, or a file that cannot be read, means the usual.
+inline const GXRingMath::Settings &settings( void )
 {
-	for( ; *word != 0; ++text, ++word )
-	{
-		char c = *text;
-		if( c >= 'A' && c <= 'Z' )
-			c = (char)( c - 'A' + 'a' );
-		if( c != *word )
-			return FALSE;
-	}
-	return TRUE;
-}
-
-/// "Rings = Off" (also No, False, 0) in the text of GXRings.ini. Anything else, or no such line, means on.
-inline Bool ringsOnIn( const char *text )
-{
-	for( const char *line = text; line != nullptr && *line != 0; )
-	{
-		const char *p = line;
-		while( *p == ' ' || *p == '\t' )
-			++p;
-		if( sameWord( p, "rings" ) )
-		{
-			p += 5;
-			while( *p == ' ' || *p == '\t' )
-				++p;
-			if( *p == '=' )
-			{
-				++p;
-				while( *p == ' ' || *p == '\t' || *p == '"' )
-					++p;
-				return !( sameWord( p, "off" ) || sameWord( p, "no" ) || sameWord( p, "false" ) || *p == '0' );
-			}
-		}
-		line = strchr( line, '\n' );
-		if( line != nullptr )
-			++line;
-	}
-	return TRUE;
-}
-
-/// The start value: GXRings.ini in the user-data folder. No file, or a file that cannot be read, means on.
-inline Bool ringsOnAtStart( void )
-{
-	if( TheGlobalData == nullptr )
-		return TRUE;
+	static Bool s_read = FALSE;
+	static GXRingMath::Settings s_settings = { true, false };
+	if( s_read || TheGlobalData == nullptr )
+		return s_settings;
+	s_read = TRUE;
 	AsciiString path = TheGlobalData->getPath_UserData();
 	path.concat( "GXRings.ini" );
 	FILE *file = fopen( path.str(), "rb" );
 	if( file == nullptr )
-		return TRUE;
+		return s_settings;
 	char text[1024];
 	const size_t got = fread( text, 1, sizeof( text ) - 1, file );
 	fclose( file );
 	text[got] = 0;
-	return ringsOnIn( text );
+	s_settings = GXRingMath::settingsIn( text );
+	return s_settings;
 }
 
 /// Whether SELECT and PLACE rings show. Ctrl+Caps Lock flips it, once per press.
 inline Bool ringsOn( void )
 {
-	static Bool s_read = FALSE;
-	static Bool s_on = TRUE;
-	static Bool s_wasDown = FALSE;
-	if( !s_read )
+	static Bool s_started = FALSE;
+	static GXRingMath::Toggle s_toggle = { true, false };
+	if( !s_started )
 	{
-		s_read = TRUE;
-		s_on = ringsOnAtStart();
+		s_started = TRUE;
+		s_toggle.on = settings().on;
 	}
-	const Bool down = capsDown() && ctrlDown();
-	if( down && !s_wasDown )
-	{
-		s_on = !s_on;
-		if( TheInGameUI != nullptr )
-			TheInGameUI->messageNoFormat( UnicodeString( s_on ? L"Range rings: ON" : L"Range rings: OFF (hold Caps Lock to see them)" ) );
-	}
-	s_wasDown = down;
-	return s_on;
+	if( GXRingMath::press( s_toggle, capsDown() && ctrlDown() ) && TheInGameUI != nullptr )
+		TheInGameUI->messageNoFormat( UnicodeString( s_toggle.on ? L"Range rings: ON" : L"Range rings: OFF (hold Caps Lock to see them)" ) );
+	return s_toggle.on;
 }
 
 inline void collect( Frame &frame )
@@ -315,7 +314,7 @@ inline void collect( Frame &frame )
 	{
 		const Reach reach = reachOf( placing );
 		Coord3D at;
-		if( ( reach.ground > 0.0f || reach.air > 0.0f ) && TheTacticalView->screenToTerrain( &TheMouse->getMouseStatus()->pos, &at ) )
+		if( GXRingMath::armed( reach ) && TheTacticalView->screenToTerrain( &TheMouse->getMouseStatus()->pos, &at ) )
 		{
 			addReach( frame, at, reach, TRUE, 1.0f, 2.2f );
 
@@ -323,7 +322,7 @@ inline void collect( Frame &frame )
 			want.frame = &frame;
 			want.nearOnly = TRUE;
 			want.nearCenter = at;
-			want.nearReach = reach.ground > reach.air ? reach.ground : reach.air;
+			want.nearReach = GXRingMath::longest( reach );
 			want.brightness = 0.4f;
 			want.width = 1.3f;
 			local->iterateObjects( addOwnStructure, &want );
@@ -351,8 +350,8 @@ inline void collect( Frame &frame )
 	if( selected == nullptr )
 		return;
 	const Bool onePerKind = selected->size() > (size_t)MAX_SELECTED_EACH;
-	const ThingTemplate *seen[MAX_RINGS];
-	Int seenCount = 0;
+	GXRingMath::Kinds kinds;
+	kinds.count = 0;
 	for( DrawableListCIt it = selected->begin(); it != selected->end(); ++it )
 	{
 		const Object *obj = ( *it ) != nullptr ? ( *it )->getObject() : nullptr;
@@ -368,19 +367,64 @@ inline void collect( Frame &frame )
 				continue;
 		}
 
-		if( onePerKind )
-		{
-			Bool had = FALSE;
-			for( Int i = 0; i < seenCount && !had; ++i )
-				had = seen[i] == obj->getTemplate();
-			if( had )
-				continue;
-			if( seenCount < MAX_RINGS )
-				seen[seenCount++] = obj->getTemplate();
-		}
+		if( onePerKind && !GXRingMath::firstOfKind( kinds, obj->getTemplate() ) )
+			continue;
 
 		addReach( frame, *obj->getPosition(), reachOf( obj ), mine, 1.0f, 2.2f );
 	}
+}
+
+/// The dash picture: lit for the first half of its height, dark for the rest, soft at the sides like the line's own
+/// picture. The line is drawn additive, so the dark half shows nothing. Made once; null when it cannot be made.
+inline TextureClass *&dashPictureSlot( void )
+{
+	static TextureClass *s_picture = nullptr;
+	return s_picture;
+}
+
+inline TextureClass *dashPicture( void )
+{
+	static Bool s_tried = FALSE;
+	TextureClass *&picture = dashPictureSlot();
+	if( s_tried )
+		return picture;
+	s_tried = TRUE;
+
+	TextureClass *made = new TextureClass( DASH_PICTURE_WIDTH, DASH_PICTURE_HEIGHT, WW3D_FORMAT_A8R8G8B8, MIP_LEVELS_1 );
+	SurfaceClass *surface = made->Get_Surface_Level( 0 );
+	Int pitch = 0;
+	unsigned char *bits = surface != nullptr ? (unsigned char *)surface->Lock( &pitch ) : nullptr;
+	if( bits != nullptr )
+	{
+		static const unsigned int side[DASH_PICTURE_WIDTH] = { 0x30, 0x90, 0xFF, 0xFF, 0xFF, 0xFF, 0x90, 0x30 };
+		for( Int y = 0; y < DASH_PICTURE_HEIGHT; ++y )
+		{
+			const Bool lit = GXRingMath::dashLit( ( (Real)y + 0.5f ) / (Real)DASH_PICTURE_HEIGHT );
+			unsigned int *row = (unsigned int *)( bits + y * pitch );
+			for( Int x = 0; x < DASH_PICTURE_WIDTH; ++x )
+			{
+				const unsigned int v = lit ? side[x] : 0;
+				row[x] = 0xFF000000u | ( v << 16 ) | ( v << 8 ) | v;
+			}
+		}
+		surface->Unlock();
+		made->Get_Filter().Set_U_Addr_Mode( TextureFilterClass::TEXTURE_ADDRESS_CLAMP );
+		made->Get_Filter().Set_V_Addr_Mode( TextureFilterClass::TEXTURE_ADDRESS_REPEAT );
+		made->Get_Filter().Set_Mip_Mapping( TextureFilterClass::FILTER_TYPE_NONE );
+		picture = made;
+	}
+	else
+	{
+		REF_PTR_RELEASE( made );
+	}
+	REF_PTR_RELEASE( surface );
+	return picture;
+}
+
+/// Lets go of the dash picture. Called when the buffer that draws the rings goes.
+inline void shutdown( void )
+{
+	REF_PTR_RELEASE( dashPictureSlot() );
 }
 
 inline void pointOn( const Ring &ring, Real angle, Vector3 &out )
@@ -390,7 +434,8 @@ inline void pointOn( const Ring &ring, Real angle, Vector3 &out )
 	out.Set( x, y, TheTerrainLogic->getGroundHeight( x, y ) + LIFT );
 }
 
-/// Draws this frame's rings with `line`, whose shader and texture the caller has set.
+/// Draws this frame's rings with `line`, whose shader and texture the caller has set. The line's texture and tiling
+/// are put back before returning.
 inline void draw( SegmentedLineClass *line, RenderInfoClass &rinfo )
 {
 	static Frame s_frame;
@@ -399,7 +444,12 @@ inline void draw( SegmentedLineClass *line, RenderInfoClass &rinfo )
 		return;
 
 	const Real fullTurn = 6.2831853f;
-	Vector3 points[MAX_POINTS];
+	Vector3 points[GXRingMath::MAX_POINTS];
+	float along[GXRingMath::MAX_POINTS];
+
+	TextureClass *plain = line->Get_Texture();		// a reference of our own, let go below
+	TextureClass *dashes = settings().dashesInPieces ? nullptr : dashPicture();
+
 	for( Int r = 0; r < s_frame.count; ++r )
 	{
 		const Ring &ring = s_frame.rings[r];
@@ -408,29 +458,45 @@ inline void draw( SegmentedLineClass *line, RenderInfoClass &rinfo )
 
 		if( !ring.dashed )
 		{
-			Int steps = (Int)( ring.radius / 4.0f );
-			if( steps < 48 )
-				steps = 48;
-			if( steps > MAX_POINTS - 1 )
-				steps = MAX_POINTS - 1;
+			const Int steps = GXRingMath::solidSteps( ring.radius );
 			for( Int i = 0; i <= steps; ++i )
 				pointOn( ring, fullTurn * (Real)i / (Real)steps, points[i] );
 			line->Set_Points( steps + 1, points );
 			line->Render( rinfo );
+			continue;
+		}
+
+		const Int count = GXRingMath::dashCount( ring.radius );
+		const Int steps = GXRingMath::dashedSteps( count );
+		if( dashes != nullptr )
+		{
+			// the whole ring as one line; the dash picture repeats along it once per dash
+			for( Int i = 0; i <= steps; ++i )
+			{
+				pointOn( ring, fullTurn * (Real)i / (Real)steps, points[i] );
+				along[i] = GXRingMath::dashV( i );
+			}
+			line->Set_Texture( dashes );
+			line->Set_Points( steps + 1, points );
+			line->Set_Point_V_Coords( steps + 1, along );
+			line->Render( rinfo );
+			line->Clear_Point_V_Coords();
+			line->Set_Texture( plain );
 		}
 		else
 		{
-			// each dash covers the first half of its slice of the circle, bent in 3 pieces so it follows the ground
-			const Real slice = fullTurn / (Real)DASHES;
-			for( Int d = 0; d < DASHES; ++d )
+			// every dash its own short line
+			for( Int d = 0; d < count; ++d )
 			{
-				for( Int i = 0; i <= 3; ++i )
-					pointOn( ring, slice * (Real)d + slice * 0.5f * (Real)i / 3.0f, points[i] );
-				line->Set_Points( 4, points );
+				for( Int i = 0; i <= GXRingMath::LIT_STEPS; ++i )
+					pointOn( ring, fullTurn * (Real)( d * GXRingMath::STEPS_PER_DASH + i ) / (Real)steps, points[i] );
+				line->Set_Points( GXRingMath::LIT_STEPS + 1, points );
 				line->Render( rinfo );
 			}
 		}
 	}
+
+	REF_PTR_RELEASE( plain );
 }
 
 }	// namespace gxrings

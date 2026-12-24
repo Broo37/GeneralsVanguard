@@ -115,7 +115,7 @@ static void dashes_of_a_dashed_ring()
 	CHECK( dashV( 1 ) > 0.0f && dashV( 1 ) < 1.0f );
 
 	// the lit half of each repeat
-	CHECK( LIT_STEPS * 2 == STEPS_PER_DASH );
+	static_assert( LIT_STEPS * 2 == STEPS_PER_DASH, "half of every repeat is lit" );
 	CHECK( dashLit( 0.0f ) && dashLit( 0.49f ) && !dashLit( 0.5f ) && !dashLit( 0.99f ) );
 	CHECK( dashLit( 7.25f ) && !dashLit( 7.75f ) );
 }

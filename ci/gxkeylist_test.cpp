@@ -34,7 +34,7 @@ int main()
 	same( "plain text", GXKeyList::utf8( L"Scatter" ), "Scatter" );
 	same( "two and three byte letters", GXKeyList::utf8( L"\u00e9\u4e2d" ), "\xc3\xa9\xe4\xb8\xad" );
 	same( "no text", GXKeyList::utf8( nullptr ), "" );
-	if( sizeof( wchar_t ) == 2 )
+	if constexpr( sizeof( wchar_t ) == 2 )
 	{
 		const wchar_t pair[] = { (wchar_t)0xD83D, (wchar_t)0xDE00, 0 };
 		const wchar_t lone[] = { (wchar_t)0xD83D, L'a', 0 };

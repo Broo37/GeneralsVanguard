@@ -100,6 +100,7 @@
 #include "Common/GXKickTicket.h"
 #include "GameClient/GXKick.h"
 #include "GameClient/GXPickProbe.h"
+#include "GameClient/GXRecorder.h"
 #include "GameClient/Display.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/View.h"
@@ -2751,6 +2752,19 @@ static void gxTestDesyncForge( const GameMessage *msg )
  * The Command Translator translates mouse events into object command messages
  * such as move_to, attack, etc.
  */
+/// The flight recorder (GX_REC): the player's screenshot key leaves a line saying what was on screen: the frame rate,
+/// how many things were selected and what the first one was. Display only.
+static void gxRecorderMark( void )
+{
+	if( !GXRecorder::on() )
+		return;
+	const DrawableList *picked = TheInGameUI != nullptr ? TheInGameUI->getAllSelectedDrawables() : nullptr;
+	const Drawable *first = picked != nullptr && !picked->empty() ? picked->front() : nullptr;
+	const char *name = first != nullptr && first->getTemplate() != nullptr ? first->getTemplate()->getName().str() : "-";
+	GXRecorder::mark( "fps=%.0f selected=%d first=%s", TheDisplay != nullptr ? TheDisplay->getAverageFPS() : 0.0f,
+			picked != nullptr ? (int)picked->size() : 0, name );
+}
+
 GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage *msg)
 {
 	GameMessage::Type t = msg->getType();
@@ -4105,6 +4119,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		// --------------------------------------------------------------------------------------------
 		case GameMessage::MSG_META_TAKE_SCREENSHOT:
 		{
+			gxRecorderMark();
 			if (TheDisplay)
 				TheDisplay->takeScreenShot(SCREENSHOT_JPEG, TheGlobalData->m_jpegQuality);
 			disp = DESTROY_MESSAGE;
@@ -4113,6 +4128,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 
 		case GameMessage::MSG_META_TAKE_SCREENSHOT_PNG:
 		{
+			gxRecorderMark();
 			if (TheDisplay)
 				TheDisplay->takeScreenShot(SCREENSHOT_PNG);
 			disp = DESTROY_MESSAGE;

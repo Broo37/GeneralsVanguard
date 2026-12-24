@@ -76,6 +76,7 @@
 #include "GameClient/GXPerfReport.h"
 #include "GameClient/GXReplayDiag.h"
 #include "GameClient/GXGfxProbe.h"		// [GXGFX] render split
+#include "GameClient/GXRecorder.h"		// [GXREC] the flight recorder (GX_REC)
 #include <stdarg.h>							// gxGfxAppend
 #include "Common/GameLOD.h"				// [GXGFX] lod=
 #include "GameClient/GraphDraw.h"
@@ -4193,6 +4194,11 @@ void GameClient::update()
 	// after Present; under DXVK the last rendered image stays there, and the hotkey
 	// has always relied on the same.
 	gxShotDrive();
+	// The flight recorder (GX_REC): its clock, its timing line, and the picture that follows a first-time line. The
+	// picture is the screenshot key's own, taken at the same point of the update as GX_SHOT's.
+	if (GXRecorder::on() && TheGameLogic != nullptr && GXRecorder::update( TheGameLogic->getFrame() )
+			&& TheDisplay != nullptr && TheGlobalData != nullptr && !TheGlobalData->m_headless)
+		TheDisplay->takeScreenShot(SCREENSHOT_PNG);
 	missileVisualTestFire();	// GX_TEST_FIRESW: test input only
 
 	{

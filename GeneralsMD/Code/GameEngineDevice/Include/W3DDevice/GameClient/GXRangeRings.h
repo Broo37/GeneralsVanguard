@@ -50,6 +50,7 @@
 #include "Common/ThingTemplate.h"
 
 #include "GameClient/Drawable.h"
+#include "GameClient/GXRecorder.h"
 #include "GameClient/GXRingMath.h"
 #include "GameClient/GXStrikeWarn.h"
 #include "GameClient/InGameUI.h"
@@ -180,6 +181,8 @@ inline Reach reachOf( const Object *obj, Int depth = 0 )
 			if( !contain->isPassengerAllowedToFire( rider->getID() ) )
 				continue;
 			GXRingMath::merge( reach, GXRingMath::grown( reachOf( rider, depth + 1 ), carry ) );
+			GXRecorder::note( contain->isGarrisonable() ? "ring.garrison" : "ring.passenger", "%s holds %s, reach ground %.0f air %.0f",
+					obj->getTemplate()->getName().str(), rider->getTemplate()->getName().str(), reach.ground, reach.air );
 		}
 	}
 
@@ -189,7 +192,11 @@ inline Reach reachOf( const Object *obj, Int depth = 0 )
 		SpawnBehaviorInterface *spawn = obj->getSpawnBehaviorInterface();
 		Object *soldier = spawn != nullptr && spawn->getSlaveCount() > 0 ? spawn->getClosestSlave( obj->getPosition() ) : nullptr;
 		if( soldier != nullptr && soldier != obj && !soldier->isEffectivelyDead() )
+		{
 			GXRingMath::merge( reach, GXRingMath::grown( reachOf( soldier, depth + 1 ), body ) );
+			GXRecorder::note( "ring.spawn", "%s has %s, reach ground %.0f air %.0f", obj->getTemplate()->getName().str(),
+					soldier->getTemplate()->getName().str(), reach.ground, reach.air );
+		}
 	}
 	return reach;
 }
@@ -326,6 +333,7 @@ inline void collect( Frame &frame )
 		const Real beat = 0.75f + 0.25f * (Real)sin( (Real)( now - strike.from ) * 0.2f );
 		addRing( frame, at, strike.radius, Vector3( 1.0f, 0.12f, 0.08f ) * beat, 3.4f, FALSE );
 		addRing( frame, at, strike.radius * 0.55f, Vector3( 1.0f, 0.45f, 0.1f ) * beat, 2.0f, TRUE );
+		GXRecorder::note( "ring.strike", "%s r=%.0f", strike.name, strike.radius );
 	}
 
 	const Bool on = ringsOn();
@@ -460,6 +468,7 @@ inline void pointOn( const Ring &ring, Real angle, Vector3 &out )
 /// are put back before returning.
 inline void draw( SegmentedLineClass *line, RenderInfoClass &rinfo )
 {
+	GXRecorder::Timed timed( GXRecorder::SLOT_RINGS );
 	static Frame s_frame;
 	collect( s_frame );
 	if( s_frame.count == 0 || line == nullptr )
@@ -490,6 +499,7 @@ inline void draw( SegmentedLineClass *line, RenderInfoClass &rinfo )
 
 		const Int count = GXRingMath::dashCount( ring.radius );
 		const Int steps = GXRingMath::dashedSteps( count );
+		GXRecorder::note( dashes != nullptr ? "ring.dashed.line" : "ring.dashed.pieces", "r=%.0f dashes=%d rings=%d", ring.radius, (int)count, (int)s_frame.count );
 		if( dashes != nullptr )
 		{
 			// the whole ring as one line; the dash picture repeats along it once per dash

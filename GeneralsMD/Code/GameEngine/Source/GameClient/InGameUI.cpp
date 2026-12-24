@@ -121,6 +121,7 @@
 #include "GameNetwork/networkutil.h"
 
 #include "GameClient/GXWorldLabelScale.h"
+#include "GameClient/GXRecorder.h"		// [GXREC] the flight recorder (GX_REC)
 #include "GameClient/GXStrikeWarn.h"	// strike warnings: superweapons ready soon, where a power was fired at
 #include "Common/UnitTimings.h" //Contains the DO_UNIT_TIMINGS define jba.
 

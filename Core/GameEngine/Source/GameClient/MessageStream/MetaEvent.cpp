@@ -1154,13 +1154,21 @@ static void gxWriteKeyList(const MetaMapRec *first)
 	text += "\n# mod=";
 	text += GXKeyList::field(TheGlobalData->m_modDir.str());
 	text += "\n";
+	// The map is a list that grows at its head, so the last record read comes first: written from the far end,
+	// the rows come in the order the CommandMap files give them.
+	std::string rows;
 	for (const MetaMapRec *r = first; r != nullptr; r = r->m_next)
 	{
-		const char *action = GameMessage::getCommandTypeAsString(r->m_meta);
+		// The name a CommandMap file uses for it; the message table knows fewer (not the added HUD keys).
+		const char *action = gxKeyListName(GameMessageMetaTypeNames, r->m_meta, nullptr);
 		if (action == nullptr)
-			continue;
-		if (strncmp(action, "MSG_META_", 9) == 0)
-			action += 9;
+		{
+			action = GameMessage::getCommandTypeAsString(r->m_meta);
+			if (action == nullptr)
+				continue;
+			if (strncmp(action, "MSG_META_", 9) == 0)
+				action += 9;
+		}
 		std::string usable;
 		for (Int bit = 0; TheCommandUsableInNames[bit] != nullptr; ++bit)
 		{
@@ -1171,15 +1179,16 @@ static void gxWriteKeyList(const MetaMapRec *first)
 				usable += TheCommandUsableInNames[bit];
 			}
 		}
-		text += GXKeyList::row("map", action,
+		rows.insert(0, GXKeyList::row("map", action,
 			gxKeyListName(KeyNames, r->m_key, "KEY_NONE"),
 			gxKeyListName(ModifierNames, r->m_modState, "NONE"),
 			gxKeyListName(TransitionNames, r->m_transition, "DOWN"),
 			usable.c_str(),
 			gxKeyListName(CategoryListName, r->m_category, ""),
 			GXKeyList::utf8(r->m_displayName.str()).c_str(),
-			GXKeyList::utf8(r->m_description.str()).c_str());
+			GXKeyList::utf8(r->m_description.str()).c_str()));
 	}
+	text += rows;
 
 	struct General { const char *action; Int key; Int mods; const char *name; const char *description; };
 	const General general[] =

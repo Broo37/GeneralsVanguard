@@ -60,6 +60,7 @@
 #include "W3DDevice/GameClient/W3DGameWindow.h"
 #include "W3DDevice/GameClient/W3DDisplay.h"
 #include "W3DDevice/GameClient/W3DGadget.h"
+#include "W3DDevice/GameClient/GXButtonNames.h"
 
 
 
@@ -539,6 +540,11 @@ void W3DGadgetPushButtonImageDrawOne( GameWindow *window,
 		TheDisplay->drawVideoBuffer( instData->m_videoBuffer, start.x, start.y, start.x + size.x, start.y + size.y );
 	}
 	PushButtonData *pData = (PushButtonData *)window->winGetUserData();
+
+	// GeneralsX @feature The name strip and badges of what this button pictures: over the picture, under the veterancy
+	// overlay, the build clock, the border and the hotkey plate.
+	if( pData && pData->gxNameKind != GX_NAME_NONE )
+		gxnames::drawOnButton( window, start, size );
 
 	if( pData )
 	{

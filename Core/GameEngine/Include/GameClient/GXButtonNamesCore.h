@@ -288,9 +288,18 @@ inline const void *levelButtonOf( const void *shortcut )
 	return it != levelTable().end() ? it->second : nullptr;
 }
 
+/// Counts the control bar's resets (a new match, a loaded save). The drawing side keeps the list, the settings and
+/// the badge pictures until this moves, then reads them again: another mod's list, a changed GXNames.ini.
+inline unsigned &generation()
+{
+	static unsigned s_generation = 1;
+	return s_generation;
+}
+
 inline void forgetLevels()
 {
 	levelTable().clear();
+	++generation();
 }
 
 }	// namespace gxnames

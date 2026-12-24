@@ -174,7 +174,7 @@ inline void endTick( unsigned frame )
 		fprintf( stderr, "[GXHICCUP]   %.1f ms %s %s%s%s id=%u owner=%s at=%.0f,%.0f\n",
 			e.ms, e.what, e.name, e.extra[0] ? " / " : "", e.extra, e.id, e.side, e.x, e.y );
 	}
-	fprintf( stderr, "[GXHICCUP]   sums: team-rule=%.1f ms (%d) can-build=%.1f ms (%d) factory-search=%.1f ms (%d) make-unit-test=%.1f ms (%d)\n",
+	fprintf( stderr, "[GXHICCUP]   sums: set-lookup=%.1f ms (%d) player-canBuild=%.1f ms (%d) factory-search=%.1f ms (%d) make-unit-test=%.1f ms (%d)\n",
 		s.sum[0], s.sumCount[0], s.sum[1], s.sumCount[1], s.sum[2], s.sumCount[2], s.sum[3], s.sumCount[3] );
 	fflush( stderr );
 }

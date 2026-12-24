@@ -2159,7 +2159,7 @@ Object *AIPlayer::findFactory(const ThingTemplate *thing, Bool busyOK)
 		{
 			// PROBE ONLY: with GX_FACTMEMO_VERIFY set, search again and compare with the remembered answer.
 			static int s_verify = -1; static unsigned s_hits = 0, s_bad = 0;
-			if (s_verify < 0) { const char *e = getenv("GX_FACTMEMO_VERIFY"); s_verify = (e != nullptr && e[0] == '1') ? 1 : 0; }
+			if (s_verify < 0) { const char *e = getenv("HICCUP_VERIFY"); s_verify = (e != nullptr && e[0] == '1') ? 1 : 0; }
 			++s_hits;
 			if (s_verify)
 			{
@@ -2376,7 +2376,6 @@ Bool AIPlayer::isAGoodIdeaToBuildTeam( TeamPrototype *proto )
 		return false;
 	// Check condition.
 	{
-		gxhiccup::Sum gxSum(0);
 		if (!proto->evaluateProductionCondition()) {
 			return false;
 		}
@@ -2399,7 +2398,6 @@ Bool AIPlayer::isAGoodIdeaToBuildTeam( TeamPrototype *proto )
 		}
 	}
 	Bool needMoney;
-	gxhiccup::Sum gxSumBuild(1);
 	if (!isPossibleToBuildTeam( proto, true, needMoney)) {
 		if (TheGlobalData->m_debugAI) {
 			AsciiString str;

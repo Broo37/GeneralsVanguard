@@ -45,6 +45,7 @@
 #include "GameClient/Drawable.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/TerrainVisual.h"
+#include "GameLogic/GXHiccupProbe.h"
 #include "GameLogic/AI.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/TerrainLogic.h"
@@ -1390,7 +1391,8 @@ Bool BuildAssistant::isPossibleToMakeUnit( Object *builder, const ThingTemplate 
 		return FALSE;
 
 	// get the command set for the producer object
-	const CommandSet *commandSet = TheControlBar->findCommandSet( builder->getCommandSetString() );
+	const CommandSet *commandSet = nullptr;
+	{ gxhiccup::Sum gxSum(0); commandSet = TheControlBar->findCommandSet( builder->getCommandSetString() ); }
 
 	// if no command set we cannot build anything
 	if( commandSet == nullptr )
@@ -1428,6 +1430,7 @@ Bool BuildAssistant::isPossibleToMakeUnit( Object *builder, const ThingTemplate 
 
 	// make sure that the player can actually make this unit by checking prereqs and such
 	Player *player = builder->getControllingPlayer();
+	gxhiccup::Sum gxSumCan(1);
 	if( player->canBuild( foundCommand->getThingTemplate() ) == FALSE )
 		return FALSE;
 

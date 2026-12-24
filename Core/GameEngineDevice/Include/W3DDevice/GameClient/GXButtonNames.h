@@ -380,6 +380,10 @@ inline void drawOnButton( GameWindow *window, const ICoord2D &start, const ICoor
 		return;
 	if( !s.listRead )
 		readList( s );
+	// No list file = a look whose names are painted into its pictures (or no names look at all): draw nothing,
+	// or every name would show twice.
+	if( !s.list.loaded )
+		return;
 
 	std::string fallback;
 	const Row *row = rowOf( s, kind, ref, fallback );

@@ -5066,8 +5066,162 @@ static void underWindows( Bool overlayHidden )
 
 /// After the windows (InGameUI::postWindowDraw, through draw()): the player overlays. Rows, panels and the economy row
 /// were done before the windows painted (underWindows), this same frame.
+// ---------------------------------------------------------------------------------------------------------------------
+// Strike warnings (GameClient/GXStrikeWarn.h): an enemy superweapon that is about to be ready, and where an enemy power
+// was just fired at. The ring on the ground is drawn with the range rings (W3DDevice/GameClient/GXRangeRings.h).
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// GXStrikes.ini in the user-data folder, read once a run. No file, or one that cannot be read, means the usual.
+static const GXStrikeWarn::Settings &strikeSettings()
+{
+	static Bool s_read = FALSE;
+	static GXStrikeWarn::Settings s_strike = { true, GXStrikeWarn::DEFAULT_WARN_SECONDS };
+	if (s_read || TheGlobalData == nullptr)
+		return s_strike;
+	s_read = TRUE;
+	AsciiString path = TheGlobalData->getPath_UserData();
+	path.concat( "GXStrikes.ini" );
+	FILE *file = fopen( path.str(), "rb" );
+	if (file == nullptr)
+		return s_strike;
+	char text[1024];
+	const size_t got = fread( text, 1, sizeof( text ) - 1, file );
+	fclose( file );
+	text[got] = 0;
+	s_strike = GXStrikeWarn::settingsIn( text );
+	return s_strike;
+}
+
+static void strikeSiren()
+{
+	static AudioEventRTS siren( "AirRaidSiren" );
+	if (TheAudio != nullptr)
+		TheAudio->addAudioEvent( &siren );
+}
+
+/// A power fired at a spot, as the simulation's side saw it.
+struct StrikeShot
+{
+	char name[GXStrikeWarn::NAME_CHARS];
+	Real x, y, z, radius;
+	UnsignedInt frame;
+};
+
+/// The simulation's side: is this power worth a warning? An enemy's, aimed at a spot, with an area of its own (its
+/// target cursor has a size) or fired from a superweapon building.
+static Bool strikeShotOf( const Object *caster, const SpecialPowerTemplate *power, const Coord3D &at, UnsignedInt frame, StrikeShot &shot )
+{
+	if (!strikeSettings().on || ThePlayerList == nullptr)
+		return FALSE;
+	const Player *local = ThePlayerList->getLocalPlayer();
+	if (local == nullptr || caster->getTeam() == nullptr || local->getRelationship( caster->getTeam() ) != ENEMIES)
+		return FALSE;
+	const Real cursor = power->getRadiusCursorRadius();
+	if (cursor <= 0.0f && !caster->isKindOf( KINDOF_FS_SUPERWEAPON ))
+		return FALSE;
+	GXStrikeWarn::prettyName( power->getName().str(), shot.name );
+	shot.x = at.x;
+	shot.y = at.y;
+	shot.z = at.z;
+	shot.radius = GXStrikeWarn::ringRadius( cursor );
+	shot.frame = frame;
+	return TRUE;
+}
+
+/// The HUD's side: remember the strike for its ring and its line, flash the radar there (Space jumps to it), sound the siren.
+static void strikeLanded( const StrikeShot &shot )
+{
+	if (!GXStrikeWarn::fired( GXStrikeWarn::state(), shot.name, shot.x, shot.y, shot.radius, shot.frame,
+			GXStrikeWarn::RING_SECONDS * LOGICFRAMES_PER_SECOND ))
+		return;
+	Coord3D at;
+	at.x = shot.x;
+	at.y = shot.y;
+	at.z = shot.z;
+	if (TheRadar != nullptr)
+		TheRadar->createEvent( &at, RADAR_EVENT_UNDER_ATTACK, 8.0f );
+	strikeSiren();
+}
+
+/// The warning box under the top of the screen: red while a strike is on its way, amber while a superweapon is about
+/// to be ready.
+static void drawStrikeWarning()
+{
+	if (!inMatch() || TheGameLogic == nullptr || !strikeSettings().on)
+		return;
+	GXStrikeWarn::State &st = GXStrikeWarn::state();
+	const UnsignedInt frame = TheGameLogic->getFrame();
+	GXStrikeWarn::tick( st, frame );
+
+	const GXStrikeWarn::Strike *strike = st.strikeCount > 0 ? &st.strikes[st.strikeCount - 1] : nullptr;
+	const GXStrikeWarn::Soon *first = st.soonCount > 0 ? &st.soon[0] : nullptr;
+	if (strike == nullptr && first == nullptr)
+		return;
+
+	DisplayString *title = nullptr, *note = nullptr;
+	Color edgeColor;
+	if (strike != nullptr)
+	{
+		const GXStrikeWarn::Strike shown = *strike;
+		const Int more = st.strikeCount - 1;
+		title = txt( "sw.title", 0, 22, TRUE, 1000000LL + shown.from, [shown]() {
+			UnicodeString u;
+			u.format( L"ENEMY %hs FIRED", shown.name );
+			return u;
+		} );
+		note = txt( "sw.note", 0, 14, FALSE, 500 + more, [more]() {
+			UnicodeString u;
+			if (more > 0)
+				u.format( L"and %d more  -  press SPACE to jump to where it lands", more );
+			else
+				u = UnicodeString( L"red ring = where it lands  -  press SPACE to jump there" );
+			return u;
+		} );
+		edgeColor = GameMakeColor( 255, 70, 55, 255 );
+	}
+	else
+	{
+		const GXStrikeWarn::Soon shown = *first;
+		const Int more = st.soonCount - 1;
+		title = txt( "sw.title", 0, 22, TRUE, (long long)shown.id * 1000 + shown.seconds, [shown]() {
+			char when[8];
+			GXStrikeWarn::clock( shown.seconds, when );
+			UnicodeString u;
+			u.format( L"ENEMY %hs READY IN %hs", shown.name, when );
+			return u;
+		} );
+		note = txt( "sw.note", 0, 14, FALSE, more, [more]() {
+			UnicodeString u;
+			if (more > 0)
+				u.format( L"and %d more soon  -  spread your units, move the dozers", more );
+			else
+				u = UnicodeString( L"spread your units, move the dozers" );
+			return u;
+		} );
+		edgeColor = GameMakeColor( 255, 180, 50, 255 );
+	}
+
+	const Int pad = S( 10.0f );
+	Rect plate;
+	plate.w = max( tw( title ), tw( note ) ) + 4 * pad;
+	plate.h = th( 22 ) + th( 14 ) + 3 * pad;
+	plate.x = (TheDisplay->getWidth() - plate.w) / 2;
+	plate.y = TheDisplay->getHeight() / 9;
+	fill( plate, GameMakeColor( 22, 12, 10, 228 ) );
+	box( plate, edgeColor );
+	Rect inner = plate;
+	inner.x += 1;
+	inner.y += 1;
+	inner.w -= 2;
+	inner.h -= 2;
+	box( inner, edgeColor );
+	putC( title, plate.x + plate.w / 2, plate.y + pad, edgeColor );
+	putC( note, plate.x + plate.w / 2, plate.y + 2 * pad + th( 22 ), white() );
+}
+
 static Bool drawPlayerMode()
 {
+	drawStrikeWarning();		// before everything: it shows with the bar hidden too
 	GameWindow *bar = barWindow();
 	if (s_boardHeld && IsInGameChatActive())
 		s_boardHeld = FALSE;		// chat eats the release; ownership stays, so ownedKeyDrained still swallows its up
@@ -6462,13 +6616,51 @@ void InGameUI::gxNoteSpecialPowerTarget( const Object *caster, const SpecialPowe
 	note.frame = TheGameLogic->getFrame();
 	note.live = true;
 	const Coord3D at = *target;
+	GXSpecHud::StrikeShot shot;
+	const Bool warn = GXSpecHud::strikeShotOf( caster, power, at, note.frame, shot );
 	GXRenderSplit &split = GXRenderSplit::get();
 	if (split.simSide())
 	{
-		split.defer( GXRenderSplit::Banner, note.frame, [note, at]() { GXSpecHud::notePowerTarget( note, at ); } );
+		split.defer( GXRenderSplit::Banner, note.frame, [note, at, warn, shot]() {
+			GXSpecHud::notePowerTarget( note, at );
+			if (warn)
+				GXSpecHud::strikeLanded( shot );
+		} );
 		return;
 	}
 	GXSpecHud::notePowerTarget( note, at );
+	if (warn)
+		GXSpecHud::strikeLanded( shot );
+}
+
+/// The superweapon pass of InGameUI's draw tells every launcher here, once a frame: begin, one call per launcher, and the
+/// list is closed at the next begin. An enemy's launcher inside the warning time is listed; a newly listed one sounds the
+/// siren and flashes the radar at its building.
+static void gxStrikeSoonBegin()
+{
+	GXStrikeWarn::State &st = GXStrikeWarn::state();
+	GXStrikeWarn::endSoon( st );
+	if (TheGameLogic != nullptr)
+		GXStrikeWarn::tick( st, TheGameLogic->getFrame() );
+	GXStrikeWarn::beginSoon( st );
+}
+
+static void gxStrikeSoon( const Object *launcher, const SpecialPowerTemplate *power, Int readySecs, Bool ready )
+{
+	const GXStrikeWarn::Settings &settings = GXSpecHud::strikeSettings();
+	if (!settings.on || ready || launcher == nullptr || power == nullptr || ThePlayerList == nullptr)
+		return;
+	const Player *local = ThePlayerList->getLocalPlayer();
+	if (local == nullptr || launcher->getTeam() == nullptr || local->getRelationship( launcher->getTeam() ) != ENEMIES)
+		return;
+	char name[GXStrikeWarn::NAME_CHARS];
+	GXStrikeWarn::prettyName( power->getName().str(), name );
+	const Coord3D *pos = launcher->getPosition();
+	if (!GXStrikeWarn::soon( GXStrikeWarn::state(), (unsigned)launcher->getID(), name, readySecs, pos->x, pos->y, settings.warnSeconds ))
+		return;
+	if (TheRadar != nullptr)
+		TheRadar->createEvent( pos, RADAR_EVENT_INFORMATION, 6.0f );
+	GXSpecHud::strikeSiren();
 }
 
 /// The decal the power's caster saw while aiming it: its command button's RadiusCursorType at the power's cursor radius. Made for

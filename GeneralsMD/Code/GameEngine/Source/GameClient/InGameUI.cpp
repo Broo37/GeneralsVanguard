@@ -121,6 +121,7 @@
 #include "GameNetwork/networkutil.h"
 
 #include "GameClient/GXWorldLabelScale.h"
+#include "GameClient/GXStrikeWarn.h"	// strike warnings: superweapons ready soon, where a power was fired at
 #include "Common/UnitTimings.h" //Contains the DO_UNIT_TIMINGS define jba.
 
 // GeneralsX: render-split step 1: a deferred call carries its own copy of the text. A
@@ -1827,6 +1828,8 @@ InGameUI::InGameUI()
 }
 
 static void gxSpectatorHudFreeStrings();		// GeneralsX: GXSpectatorHud.inl, included at the end of this file
+static void gxStrikeSoonBegin();					// strike warnings, in GXSpectatorHud.inl too
+static void gxStrikeSoon( const Object *launcher, const SpecialPowerTemplate *power, Int readySecs, Bool ready );
 static Bool gxSpectatorHudOn();
 static void gxSpectatorHudUpdate();		// the General's button state, once per update like retail's ControlBar::update
 
@@ -5737,6 +5740,7 @@ void InGameUI::postDraw()
 		const Color bgColor = GameMakeColor( 0, 0, 0, 255 );
 		Player *swLocal = ThePlayerList->getLocalPlayer();
 
+		gxStrikeSoonBegin();		// strike warnings: this frame's list of superweapons that are about to be ready
 		for (Int i=0; i<MAX_PLAYER_COUNT; ++i)
 		{
 			const Int rowFirst = (Int)swTimes.size();
@@ -5744,6 +5748,21 @@ void InGameUI::postDraw()
 			for (SuperweaponMap::iterator mapIt = m_superweapons[i].begin(); mapIt != m_superweapons[i].end(); ++mapIt)
 			{
 				AsciiString templateName = mapIt->first;
+				// Strike warnings: every launcher is told, also one whose timer a map script hides (the warning is the
+				// point there); one whose owner lacks its science cannot fire and is left out. Read-only.
+				for (SuperweaponList::iterator warnIt = mapIt->second.begin(); warnIt != mapIt->second.end(); ++warnIt)
+				{
+					SuperweaponInfo *warned = *warnIt;
+					Object *warnLauncher = warned != nullptr && !warned->m_hiddenByScience ? TheGameLogic->findObjectByID( warned->m_id ) : nullptr;
+					if( warnLauncher == nullptr || warnLauncher->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) )
+						continue;
+					SpecialPowerModuleInterface *warnPower = warnLauncher->getSpecialPowerModule( warned->getSpecialPowerTemplate() );
+					if( warnPower == nullptr )
+						continue;
+					const UnsignedInt warnFrame = warnPower->getReadyFrame(), nowFrame = TheGameLogic->getFrame();
+					const Int warnSecs = warnFrame > nowFrame ? (Int)( ( warnFrame - nowFrame + LOGICFRAMES_PER_SECOND - 1 ) / LOGICFRAMES_PER_SECOND ) : 0;
+					gxStrikeSoon( warnLauncher, warned->getSpecialPowerTemplate(), warnSecs, warnPower->isReady() );
+				}
 				// GeneralsX: Spectator toast "<player> launched <weapon>". Its own pass over EVERY launcher, before the
 				// countdown pass below: that pass breaks after the first building of a shared-timer power (isSharedNSync) and skips timers a script
 				// or a missing science hides, and a launch from any of those buildings must still be seen. The launch edge is the launcher going IN

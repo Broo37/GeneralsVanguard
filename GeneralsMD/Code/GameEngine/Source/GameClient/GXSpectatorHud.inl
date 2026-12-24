@@ -5281,6 +5281,8 @@ static Bool strikeShotOf( const Object *caster, const SpecialPowerTemplate *powe
 	const Player *local = ThePlayerList->getLocalPlayer();
 	if (local == nullptr || caster->getTeam() == nullptr || local->getRelationship( caster->getTeam() ) != ENEMIES)
 		return FALSE;
+	if (GXStrikeWarn::harmless( SpecialPowerMaskType::getNameFromSingleBit( (Int)power->getSpecialPowerType() ) ))
+		return FALSE;		// it scouts, pays or mends: nothing lands on the player
 	const Real cursor = power->getRadiusCursorRadius();
 	if (cursor <= 0.0f && !caster->isKindOf( KINDOF_FS_SUPERWEAPON ))
 		return FALSE;
@@ -6848,6 +6850,8 @@ static void gxStrikeSoon( const Object *launcher, const SpecialPowerTemplate *po
 		return;
 	const Player *local = ThePlayerList->getLocalPlayer();
 	if (local == nullptr || launcher->getTeam() == nullptr || local->getRelationship( launcher->getTeam() ) != ENEMIES)
+		return;
+	if (GXStrikeWarn::harmless( SpecialPowerMaskType::getNameFromSingleBit( (Int)power->getSpecialPowerType() ) ))
 		return;
 	char name[GXStrikeWarn::NAME_CHARS];
 	GXStrikeWarn::prettyName( power->getName().str(), name );

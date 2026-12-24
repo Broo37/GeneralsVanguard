@@ -4753,12 +4753,12 @@ static void drawAttackAlerts()
 		Coord3D look = TheTacticalView->getPosition();
 		look.z = TheTerrainLogic->getGroundHeight( look.x, look.y );
 		const Real wx = at.x - look.x, wy = at.y - look.y;
-		const Real far = (Real)sqrt( wx * wx + wy * wy );
-		if (far < 1.0f)
+		const Real away = (Real)sqrt( wx * wx + wy * wy );
+		if (away < 1.0f)
 			continue;
 		Coord3D step = look;
-		step.x += wx / far * 40.0f;
-		step.y += wy / far * 40.0f;
+		step.x += wx / away * 40.0f;
+		step.y += wy / away * 40.0f;
 		step.z = TheTerrainLogic->getGroundHeight( step.x, step.y );
 		ICoord2D a, b;
 		if (TheTacticalView->worldToScreenTriReturn( &look, &a ) == View::WTS_INVALID

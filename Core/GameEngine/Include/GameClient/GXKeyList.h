@@ -111,6 +111,8 @@ inline const Ours *ours( void )
 {
 	static const Ours s_ours[] =
 	{
+		{ "RingsHoldKey", "KEY_CAPS", "NONE", "Range rings of all your defenses", "While held: the reach of every armed building of yours." },
+		{ "RingsToggleKey", "KEY_CAPS", "CTRL", "Range rings on or off", "Rings on selecting and placing, until the game is closed." },
 		{ nullptr, nullptr, nullptr, nullptr, nullptr }
 	};
 	return s_ours;

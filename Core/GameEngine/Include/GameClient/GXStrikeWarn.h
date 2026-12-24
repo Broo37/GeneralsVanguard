@@ -173,6 +173,28 @@ inline void prettyName( const char *templateName, char *out )
 	out[o] = 0;
 }
 
+/// Does a power of this kind do the player no harm? `kind` is the Enum of its SpecialPower block ("SPECIAL_CRATE_DROP").
+/// These get no warning, no ring and no place in the count: they scout, pay, mend or help the enemy's own units.
+/// A kind that is not in the list, or not known, is warned about.
+inline bool harmless( const char *kind )
+{
+	static const char *const quiet[] =
+	{
+		"SPECIAL_GPS_SCRAMBLER", "SPECIAL_CRATE_DROP", "SPECIAL_REPAIR_VEHICLES", "SPECIAL_FRENZY",
+		"SPECIAL_SPY_SATELLITE", "SPECIAL_SPY_DRONE", "SPECIAL_RADAR_VAN_SCAN", "SPECIAL_CIA_INTELLIGENCE",
+		"SPECIAL_CASH_BOUNTY", "SPECIAL_CHANGE_BATTLE_PLANS", "SPECIAL_CLEANUP_AREA", "SPECIAL_COMMUNICATIONS_DOWNLOAD"
+	};
+	if( kind == nullptr )
+		return false;
+	const char *own = strstr( kind, "_SPECIAL_" );			// "SLTH_SPECIAL_GPS_SCRAMBLER": a general's own copy of a kind
+	if( own != nullptr )
+		kind = own + 1;
+	for( unsigned i = 0; i < sizeof( quiet ) / sizeof( quiet[0] ); ++i )
+		if( strcmp( kind, quiet[i] ) == 0 )
+			return true;
+	return false;
+}
+
 /// "1:05" for 65 seconds. `out` holds at least 8 characters.
 inline void clock( int seconds, char *out )
 {

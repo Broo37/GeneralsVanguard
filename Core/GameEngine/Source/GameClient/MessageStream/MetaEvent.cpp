@@ -103,6 +103,9 @@ static GXChord s_gxCameraReset = { MK_HOME, NONE };
 /// gives the order through the retail path (GUICommandTranslator), with the retail message. No new GameMessage type.
 /// Ctrl+G: retail's CommandMap binds nothing to G with a modifier. A chord another record holds wins (generateMetaMap).
 static GXChord s_gxGuardClose = { MK_G, CTRL };
+/// Load up (GXLoadUpKey.h): the selected soldiers get into the nearest transports; selected transports come to them.
+/// Ctrl+V: retail's CommandMap binds nothing to V with a modifier. A chord another record holds wins (generateMetaMap).
+static GXChord s_gxLoadUp = { MK_V, CTRL };
 /// The idle-worker record's key as generateMetaMap left it (the GENERAL override, a CommandMap binding or the
 /// default). The meta map fires it; onKeyEvent only guards its key-up.
 static GXChord s_gxIdleWorker = { MK_I, SHIFT_CTRL };
@@ -172,6 +175,8 @@ static Bool gxLoadGeneralKeys(GXChord *idle)
 	s_gxCameraReset.mods = NONE;
 	s_gxGuardClose.key = MK_G;
 	s_gxGuardClose.mods = CTRL;
+	s_gxLoadUp.key = MK_V;
+	s_gxLoadUp.mods = CTRL;
 	UserPreferences prefs;
 	if (!prefs.load("CommandButtonHotKeys.ini"))
 		return FALSE;
@@ -183,6 +188,7 @@ static Bool gxLoadGeneralKeys(GXChord *idle)
 		{ "GXIdleWorkerKey", idle, &idleSet, FALSE },
 		{ "GXCameraResetKey", &s_gxCameraReset, nullptr, TRUE },
 		{ "GXGuardCloseKey", &s_gxGuardClose, nullptr, FALSE },
+		{ "GXLoadUpKey", &s_gxLoadUp, nullptr, FALSE },
 #if GX_REMASTERED_UI	// the launcher offers the row only to an engine whose binary names it
 		{ "GXRemasteredKey", &s_gxRemastered, nullptr, FALSE },
 #endif
@@ -719,6 +725,12 @@ static const char *gxArmGuardClose()
 	return "GUARD_CLOSE armed";
 }
 
+#if RTS_ZEROHOUR
+#include "GameClient/GXLoadUpKey.h"
+#else
+static const char *gxLoadUp() { return "Zero Hour only"; }
+#endif
+
 // Otherwise the chord held now is asked of the same records and usability onKeyEvent fires from.
 Bool GXMetaOwnsChord(Int key, Int modState)
 {
@@ -731,7 +743,8 @@ Bool GXMetaOwnsChord(Int key, Int modState)
 			|| (key == s_gxSelectAllUnits.key && modState == s_gxSelectAllUnits.mods)
 			|| (s_gxRemastered.mods != NONE && key == s_gxRemastered.key && modState == s_gxRemastered.mods)
 			|| (s_gxCameraReset.key != MK_NONE && key == s_gxCameraReset.key && modState == s_gxCameraReset.mods)
-			|| (s_gxGuardClose.key != MK_NONE && key == s_gxGuardClose.key && modState == s_gxGuardClose.mods)))
+			|| (s_gxGuardClose.key != MK_NONE && key == s_gxGuardClose.key && modState == s_gxGuardClose.mods)
+			|| (s_gxLoadUp.key != MK_NONE && key == s_gxLoadUp.key && modState == s_gxLoadUp.mods)))
 		return TRUE;
 	for (const MetaMapRec *map = TheMetaMap->getFirstMetaMapRec(); map; map = map->m_next)
 		if (map->m_key == key && map->m_modState == modState && isMessageUsable(map->m_usableIn))
@@ -949,6 +962,8 @@ void MetaEventTranslator::onKeyEvent(const GameMessage *msg, GameMessageDisposit
 			&& usable && isDown;
 		const Bool guardClose = s_gxGuardClose.key != MK_NONE && key == s_gxGuardClose.key && newModState == s_gxGuardClose.mods
 			&& usable && isDown;
+		const Bool loadUp = s_gxLoadUp.key != MK_NONE && key == s_gxLoadUp.key && newModState == s_gxLoadUp.mods
+			&& usable && isDown;
 		const Bool isUp = (systemKeyState & KEY_STATE_UP) != 0;
 		const Bool isPress = (systemKeyState & KEY_STATE_DOWN) && !(systemKeyState & KEY_STATE_AUTOREPEAT);
 		const Int slot = ((UnsignedInt)key < 256u) ? (Int)key : -1;
@@ -956,13 +971,13 @@ void MetaEventTranslator::onKeyEvent(const GameMessage *msg, GameMessageDisposit
 		// A fresh press decides again, so a key-up lost to a focus change cannot linger.
 		if (isPress && slot >= 0)
 		{
-			if (fire || idle || remastered || cameraReset || guardClose)
+			if (fire || idle || remastered || cameraReset || guardClose || loadUp)
 				m_gxChordHeld[slot >> 3] |= bit;
 			else
 				m_gxChordHeld[slot >> 3] &= (UnsignedByte)~bit;
 		}
 		const Bool held = slot >= 0 && (m_gxChordHeld[slot >> 3] & bit) != 0;
-		if (fire || remastered || cameraReset || guardClose || (isUp && held))
+		if (fire || remastered || cameraReset || guardClose || loadUp || (isUp && held))
 		{
 			if (fire && isPress)
 			{
@@ -978,7 +993,7 @@ void MetaEventTranslator::onKeyEvent(const GameMessage *msg, GameMessageDisposit
 				TheMessageStream->appendMessage(GameMessage::MSG_META_CAMERA_RESET);	// the retail KP5 message, CommandXlat resets the view
 				gxObserveMeta(GameMessage::MSG_META_CAMERA_RESET, systemKey);
 			}
-			const char *guardDid = (guardClose && isPress) ? gxArmGuardClose() : nullptr;
+			const char *guardDid = (guardClose && isPress) ? gxArmGuardClose() : (loadUp && isPress) ? gxLoadUp() : nullptr;
 			if (GXKeyTraceEnabled())
 			{
 				fprintf(stderr, "[GXKEY] select-chord: key=0x%02x state=0x%x mods=%d -> %s\n", systemKey, systemKeyState, newModState,
@@ -1268,6 +1283,7 @@ static void gxWriteKeyList(const MetaMapRec *first)
 		{ "GXSelectAllKey", s_gxSelectAllUnits.key, s_gxSelectAllUnits.mods, "Select all units", "Every unit of yours." },
 		{ "GXCameraResetKey", s_gxCameraReset.key, s_gxCameraReset.mods, "Reset the camera", "For a keyboard without a number pad." },
 		{ "GXGuardCloseKey", s_gxGuardClose.key, s_gxGuardClose.mods, "Guard Close for any unit", "Then click the spot: the selected units guard it and never chase out of the area. Works without the button." },
+		{ "GXLoadUpKey", s_gxLoadUp.key, s_gxLoadUp.mods, "Load up", "The selected soldiers get into the nearest transports. Select transports too and they come to the soldiers." },
 		{ "GXRemasteredKey", s_gxRemastered.mods != NONE ? s_gxRemastered.key : MK_NONE, s_gxRemastered.mods, "Remastered graphics on or off", "" },
 #if RTS_ZEROHOUR
 		{ "GXFriendsKey", s_gxFriendsKey, NONE, "Friends list", "In the online lobby, a game room and a match." },
@@ -1622,6 +1638,37 @@ void MetaMap::generateMetaMap()
 			fprintf(stderr, "[GXKEYS] GXGuardCloseKey: that key is already %s's - it keeps it, and the Guard Close key is off\n", holder);
 			s_gxGuardClose.key = MK_NONE;
 			s_gxGuardClose.mods = NONE;
+		}
+	}
+
+	// GeneralsX: The load-up chord gives way the same way.
+	if (s_gxLoadUp.key != MK_NONE)
+	{
+		const struct { const char *name; GXChord chord; } ours[] =
+		{
+			{ "GXSelectInfantryKey", s_gxSelectInfantry },
+			{ "GXSelectAllKey", s_gxSelectAllUnits },
+			{ "GXRemasteredKey", s_gxRemastered },
+			{ "GXIdleWorkerKey", s_gxIdleWorker },
+			{ "GXCameraResetKey", s_gxCameraReset },
+			{ "GXGuardCloseKey", s_gxGuardClose },
+		};
+		const char *holder = nullptr;
+		for (size_t i = 0; holder == nullptr && i < ARRAY_SIZE(ours); ++i)
+		{
+			if (ours[i].chord.key == s_gxLoadUp.key && ours[i].chord.mods == s_gxLoadUp.mods)
+				holder = ours[i].name;
+		}
+		for (const MetaMapRec *r = getFirstMetaMapRec(); holder == nullptr && r != nullptr; r = r->m_next)
+		{
+			if (r->m_key == s_gxLoadUp.key && r->m_modState == s_gxLoadUp.mods)
+				holder = GameMessage::getCommandTypeAsString(r->m_meta);
+		}
+		if (holder != nullptr)
+		{
+			fprintf(stderr, "[GXKEYS] GXLoadUpKey: that key is already %s's - it keeps it, and the load-up key is off\n", holder);
+			s_gxLoadUp.key = MK_NONE;
+			s_gxLoadUp.mods = NONE;
 		}
 	}
 

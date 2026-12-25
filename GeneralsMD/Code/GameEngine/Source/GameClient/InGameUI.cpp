@@ -61,6 +61,8 @@
 #include "Common/SpecialPower.h"
 
 #include "GameClient/GXSpectatorHud.h"
+#include "Common/GXSubtitle.h"				// mission subtitles: what a spoken line says
+#include "GameClient/GXSubtitleShow.h"
 #include "GameClient/GXMsgLayout.h"
 #include "GameClient/Anim2D.h"
 #include "GameClient/ControlBar.h"
@@ -3120,6 +3122,143 @@ static void gxReadoutDraw( DisplayString *ds, Int x, Int y, Color color, Color d
 // new line; 8 >= MAX_UI_MESSAGES, checked in postDraw, so every message has a slot.
 static GXWrapMemory<8> s_gxNoWrap;
 static Bool s_gxHudReadoutsCustom = FALSE;	// a readout sits at a mod's own position: the row rectangle is not the whole story
+// GeneralsX: mission subtitles (Common/GXSubtitle.h): what a spoken mission line says, at the bottom of the screen.
+// WALL CLOCK, as for the skill banners: a line is read by a person, also while a film holds the match's clock.
+struct GXSubtitleLine
+{
+	DisplayString *text;
+	UnsignedInt bornMs;
+	UnsignedInt lifeMs;
+	Bool live;
+};
+static GXSubtitleLine s_gxSubtitles[GXSubtitle::SLOTS];
+static Int s_gxSubtitlesOn = -1;	// -1 = not read yet for this match
+
+Bool GXSubtitlesOn( void )
+{
+	if (s_gxSubtitlesOn < 0)
+	{
+		s_gxSubtitlesOn = gxHudSetting( "Subtitles", 0 ) != 0 ? 1 : 0;
+		fprintf( stderr, "[GXSUB] subtitles %d\n", s_gxSubtitlesOn );
+	}
+	return s_gxSubtitlesOn == 1;
+}
+
+static void gxSubtitleReset()
+{
+	for (Int i = 0; i < GXSubtitle::SLOTS; ++i)
+	{
+		if (s_gxSubtitles[i].text != nullptr && TheDisplayStringManager != nullptr)
+			TheDisplayStringManager->freeDisplayString( s_gxSubtitles[i].text );
+		s_gxSubtitles[i].text = nullptr;
+		s_gxSubtitles[i].live = FALSE;
+	}
+	s_gxSubtitlesOn = -1;
+}
+
+void GXSubtitleShow( const UnicodeString &line )
+{
+	if (!GXSubtitlesOn() || TheDisplayStringManager == nullptr || !GXSubtitle::worthShowing( line.str() ))
+		return;
+	const UnsignedInt now = timeGetTime();
+	bool live[GXSubtitle::SLOTS];
+	unsigned int age[GXSubtitle::SLOTS];
+	for (Int i = 0; i < GXSubtitle::SLOTS; ++i)
+	{
+		GXSubtitleLine &l = s_gxSubtitles[i];
+		if (l.live && now - l.bornMs >= l.lifeMs)
+			l.live = FALSE;
+		live[i] = l.live;
+		age[i] = now - l.bornMs;
+	}
+	GXSubtitleLine &slot = s_gxSubtitles[GXSubtitle::slotFor( live, age )];
+	if (slot.text == nullptr)
+		slot.text = TheDisplayStringManager->newDisplayString();
+	if (slot.text == nullptr)
+		return;
+	UnicodeString words( GXSubtitle::spoken( line.str() ) );
+	slot.text->reset();
+	slot.text->setText( words );
+	slot.bornMs = now;
+	slot.lifeMs = GXSubtitle::showMs( (size_t)words.getLength() );
+	slot.live = TRUE;
+}
+
+static void gxSubtitleDraw( const AsciiString &fontName )
+{
+	if (TheDisplay == nullptr || TheFontLibrary == nullptr)
+		return;
+	const UnsignedInt now = timeGetTime();
+	Int order[GXSubtitle::SLOTS];
+	Int count = 0;
+	for (Int i = 0; i < GXSubtitle::SLOTS; ++i)
+	{
+		GXSubtitleLine &l = s_gxSubtitles[i];
+		if (!l.live || l.text == nullptr)
+			continue;
+		if (now - l.bornMs >= l.lifeMs)
+		{
+			l.live = FALSE;
+			continue;
+		}
+		// oldest first: it is drawn on top, the newest sits lowest
+		Int at = count++;
+		while (at > 0 && now - s_gxSubtitles[order[at - 1]].bornMs < now - l.bornMs)
+		{
+			order[at] = order[at - 1];
+			--at;
+		}
+		order[at] = i;
+	}
+	if (count == 0)
+		return;
+
+	const Int screenW = TheDisplay->getWidth();
+	const Int screenH = TheDisplay->getHeight();
+	Int pointSize = screenH / 64;
+	if (pointSize < 12)
+		pointSize = 12;
+	GameFont *font = TheFontLibrary->getFont( fontName, pointSize, TRUE );
+	if (font == nullptr)
+		return;
+	const Int wrapW = screenW * 62 / 100;
+	const Int padX = pointSize;
+	const Int padY = pointSize / 3;
+	const Int gap = pointSize / 3;
+
+	Int w[GXSubtitle::SLOTS], h[GXSubtitle::SLOTS];
+	Int total = 0;
+	for (Int n = 0; n < count; ++n)
+	{
+		DisplayString *ds = s_gxSubtitles[order[n]].text;
+		ds->setFont( font );
+		ds->setWordWrapCentered( TRUE );
+		ds->setWordWrap( 0 );
+		ds->getSize( &w[n], &h[n] );
+		if (w[n] > wrapW)
+		{
+			ds->setWordWrap( wrapW );
+			ds->getSize( nullptr, &h[n] );
+			w[n] = wrapW;
+		}
+		total += h[n] + (padY * 2) + gap;
+	}
+
+	// the block ends above the command bar; in a film (no bar) that is the lower part of the picture
+	Int y = (screenH * 76 / 100) - total;
+	if (y < 0)
+		y = 0;
+	for (Int n = 0; n < count; ++n)
+	{
+		const GXSubtitleLine &l = s_gxSubtitles[order[n]];
+		const Int alpha = GXSubtitle::alphaAt( now - l.bornMs, l.lifeMs );
+		const Int x = (screenW - w[n]) / 2;
+		TheDisplay->drawFillRect( x - padX, y, w[n] + (padX * 2), h[n] + (padY * 2), GameMakeColor( 0, 0, 0, alpha * 150 / 255 ) );
+		l.text->draw( x, y + padY, GameMakeColor( 255, 255, 255, alpha ), GameMakeColor( 0, 0, 0, alpha ) );
+		y += h[n] + (padY * 2) + gap;
+	}
+}
+
 // GeneralsX: The vote-kick banner (GXVoteKickHud.inl, included after GXSpectatorHud.inl).
 static void gxVoteKickDraw();
 static void gxSpectatorHudUnderWindows( Bool overlayHidden );
@@ -3133,6 +3272,7 @@ void InGameUI::reset()
 	}
 	m_isQuitMenuVisible = FALSE;
 	m_inputEnabled = true;
+	gxSubtitleReset();	// GeneralsX: a line said in the match that is ending is not this one's
 	gxPendingRallyReset();	// GeneralsX: a rally point sent in the match that is ending is not this one's (HintSpy.h)
 	// reset the command bar
 	// GX-SIMID-BEGIN the simulation reads this - resources/gitinfo/simsourcedigest_watcher.cmake
@@ -5708,6 +5848,8 @@ void InGameUI::postDraw()
 		}
 
 	}
+
+	gxSubtitleDraw( m_messageFont );	// GeneralsX: mission subtitles (Common/GXSubtitle.h)
 
 	// draw superweapon timers
   // Also responsible for Eva saying "Superweapon is ready for launch"

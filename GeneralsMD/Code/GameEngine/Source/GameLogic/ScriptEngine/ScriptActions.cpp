@@ -30,6 +30,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "Common/AudioAffect.h"
+#include "GameClient/GXSubtitleShow.h"	// GeneralsX: mission subtitles
 #include "Common/AudioHandleSpecialValues.h"
 #include "Common/FramePacer.h"
 #include "Common/GameAudio.h"
@@ -2944,6 +2945,11 @@ void ScriptActions::doSpeechPlay(const AsciiString& speechName, Bool allowOverla
 		// Foreign versions can specify region specific subtitle strings if they want.
 		// English will have strings with / for easy translation, but they don't want to display.
 		TheInGameUI->militarySubtitle( subtitleLabel, SUBTITLE_DURATION );
+	}
+	else if( found )
+	{
+		// GeneralsX: the '*' lines are what the English voice says; shown on the player's own switch (Common/GXSubtitle.h).
+		GXSubtitleShow( subtitle );
 	}
 }
 

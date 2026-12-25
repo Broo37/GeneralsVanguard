@@ -4698,6 +4698,7 @@ static Image *s_girlPic[GXGirl::G_COUNT][GXGirl::F_COUNT];
 static Bool s_girlPicLooked[GXGirl::G_COUNT][GXGirl::F_COUNT];
 static UnsignedInt s_girlFrame = 0;
 static Bool s_girlGreeted = FALSE, s_girlWon = FALSE;
+static UnsignedInt s_girlSalt = 0;		///< mixed into the pick of a line, so a match does not open with the same words; the clock's, never the game's dice
 static Bool s_girlSaveLoaded = FALSE;		///< this match came from a saved game: no greeting
 static char s_girlSpeech[2][GXGirl::LINE_CHARS];		///< what she says in the strike box: a strike fired, one ready soon
 static long long s_girlSpeechId[2] = { -1, -1 };
@@ -4711,6 +4712,7 @@ static void girlReset()
 	s_girlWho = GXGirl::G_NONE;
 	s_girlFrame = 0;
 	s_girlGreeted = s_girlWon = FALSE;
+	s_girlSalt = timeGetTime();
 	s_girlSpeech[0][0] = s_girlSpeech[1][0] = 0;
 	s_girlSpeechId[0] = s_girlSpeechId[1] = -1;
 }
@@ -4728,7 +4730,12 @@ static const GXGirl::Settings &girlSettings()
 	FILE *file = fopen( path.str(), "rb" );
 	if (file == nullptr)
 		return s_girlSet;
-	const size_t got = fread( s_girlText, 1, sizeof( s_girlText ) - 1, file );
+	size_t got = fread( s_girlText, 1, sizeof( s_girlText ) - 1, file );
+	if (got >= 3 && (unsigned char)s_girlText[0] == 0xEF && (unsigned char)s_girlText[1] == 0xBB && (unsigned char)s_girlText[2] == 0xBF)
+	{
+		got -= 3;		// a byte order mark an editor put in front: the first line would not be read with it
+		memmove( s_girlText, s_girlText + 3, got );
+	}
 	fclose( file );
 	s_girlText[got] = 0;
 	s_girlSet = GXGirl::settingsIn( s_girlText );
@@ -4864,6 +4871,16 @@ static void girlTell( GXGirl::Moment moment )
 	// told, and so is the win, which a map often shows as a film.
 	if (GXGirl::designOf( moment ) != GXGirl::D_SPEECH && moment != GXGirl::M_VICTORY && girlFilm())
 		return;
+	// Nor before she has greeted (or, in a loaded game, would have): what a map grants at its very start, such as
+	// the upgrade a starting building brings along, is not news.
+	if (!s_girlGreeted && GXGirl::designOf( moment ) != GXGirl::D_SPEECH && moment != GXGirl::M_VICTORY)
+		return;
+	if (moment == GXGirl::M_VICTORY)
+	{
+		if (s_girlWon)
+			return;		// told once: a map's own Victory and the last enemy falling can both report it
+		s_girlWon = TRUE;
+	}
 	const GXGirl::Settings &set = girlSettings();
 	const UnsignedInt frame = TheGameLogic->getFrame();
 	if (frame + 5 * LOGICFRAMES_PER_SECOND < s_girlFrame)
@@ -4887,7 +4904,7 @@ static void girlTell( GXGirl::Moment moment )
 	if (said != nullptr && said->line[0] == 0)
 	{
 		int index = -1;
-		GXGirl::lineFor( s_girlText, moment, girlWho(), frame / 7 + (unsigned)moment, s_girl.lastLine[moment], said->line, &index );
+		GXGirl::lineFor( s_girlText, moment, girlWho(), frame / 7 + (unsigned)moment + s_girlSalt, s_girl.lastLine[moment], said->line, &index );
 		s_girl.lastLine[moment] = index;
 	}
 	// one diary line (and with it one picture) for the first card of every kind in a match
@@ -4928,7 +4945,7 @@ static DisplayString *girlSpeech( Int kind, long long id, UnsignedInt frame )
 	{
 		s_girlSpeechId[kind] = id;
 		int index = -1;
-		GXGirl::lineFor( s_girlText, moment, girlWho(), frame / 7, s_girl.lastLine[moment], s_girlSpeech[kind], &index );
+		GXGirl::lineFor( s_girlText, moment, girlWho(), frame / 7 + s_girlSalt, s_girl.lastLine[moment], s_girlSpeech[kind], &index );
 		s_girl.lastLine[moment] = index;
 	}
 	return txt( "girl.said", kind, 14, FALSE, id, [kind]() { return girlWide( s_girlSpeech[kind] ); } );
@@ -4955,11 +4972,11 @@ static void drawGirlCards()
 			girlTell( GXGirl::M_MATCH_START );
 		s_girlSaveLoaded = FALSE;
 	}
-	if (!s_girlWon && TheVictoryConditions != nullptr && TheVictoryConditions->isLocalAlliedVictory())
-	{
-		s_girlWon = TRUE;
+	// A skirmish or network match is won when the last enemy falls. A mission is won by its map's own Victory
+	// (ScriptActions::doVictory tells that through gxNoteVictory); the victory conditions know no local player there.
+	if (!s_girlWon && TheGameLogic->getGameMode() != GAME_SINGLE_PLAYER && TheVictoryConditions != nullptr
+			&& TheVictoryConditions->isLocalAlliedVictory())
 		girlTell( GXGirl::M_VICTORY );
-	}
 	GXGirl::tick( s_girl, frame );
 
 	const Int sw = TheDisplay->getWidth(), sh = TheDisplay->getHeight();
@@ -6777,6 +6794,12 @@ void InGameUI::gxNoteBuildingDone( void )
 void InGameUI::gxNoteUpgradeDone( void )
 {
 	gxGirlMoment( GXGirl::M_UPGRADE_DONE );
+}
+
+/// The map's script declared the local player's victory (ScriptActions::doVictory).
+void InGameUI::gxNoteVictory( void )
+{
+	gxGirlMoment( GXGirl::M_VICTORY );
 }
 
 /// A saved game was loaded (InGameUI::loadPostProcess): the girl does not greet it.

@@ -3122,13 +3122,15 @@ struct GXSubtitleLine
 };
 static GXSubtitleLine s_gxSubtitles[GXSubtitle::SLOTS];
 static Int s_gxSubtitlesOn = -1;	// -1 = not read yet for this match
+static Int s_gxSubtitlesEva = -1;
 
 Bool GXSubtitlesOn( void )
 {
 	if (s_gxSubtitlesOn < 0)
 	{
 		s_gxSubtitlesOn = gxHudSetting( "Subtitles", 0 ) != 0 ? 1 : 0;
-		fprintf( stderr, "[GXSUB] subtitles %d\n", s_gxSubtitlesOn );
+		s_gxSubtitlesEva = gxHudSetting( "SubtitlesEva", 0 ) != 0 ? 1 : 0;
+		fprintf( stderr, "[GXSUB] subtitles %d, eva %d\n", s_gxSubtitlesOn, s_gxSubtitlesEva );
 	}
 	return s_gxSubtitlesOn == 1;
 }
@@ -3142,7 +3144,7 @@ static void gxSubtitleReset()
 		s_gxSubtitles[i].text = nullptr;
 		s_gxSubtitles[i].live = FALSE;
 	}
-	s_gxSubtitlesOn = -1;
+	s_gxSubtitlesOn = s_gxSubtitlesEva = -1;
 }
 
 void GXSubtitleShow( const UnicodeString &line )
@@ -3160,17 +3162,37 @@ void GXSubtitleShow( const UnicodeString &line )
 		live[i] = l.live;
 		age[i] = now - l.bornMs;
 	}
+	UnicodeString words( GXSubtitle::spoken( line.str() ) );
+	// the same words still on the screen (EVA repeats herself): they stay longer, not twice
+	for (Int i = 0; i < GXSubtitle::SLOTS; ++i)
+		if (s_gxSubtitles[i].live && s_gxSubtitles[i].text != nullptr && s_gxSubtitles[i].text->getText().compare( words ) == 0)
+		{
+			s_gxSubtitles[i].bornMs = now;
+			return;
+		}
 	GXSubtitleLine &slot = s_gxSubtitles[GXSubtitle::slotFor( live, age )];
 	if (slot.text == nullptr)
 		slot.text = TheDisplayStringManager->newDisplayString();
 	if (slot.text == nullptr)
 		return;
-	UnicodeString words( GXSubtitle::spoken( line.str() ) );
 	slot.text->reset();
 	slot.text->setText( words );
 	slot.bornMs = now;
 	slot.lifeMs = GXSubtitle::showMs( (size_t)words.getLength() );
 	slot.live = TRUE;
+}
+
+void GXSubtitleShowEva( const AsciiString &speechName )
+{
+	if (!GXSubtitlesOn() || s_gxSubtitlesEva != 1 || speechName.isEmpty() || TheGameText == nullptr)
+		return;
+	AsciiString label( "DIALOGEVENT:" );
+	label.concat( speechName );
+	label.concat( "Subtitle" );
+	Bool found = FALSE;		// a label the text does not have comes back as "Missing: ..."
+	UnicodeString words = TheGameText->fetch( label, &found );
+	if (found)
+		GXSubtitleShow( words );
 }
 
 static void gxSubtitleDraw( const AsciiString &fontName )

@@ -1,0 +1,47 @@
+name: Test aim circle
+
+# Manual: compiles ci/gxaimcircle_test.cpp (this branch) against GameClient/GXAimCircle.h of any branch and runs it.
+# It is not part of Generals Vanguard and never goes into a pull request.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit whose GXAimCircle.h is tested
+        required: true
+        default: aim-circles
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: GXAimCircle.h (${{ inputs.ref }})
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: ci
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          path: src
+          persist-credentials: false
+          sparse-checkout: Core/GameEngine/Include/GameClient
+
+      - name: Build and run
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSDIR=%%i"
+          call "%VSDIR%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          cl /nologo /std:c++20 /W4 /WX /EHsc /I src\Core\GameEngine\Include /Fe:gxaimcircle_test.exe ci\gxaimcircle_test.cpp || exit /b 1
+          gxaimcircle_test.exe
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: aim-sheet
+          path: aim_sheet.bmp

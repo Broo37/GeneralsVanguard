@@ -259,8 +259,115 @@ static void her_lines()
 	CHECK( out[0] != 0 );
 }
 
+/// Her tips: money that piles up, a builder with nothing to do, and the report at a victory.
+static void her_tips()
+{
+	CHECK( is( M_MONEY_PILING, D_NOTE, F_CALM, T_AMBER ) );
+	CHECK( is( M_IDLE_BUILDER, D_NOTE, F_CALM, T_AMBER ) );
+	CHECK( isTip( M_MONEY_PILING ) && isTip( M_IDLE_BUILDER ) && !isTip( M_UNDER_ATTACK ) && !isTip( M_VICTORY ) );
+	CHECK( std::strcmp( headlineMany( M_IDLE_BUILDER ), "IDLE BUILDERS" ) == 0 );
+	CHECK( !joins( M_IDLE_BUILDER ) && joins( M_BUILDING_DONE ) && joins( M_UPGRADE_DONE ) && !joins( M_UNIT_LOST ) );
+
+	// the file: on with the usual numbers unless it says otherwise; 0 switches one tip off
+	Settings s = settingsIn( "" );
+	CHECK( s.tips && s.moneyAt == 10000 && s.moneySeconds == 60 && s.idleSeconds == 30 );
+	s = settingsIn( "Tips = Off\n" );
+	CHECK( !s.tips && s.on );
+	s = settingsIn( "TipMoney = 25000\r\nTipMoneySeconds = 90\r\nTipIdleSeconds = 0\r\n" );
+	CHECK( s.tips && s.moneyAt == 25000 && s.moneySeconds == 90 && s.idleSeconds == 0 );
+	s = settingsIn( "TipMoney = lots\nTipIdleSeconds = -5\n" );
+	CHECK( s.moneyAt == 10000 && s.idleSeconds == 30 );		// no number: the usual
+	s = settingsIn( "TipMoney = 99999999999999999999\n" );
+	CHECK( s.moneyAt == 1000000000u );										// never past what fits
+
+	// "Tips = Off" swallows a tip and nothing else
+	State st;
+	reset( st );
+	Settings off = defaults();
+	off.tips = false;
+	CHECK( tell( st, off, M_MONEY_PILING, 200 * FPS, FPS, false ) == -1 );
+	CHECK( tell( st, off, M_IDLE_BUILDER, 200 * FPS, FPS, false ) == -1 );
+	CHECK( tell( st, off, M_UNDER_ATTACK, 200 * FPS, FPS, false ) == D_NOTE );
+	CHECK( tell( st, defaults(), M_MONEY_PILING, 200 * FPS, FPS, false ) == D_NOTE );
+
+	// money: told once it stayed at the number for the whole time, never in the first two minutes
+	MoneyWatch w;
+	reset( w );
+	CHECK( !moneyTick( w, 12000, 10 * FPS, FPS, 10000, 60 ) );		// begins to count
+	CHECK( !moneyTick( w, 12000, 69 * FPS, FPS, 10000, 60 ) );		// 59 s
+	CHECK( !moneyTick( w, 12000, 71 * FPS, FPS, 10000, 60 ) );		// long enough, but the match is young
+	CHECK( !moneyTick( w, 12000, 119 * FPS, FPS, 10000, 60 ) );
+	CHECK( moneyTick( w, 12000, 120 * FPS, FPS, 10000, 60 ) );
+	CHECK( !moneyTick( w, 50000, 500 * FPS, FPS, 10000, 60 ) );		// still the same pile: not again
+	// under the number and back: counts anew, and waits for the three minutes since she last said it
+	CHECK( !moneyTick( w, 9999, 510 * FPS, FPS, 10000, 60 ) );
+	CHECK( !moneyTick( w, 10000, 520 * FPS, FPS, 10000, 60 ) );
+	CHECK( !moneyTick( w, 10000, 579 * FPS, FPS, 10000, 60 ) );
+	CHECK( moneyTick( w, 10000, 580 * FPS, FPS, 10000, 60 ) );
+	reset( w );
+	CHECK( !moneyTick( w, 12000, 300 * FPS, FPS, 10000, 60 ) );
+	CHECK( !moneyTick( w, 9000, 330 * FPS, FPS, 10000, 60 ) );		// a dip starts the time over
+	CHECK( !moneyTick( w, 12000, 331 * FPS, FPS, 10000, 60 ) );
+	CHECK( !moneyTick( w, 12000, 390 * FPS, FPS, 10000, 60 ) );
+	CHECK( moneyTick( w, 12000, 391 * FPS, FPS, 10000, 60 ) );
+	CHECK( !moneyTick( w, 9000, 400 * FPS, FPS, 10000, 60 ) );
+	CHECK( !moneyTick( w, 12000, 401 * FPS, FPS, 10000, 60 ) );
+	CHECK( !moneyTick( w, 12000, 470 * FPS, FPS, 10000, 60 ) );		// a minute over the number, said 79 s ago
+	CHECK( moneyTick( w, 12000, 571 * FPS, FPS, 10000, 60 ) );		// three minutes after the last time
+	reset( w );
+	CHECK( !moneyTick( w, 99999, 900 * FPS, FPS, 0, 60 ) );				// 0: off
+	CHECK( !moneyTick( w, 99999, 9000 * FPS, FPS, 10000, 0 ) );
+
+	// builders: who is idle since when; told when one stood for the whole time, with how many and which one
+	IdleSeen seen;
+	reset( seen );
+	unsigned who = 0;
+	idleAdd( seen, 7, 100 * FPS );
+	idleAdd( seen, 9, 110 * FPS );
+	idleAdd( seen, 7, 125 * FPS );		// known already: its time stays
+	CHECK( seen.count == 2 );
+	CHECK( idleLong( seen, 129 * FPS, FPS, 30, &who ) == 0 );
+	CHECK( idleLong( seen, 130 * FPS, FPS, 30, &who ) == 1 && who == 7 );
+	CHECK( idleLong( seen, 140 * FPS, FPS, 30, &who ) == 2 && who == 7 );
+	idleRemove( seen, 7 );
+	idleRemove( seen, 12345 );				// never seen: nothing happens
+	CHECK( seen.count == 1 );
+	CHECK( idleLong( seen, 140 * FPS, FPS, 30, &who ) == 1 && who == 9 );
+	CHECK( idleLong( seen, 140 * FPS, FPS, 0, &who ) == 0 );		// 0: off
+	for( unsigned id = 100; id < 100 + 2 * MAX_IDLE; ++id )
+		idleAdd( seen, id, 150 * FPS );												// more than fit: the rest is left out
+	CHECK( seen.count == MAX_IDLE );
+	IdleWatch iw;
+	reset( iw );
+	CHECK( !idleTick( iw, 2, 100 * FPS, FPS ) );		// the first two minutes
+	CHECK( !idleTick( iw, 0, 200 * FPS, FPS ) );
+	CHECK( idleTick( iw, 2, 200 * FPS, FPS ) );
+	CHECK( !idleTick( iw, 2, 319 * FPS, FPS ) );		// at most every two minutes
+	CHECK( idleTick( iw, 1, 320 * FPS, FPS ) );
+
+	// the victory: always the whole girl, also right after another special moment, and she stays to be read
+	reset( st );
+	CHECK( tell( st, defaults(), M_RANK_UP, 300 * FPS, FPS, false ) == D_BUDDY );
+	CHECK( tell( st, defaults(), M_OWN_SUPER_READY, 310 * FPS, FPS, false ) == D_NOTE );
+	CHECK( tell( st, defaults(), M_VICTORY, 320 * FPS, FPS, false ) == D_BUDDY );
+	CHECK( st.buddy.until == ( 320 + VICTORY_SECONDS ) * FPS );
+	CHECK( VICTORY_SECONDS > BUDDY_SECONDS );
+
+	// the match's length for the card
+	char clock[16];
+	clockText( 0, FPS, clock );
+	CHECK( std::strcmp( clock, "0:00" ) == 0 );
+	clockText( ( 12 * 60 + 5 ) * FPS, FPS, clock );
+	CHECK( std::strcmp( clock, "12:05" ) == 0 );
+	clockText( ( 2 * 3600 + 3 * 60 + 9 ) * FPS, FPS, clock );
+	CHECK( std::strcmp( clock, "2:03:09" ) == 0 );
+	clockText( 100, 0, clock );
+	CHECK( std::strcmp( clock, "0:00" ) == 0 );
+}
+
 int main()
 {
+	her_tips();
 	every_moment_has_its_card();
 	whose_girl();
 	settings_from_the_file();

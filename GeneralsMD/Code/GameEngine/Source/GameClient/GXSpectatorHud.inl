@@ -5295,8 +5295,11 @@ static void girlTell( GXGirl::Moment moment )
 		GXGirl::lineFor( s_girlText, moment, girlWho(), frame / 7 + (unsigned)moment, s_girl.lastLine[moment], said->line, &index );
 		s_girl.lastLine[moment] = index;
 	}
-	GXRecorder::note( "girl.card", "%s %s girl=%s", shown == GXGirl::D_BUDDY ? "buddy" : shown == GXGirl::D_NOTE ? "note" : "speech",
-			GXGirl::momentName( moment ), GXGirl::girlName( girlWho() ) );
+	// one diary line (and with it one picture) for the first card of every kind in a match
+	char key[32];
+	snprintf( key, sizeof( key ), "girl.%s.%s", shown == GXGirl::D_BUDDY ? "buddy" : shown == GXGirl::D_NOTE ? "note" : "speech",
+			GXGirl::momentName( moment ) );
+	GXRecorder::note( key, "girl=%s", GXGirl::girlName( girlWho() ) );
 }
 
 /// The moment an EVA message stands for, or -1: she comments what EVA says.

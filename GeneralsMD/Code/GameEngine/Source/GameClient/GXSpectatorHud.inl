@@ -4847,10 +4847,22 @@ static Color girlTone( GXGirl::Tone tone )
 			: tone == GXGirl::T_AMBER ? GameMakeColor( 232, 163, 61, 255 ) : GameMakeColor( 52, 192, 107, 255 );
 }
 
+/// A mission's film is playing: the black bars are up (or moving), or the map has taken the player's input away.
+static Bool girlFilm()
+{
+	if (TheDisplay != nullptr && (TheDisplay->isLetterBoxed() || TheDisplay->isLetterBoxFading()))
+		return TRUE;
+	return TheInGameUI != nullptr && !TheInGameUI->getInputEnabled();
+}
+
 /// A moment happened (the HUD's side). The limits decide whether and how she shows it; a line is picked for it.
 static void girlTell( GXGirl::Moment moment )
 {
 	if (!inMatch() || TheGameLogic == nullptr || !girlHasCommander())
+		return;
+	// No news over a film: the upgrades and buildings a map hands out at its start come here. A danger is still
+	// told, and so is the win, which a map often shows as a film.
+	if (GXGirl::designOf( moment ) != GXGirl::D_SPEECH && moment != GXGirl::M_VICTORY && girlFilm())
 		return;
 	const GXGirl::Settings &set = girlSettings();
 	const UnsignedInt frame = TheGameLogic->getFrame();
@@ -4934,9 +4946,9 @@ static void drawGirlCards()
 		s_girlFrame = frame;
 	if (!girlSettings().on)
 		return;
-	// The greeting, the first time the HUD is up in a match and the match is three seconds old: a mission that
-	// opens with a film reaches here late, and is greeted then. A match that came from a saved game is not.
-	if (!s_girlGreeted && frame >= 3 * LOGICFRAMES_PER_SECOND)
+	// The greeting, once the match is three seconds old and no film plays: a mission that opens with a film is
+	// greeted when the film is over (the HUD draws over a film too). A match that came from a saved game is not.
+	if (!s_girlGreeted && frame >= 3 * LOGICFRAMES_PER_SECOND && !girlFilm())
 	{
 		s_girlGreeted = TRUE;
 		if (!s_girlSaveLoaded)

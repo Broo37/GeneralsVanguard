@@ -566,6 +566,7 @@ public:  // ********************************************************************
 	void gxNoteEva( Int evaMessage );
 	void gxNoteBuildingDone( void );
 	void gxNoteUpgradeDone( void );
+	void gxNoteVictory( void );
 	/// The radius decal the power's caster saw while aiming it (its command button's RadiusCursorType), at `at`: FALSE if none.
 	Bool gxPowerTargetDecal( const SpecialPowerTemplate *power, const Coord3D &at, RadiusDecal &out ) const;
 

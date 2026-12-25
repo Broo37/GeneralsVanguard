@@ -219,6 +219,8 @@ void ScriptActions::doVictory()
 	closeWindows(FALSE);
 	TheGameLogic->closeWindows();
 	doDisableInput();
+	if (TheInGameUI != nullptr)
+		TheInGameUI->gxNoteVictory();		// GX: the faction girl cheers; client state only
 	if (!m_suppressNewWindows)
 	{
 		const Player *localPlayer = ThePlayerList->getLocalPlayer();

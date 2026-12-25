@@ -39,6 +39,7 @@
 /*---------------------------------------------------------------------------*/
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include "Common/GXGuardHoldLoad.h"
 #include "Common/PerfTimer.h"
 #include "Common/Team.h"
 #include "Common/Xfer.h"
@@ -333,6 +334,14 @@ Bool AIGuardMachine::lookForInnerTarget()
 		area->getCenterPoint(&pos);
 	}
 
+	// GeneralsX: a unit that holds its ground (Common/GXGuardHold.h) looks as far as its biggest weapon reaches from
+	// where it stands, not as far as it sees from the guarded spot: nothing it would have to walk to.
+	if (!area && !owner->getTemplate()->isEnterGuard() && GXGuardHold::holdsNow( owner ))
+	{
+		pos = *owner->getPosition();
+		visionRange = owner->getLargestWeaponRange();
+	}
+
 	if (getGuardMode() == GUARDMODE_GUARD_FLYING_UNITS_ONLY)
 	{
 		// only consider flying targets
@@ -491,6 +500,12 @@ StateReturnType AIGuardInnerState::onEnter()
 		}
 		m_exitConditions.m_center = pos;
 		m_exitConditions.m_radiusSqr = sqr(AIGuardMachine::getStdGuardRange(getMachineOwner()));
+		if (GXGuardHold::holdsNow( getMachineOwner() ))
+		{
+			// GeneralsX: holding its ground, the target is given up when it leaves the weapon's reach, not the guard area
+			m_exitConditions.m_center = *getMachineOwner()->getPosition();
+			m_exitConditions.m_radiusSqr = sqr(getMachineOwner()->getLargestWeaponRange());
+		}
 		m_exitConditions.m_conditionsToConsider = (ExitConditions::ATTACK_ExitIfOutsideRadius |
 																								ExitConditions::ATTACK_ExitIfNoUnitFound);
 

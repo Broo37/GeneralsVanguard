@@ -4689,7 +4689,7 @@ static const GXStrikeWarn::Settings &strikeSettings()
 // ---------------------------------------------------------------------------------------------------------------------
 
 static GXGirl::State s_girl;
-static GXGirl::Settings s_girlSet = { true, true };
+static GXGirl::Settings s_girlSet = GXGirl::defaults();
 static char s_girlText[8192];			///< GXGirl.ini: the settings and her own lines
 static Bool s_girlRead = FALSE;
 static GXGirl::Girl s_girlWho = GXGirl::G_NONE;
@@ -4702,6 +4702,18 @@ static UnsignedInt s_girlSalt = 0;		///< mixed into the pick of a line, so a mat
 static Bool s_girlSaveLoaded = FALSE;		///< this match came from a saved game: no greeting
 static char s_girlSpeech[2][GXGirl::LINE_CHARS];		///< what she says in the strike box: a strike fired, one ready soon
 static long long s_girlSpeechId[2] = { -1, -1 };
+static GXGirl::MoneyWatch s_girlMoney;
+static GXGirl::IdleSeen s_girlIdle;				///< kept by the game's own idle-worker list (InGameUI::addIdleWorker); not cleared with a match's cards
+static GXGirl::IdleWatch s_girlIdleWatch;
+static UnsignedInt s_girlTipSecond = 0;
+/// Her report at a victory, taken when the victory is told.
+struct GirlReport
+{
+	Bool has;
+	char clock[16];
+	Int number[4];		///< units lost, buildings lost, enemy units destroyed, enemy buildings destroyed
+};
+static GirlReport s_girlReport;
 
 /// A new match: nothing of the last one counts, and the file is read again.
 static void girlReset()
@@ -4715,6 +4727,10 @@ static void girlReset()
 	s_girlSalt = timeGetTime();
 	s_girlSpeech[0][0] = s_girlSpeech[1][0] = 0;
 	s_girlSpeechId[0] = s_girlSpeechId[1] = -1;
+	GXGirl::reset( s_girlMoney );
+	GXGirl::reset( s_girlIdleWatch );
+	s_girlTipSecond = 0;
+	s_girlReport.has = FALSE;
 }
 
 /// GXGirl.ini in the user-data folder, read once a match. No file, or one that cannot be read, means the usual.
@@ -4723,7 +4739,7 @@ static const GXGirl::Settings &girlSettings()
 	if (s_girlRead || TheGlobalData == nullptr)
 		return s_girlSet;
 	s_girlRead = TRUE;
-	s_girlSet.on = s_girlSet.goodNews = true;
+	s_girlSet = GXGirl::defaults();
 	s_girlText[0] = 0;
 	AsciiString path = TheGlobalData->getPath_UserData();
 	path.concat( "GXGirl.ini" );
@@ -4880,6 +4896,19 @@ static void girlTell( GXGirl::Moment moment )
 		if (s_girlWon)
 			return;		// told once: a map's own Victory and the last enemy falling can both report it
 		s_girlWon = TRUE;
+		Player *winner = ThePlayerList != nullptr ? ThePlayerList->getLocalPlayer() : nullptr;
+		ScoreKeeper *score = winner != nullptr ? winner->getScoreKeeper() : nullptr;
+		if (score != nullptr)
+		{
+			s_girlReport.has = TRUE;
+			GXGirl::clockText( TheGameLogic->getFrame(), LOGICFRAMES_PER_SECOND, s_girlReport.clock );
+			s_girlReport.number[0] = score->getTotalUnitsLost();
+			s_girlReport.number[1] = score->getTotalBuildingsLost();
+			s_girlReport.number[2] = score->getTotalUnitsDestroyed();
+			s_girlReport.number[3] = score->getTotalBuildingsDestroyed();
+			GXRecorder::note( "girl.report", "time=%s lost=%d/%d destroyed=%d/%d", s_girlReport.clock, s_girlReport.number[0],
+					s_girlReport.number[1], s_girlReport.number[2], s_girlReport.number[3] );
+		}
 	}
 	const GXGirl::Settings &set = girlSettings();
 	const UnsignedInt frame = TheGameLogic->getFrame();
@@ -4951,6 +4980,56 @@ static DisplayString *girlSpeech( Int kind, long long id, UnsignedInt frame )
 	return txt( "girl.said", kind, 14, FALSE, id, [kind]() { return girlWide( s_girlSpeech[kind] ); } );
 }
 
+/// One of the player's things that can build: a dozer or worker.
+static void girlCountBuilder( Object *obj, void *userData )
+{
+	if (obj != nullptr && obj->isKindOf( KINDOF_DOZER ) && !obj->isEffectivelyDead())
+		++*(Int *)userData;
+}
+
+/// Her tips, looked at once a second: money that has been lying around, a builder with nothing to do.
+static void girlTips( UnsignedInt frame )
+{
+	const GXGirl::Settings &set = girlSettings();
+	Player *local = ThePlayerList != nullptr ? ThePlayerList->getLocalPlayer() : nullptr;
+	if (!set.tips || local == nullptr || frame / LOGICFRAMES_PER_SECOND == s_girlTipSecond)
+		return;
+	s_girlTipSecond = frame / LOGICFRAMES_PER_SECOND;
+
+	// builders the game calls idle: drop the ones that are gone or no longer ours
+	for (Int i = s_girlIdle.count - 1; i >= 0; --i)
+	{
+		const Object *obj = TheGameLogic->findObjectByID( (ObjectID)s_girlIdle.id[i] );
+		if (obj == nullptr || obj->isEffectivelyDead() || obj->getControllingPlayer() != local || s_girlIdle.since[i] > frame)
+			GXGirl::idleRemove( s_girlIdle, s_girlIdle.id[i] );
+	}
+
+	// money: only for somebody who could spend it
+	Int builders = 0;
+	local->iterateObjects( girlCountBuilder, &builders );
+	const Bool canSpend = builders > 0 || local->hasAnyBuildFacility();
+	const UnsignedInt cash = canSpend && local->getMoney() != nullptr ? local->getMoney()->countMoney() : 0;
+	if (GXGirl::moneyTick( s_girlMoney, cash, frame, LOGICFRAMES_PER_SECOND, set.moneyAt, set.moneySeconds ))
+		girlTell( GXGirl::M_MONEY_PILING );
+
+	unsigned who = 0;
+	const int standing = GXGirl::idleLong( s_girlIdle, frame, LOGICFRAMES_PER_SECOND, set.idleSeconds, &who );
+	if (GXGirl::idleTick( s_girlIdleWatch, standing, frame, LOGICFRAMES_PER_SECOND ))
+	{
+		girlTell( GXGirl::M_IDLE_BUILDER );
+		for (Int i = s_girl.noteCount - 1; i >= 0; --i)
+			if (s_girl.notes[i].moment == GXGirl::M_IDLE_BUILDER && s_girl.notes[i].from == frame)
+			{
+				s_girl.notes[i].count = standing;
+				// the jump key goes to the one standing longest, as it goes to a fight
+				const Object *obj = TheGameLogic->findObjectByID( (ObjectID)who );
+				if (obj != nullptr && TheRadar != nullptr)
+					TheRadar->createEvent( obj->getPosition(), RADAR_EVENT_INFORMATION );
+				break;
+			}
+	}
+}
+
 /// The notes at the right edge (newest on top) and the whole girl above the HUD. Every frame, after the strike box.
 static void drawGirlCards()
 {
@@ -4977,6 +5056,9 @@ static void drawGirlCards()
 	if (!s_girlWon && TheGameLogic->getGameMode() != GAME_SINGLE_PLAYER && TheVictoryConditions != nullptr
 			&& TheVictoryConditions->isLocalAlliedVictory())
 		girlTell( GXGirl::M_VICTORY );
+	// her tips: never over a film, before the greeting, after the win or for a replay's viewer
+	if (s_girlGreeted && !s_girlWon && !girlFilm() && !TheGameLogic->isInReplayGame())
+		girlTips( frame );
 	GXGirl::tick( s_girl, frame );
 
 	const Int sw = TheDisplay->getWidth(), sh = TheDisplay->getHeight();
@@ -5047,6 +5129,41 @@ static void drawGirlCards()
 			box( inner, c );
 			put( head, bubble.x + bpad, bubble.y + bpad, c );
 			put( line, bubble.x + bpad, bubble.y + bpad + th( 16 ) + S( 3.0f ), GameMakeColor( 20, 26, 36, 255 ) );
+			// her report at a victory: the match's length and the player's own score sheet
+			if (n.moment == GXGirl::M_VICTORY && s_girlReport.has)
+			{
+				static const char *const names[5] = { "Match time", "Units lost", "Buildings lost", "Enemy units destroyed", "Enemy buildings destroyed" };
+				const GirlReport rep = s_girlReport;
+				DisplayString *label[5], *value[5];
+				Int labelW = 0, valueW = 0;
+				for (Int i = 0; i < 5; ++i)
+				{
+					label[i] = txt( "girl.rlabel", i, 13, FALSE, i, [i]() { UnicodeString u; u.format( L"%hs", names[i] ); return u; } );
+					value[i] = txt( "girl.rvalue", i, 13, TRUE, (long long)n.from * 8 + i, [i, rep]() {
+						UnicodeString u;
+						if (i == 0)
+							u.format( L"%hs", rep.clock );
+						else
+							u.format( L"%d", rep.number[i - 1] );
+						return u;
+					} );
+					labelW = max( labelW, tw( label[i] ) );
+					valueW = max( valueW, tw( value[i] ) );
+				}
+				const Int rowH = th( 13 ) + S( 2.0f );
+				Rect card;
+				card.w = max( bubble.w, labelW + S( 18.0f ) + valueW + 2 * bpad );
+				card.h = 5 * rowH + 2 * bpad;
+				card.x = bubble.x + bubble.w - card.w;
+				card.y = bubble.y + bubble.h + S( 4.0f );
+				fill( card, GameMakeColor( 12, 16, 24, 232 ) );
+				box( card, c );
+				for (Int i = 0; i < 5; ++i)
+				{
+					put( label[i], card.x + bpad, card.y + bpad + i * rowH, GameMakeColor( 190, 204, 222, 255 ) );
+					put( value[i], card.x + card.w - bpad - tw( value[i] ), card.y + bpad + i * rowH, white() );
+				}
+			}
 		}
 	}
 }
@@ -6800,6 +6917,30 @@ void InGameUI::gxNoteUpgradeDone( void )
 void InGameUI::gxNoteVictory( void )
 {
 	gxGirlMoment( GXGirl::M_VICTORY );
+}
+
+/// The game's own idle-worker list changed (InGameUI::addIdleWorker and its kin): she keeps since when each one stands.
+/// `what`: 1 one more, 0 one less, -1 the list was emptied. As gxGirlMoment: deferred to the HUD's side.
+static void gxGirlIdle( UnsignedInt id, Int what )
+{
+	if (TheGameLogic == nullptr)
+		return;
+	const UnsignedInt frame = TheGameLogic->getFrame();
+	auto apply = [id, what, frame]() {
+		if (what < 0)
+			GXGirl::reset( GXSpecHud::s_girlIdle );
+		else if (what > 0)
+			GXGirl::idleAdd( GXSpecHud::s_girlIdle, id, frame );
+		else
+			GXGirl::idleRemove( GXSpecHud::s_girlIdle, id );
+	};
+	GXRenderSplit &split = GXRenderSplit::get();
+	if (split.simSide())
+	{
+		split.defer( GXRenderSplit::Banner, frame, apply );
+		return;
+	}
+	apply();
 }
 
 /// A saved game was loaded (InGameUI::loadPostProcess): the girl does not greet it.

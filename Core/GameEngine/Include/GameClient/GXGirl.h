@@ -50,6 +50,8 @@ enum Moment
 	M_RANK_UP,
 	M_OWN_SUPER_READY,
 	M_VICTORY,
+	M_MONEY_PILING,			///< a tip: the money has been lying around for a while
+	M_IDLE_BUILDER,				///< a tip: a dozer or worker with nothing to do
 	M_COUNT
 };
 
@@ -66,6 +68,11 @@ enum
 	BUDDY_SECONDS = 5,
 	SAME_NOTE_SECONDS = 20,		///< the same kind of note not again inside this
 	BUDDY_GAP_SECONDS = 60,		///< the whole girl at most this often
+	VICTORY_SECONDS = 12,			///< at a victory she stays longer: her report is read
+	TIP_QUIET_SECONDS = 120,		///< no tip in a match's first minutes
+	MONEY_GAP_SECONDS = 180,		///< the money tip at most this often
+	IDLE_GAP_SECONDS = 120,		///< the builder tip at most this often
+	MAX_IDLE = 32,						///< idle builders kept track of
 	MAX_LINES = 8							///< lines of one moment read from the file
 };
 
@@ -110,7 +117,11 @@ inline const MomentRow &rowOf( Moment m )
 		{ "OwnSuperReady", "SUPERWEAPON READY", D_BUDDY, F_HAPPY, T_GREEN,
 			{ "It is ready! Can I press the button?", "Our big one is ready, Commander.", nullptr } },
 		{ "Victory", "VICTORY", D_BUDDY, F_HAPPY, T_GREEN,
-			{ "We won! I knew we would!", "Victory! You were amazing, Commander!", nullptr } }
+			{ "We won! I knew we would!", "Victory! You were amazing, Commander!", nullptr } },
+		{ "MoneyPiling", "MONEY PILING UP", D_NOTE, F_CALM, T_AMBER,
+			{ "That is a lot of money doing nothing, Commander.", "Our wallet is full. Shall we spend some?", nullptr } },
+		{ "IdleBuilder", "IDLE BUILDER", D_NOTE, F_CALM, T_AMBER,
+			{ "A builder is standing around, Commander.", "Somebody has nothing to do. Press Space to look.", nullptr } }
 	};
 	return rows[m >= 0 && m < M_COUNT ? m : 0];
 }
@@ -125,7 +136,20 @@ inline const char *headline( Moment m ) { return rowOf( m ).headline; }
 /// kind that never joins.
 inline const char *headlineMany( Moment m )
 {
-	return m == M_BUILDING_DONE ? "BUILDINGS READY" : m == M_UPGRADE_DONE ? "UPGRADES DONE" : nullptr;
+	return m == M_BUILDING_DONE ? "BUILDINGS READY" : m == M_UPGRADE_DONE ? "UPGRADES DONE"
+			: m == M_IDLE_BUILDER ? "IDLE BUILDERS" : nullptr;
+}
+
+/// A kind that is never swallowed: one more of it joins the note that still shows.
+inline bool joins( Moment m )
+{
+	return m == M_BUILDING_DONE || m == M_UPGRADE_DONE;
+}
+
+/// Her tips: advice nobody asked for, with a switch of its own.
+inline bool isTip( Moment m )
+{
+	return m == M_MONEY_PILING || m == M_IDLE_BUILDER;
 }
 
 inline int builtInCount( Moment m )
@@ -205,7 +229,33 @@ struct Settings
 {
 	bool on;
 	bool goodNews;			///< the green moments too
+	bool tips;					///< money piling up, an idle builder
+	unsigned moneyAt;		///< cash from which the money tip counts; 0 = never
+	unsigned moneySeconds;	///< how long it must stay there; 0 = never
+	unsigned idleSeconds;	///< how long a builder must stand; 0 = never
 };
+
+inline Settings defaults()
+{
+	Settings settings;
+	settings.on = settings.goodNews = settings.tips = true;
+	settings.moneyAt = 10000;
+	settings.moneySeconds = 60;
+	settings.idleSeconds = 30;
+	return settings;
+}
+
+/// A whole number at the start of a value, never past a thousand million. False when there is none.
+inline bool numberIn( const char *value, unsigned &out )
+{
+	if( value == nullptr || *value < '0' || *value > '9' )
+		return false;
+	unsigned n = 0;
+	for( ; *value >= '0' && *value <= '9'; ++value )
+		n = n >= 100000000u ? 1000000000u : n * 10 + (unsigned)( *value - '0' );
+	out = n > 1000000000u ? 1000000000u : n;
+	return true;
+}
 
 inline bool saysOff( const char *value )
 {
@@ -224,10 +274,8 @@ inline const char *nextLine( const char *line )
 /// and drops the rest. The first line of a key counts.
 inline Settings settingsIn( const char *text )
 {
-	Settings settings;
-	settings.on = true;
-	settings.goodNews = true;
-	bool hadOn = false, hadNews = false;
+	Settings settings = defaults();
+	bool hadOn = false, hadNews = false, hadTips = false, hadMoney = false, hadMoneyFor = false, hadIdle = false;
 	for( const char *line = text; line != nullptr && *line != 0; line = nextLine( line ) )
 	{
 		const char *value = hadOn ? nullptr : GXStrikeWarn::valueOf( line, "girls" );
@@ -241,6 +289,30 @@ inline Settings settingsIn( const char *text )
 		{
 			hadNews = true;
 			settings.goodNews = !saysOff( value );
+		}
+		value = hadTips ? nullptr : GXStrikeWarn::valueOf( line, "tips" );
+		if( value != nullptr )
+		{
+			hadTips = true;
+			settings.tips = !saysOff( value );
+		}
+		value = hadMoney ? nullptr : GXStrikeWarn::valueOf( line, "tipmoney" );
+		if( value != nullptr )
+		{
+			hadMoney = true;
+			numberIn( value, settings.moneyAt );
+		}
+		value = hadMoneyFor ? nullptr : GXStrikeWarn::valueOf( line, "tipmoneyseconds" );
+		if( value != nullptr )
+		{
+			hadMoneyFor = true;
+			numberIn( value, settings.moneySeconds );
+		}
+		value = hadIdle ? nullptr : GXStrikeWarn::valueOf( line, "tipidleseconds" );
+		if( value != nullptr )
+		{
+			hadIdle = true;
+			numberIn( value, settings.idleSeconds );
 		}
 	}
 	return settings;
@@ -347,14 +419,16 @@ inline int tell( State &state, const Settings &settings, Moment moment, unsigned
 	}
 	if( toneOf( moment ) == T_GREEN && !settings.goodNews )
 		return -1;
+	if( isTip( moment ) && !settings.tips )
+		return -1;
 
 	if( design == D_BUDDY && !dangerShowing
-			&& ( !state.hadBuddy || frame - state.lastBuddy >= BUDDY_GAP_SECONDS * fps ) )
+			&& ( moment == M_VICTORY || !state.hadBuddy || frame - state.lastBuddy >= BUDDY_GAP_SECONDS * fps ) )
 	{
 		state.buddy.moment = moment;
 		state.buddy.count = 1;
 		state.buddy.from = frame;
-		state.buddy.until = frame + BUDDY_SECONDS * fps;
+		state.buddy.until = frame + ( moment == M_VICTORY ? VICTORY_SECONDS : BUDDY_SECONDS ) * fps;
 		state.buddy.line[0] = 0;
 		state.buddyOn = true;
 		state.hadBuddy = true;
@@ -365,7 +439,7 @@ inline int tell( State &state, const Settings &settings, Moment moment, unsigned
 	// a note: also a special moment that may not have the whole girl now
 	// A finished building or upgrade is never swallowed: it joins the note of its kind that still shows, or gets
 	// its own. Every other kind keeps quiet for a while after its last note.
-	if( headlineMany( moment ) != nullptr )
+	if( joins( moment ) )
 	{
 		for( int i = 0; i < state.noteCount; ++i )
 			if( state.notes[i].moment == moment && state.notes[i].until > frame )
@@ -392,6 +466,157 @@ inline int tell( State &state, const Settings &settings, Moment moment, unsigned
 	state.hadNote[moment] = true;
 	state.lastNote[moment] = frame;
 	return D_NOTE;
+}
+
+// ---- her tips -------------------------------------------------------------------------------------------------
+
+/// The money tip: has the cash stayed at the number long enough?
+struct MoneyWatch
+{
+	bool above;				///< at or over the number now
+	bool said;					///< told for this pile; a dip under the number makes it news again
+	unsigned since;		///< frame it got there
+	bool hadTold;
+	unsigned lastTold;
+};
+
+inline void reset( MoneyWatch &watch )
+{
+	memset( &watch, 0, sizeof( watch ) );
+}
+
+/// Once a frame (or less often). True when she should say it now: the cash stayed at `atLeast` or more for `seconds`,
+/// not yet said for this pile, not in a match's first minutes and not too soon after the last time.
+inline bool moneyTick( MoneyWatch &watch, unsigned cash, unsigned frame, unsigned fps, unsigned atLeast, unsigned seconds )
+{
+	if( atLeast == 0 || seconds == 0 || cash < atLeast )
+	{
+		watch.above = watch.said = false;
+		return false;
+	}
+	if( !watch.above )
+	{
+		watch.above = true;
+		watch.since = frame;
+	}
+	if( watch.said || frame - watch.since < seconds * fps || frame < TIP_QUIET_SECONDS * fps )
+		return false;
+	if( watch.hadTold && frame - watch.lastTold < MONEY_GAP_SECONDS * fps )
+		return false;
+	watch.said = watch.hadTold = true;
+	watch.lastTold = frame;
+	return true;
+}
+
+/// The builders the game calls idle, and since when.
+struct IdleSeen
+{
+	unsigned id[MAX_IDLE];
+	unsigned since[MAX_IDLE];
+	int count;
+};
+
+inline void reset( IdleSeen &seen )
+{
+	memset( &seen, 0, sizeof( seen ) );
+}
+
+inline void idleAdd( IdleSeen &seen, unsigned id, unsigned frame )
+{
+	for( int i = 0; i < seen.count; ++i )
+		if( seen.id[i] == id )
+			return;
+	if( seen.count == MAX_IDLE )
+		return;
+	seen.id[seen.count] = id;
+	seen.since[seen.count] = frame;
+	++seen.count;
+}
+
+inline void idleRemove( IdleSeen &seen, unsigned id )
+{
+	for( int i = 0; i < seen.count; ++i )
+		if( seen.id[i] == id )
+		{
+			seen.id[i] = seen.id[seen.count - 1];
+			seen.since[i] = seen.since[seen.count - 1];
+			--seen.count;
+			return;
+		}
+}
+
+/// How many have stood for `seconds` or longer; `longest` gets the one standing longest. 0 seconds: never.
+inline int idleLong( const IdleSeen &seen, unsigned frame, unsigned fps, unsigned seconds, unsigned *longest )
+{
+	if( seconds == 0 )
+		return 0;
+	int n = 0;
+	unsigned oldest = 0;
+	for( int i = 0; i < seen.count; ++i )
+		if( frame >= seen.since[i] && frame - seen.since[i] >= seconds * fps )
+		{
+			if( n == 0 || seen.since[i] < oldest )
+			{
+				oldest = seen.since[i];
+				if( longest != nullptr )
+					*longest = seen.id[i];
+			}
+			++n;
+		}
+	return n;
+}
+
+struct IdleWatch
+{
+	bool hadTold;
+	unsigned lastTold;
+};
+
+inline void reset( IdleWatch &watch )
+{
+	memset( &watch, 0, sizeof( watch ) );
+}
+
+/// True when she should say it now: somebody stands (`standing`, from idleLong), the match is past its first
+/// minutes and she did not say it a moment ago.
+inline bool idleTick( IdleWatch &watch, int standing, unsigned frame, unsigned fps )
+{
+	if( standing <= 0 || frame < TIP_QUIET_SECONDS * fps )
+		return false;
+	if( watch.hadTold && frame - watch.lastTold < IDLE_GAP_SECONDS * fps )
+		return false;
+	watch.hadTold = true;
+	watch.lastTold = frame;
+	return true;
+}
+
+/// A match's length for her report: "12:05", "2:03:09". `out` holds 16 characters.
+inline void clockText( unsigned frame, unsigned fps, char *out )
+{
+	const unsigned total = fps != 0 ? frame / fps : 0;
+	const unsigned h = total / 3600, m = total / 60 % 60, s = total % 60;
+	char digits[16];
+	int o = 0;
+	out[0] = 0;
+	const unsigned parts[3] = { h, m, s };
+	for( int p = h != 0 ? 0 : 1; p < 3; ++p )
+	{
+		unsigned v = parts[p];
+		int d = 0;
+		do
+		{
+			digits[d++] = (char)( '0' + v % 10 );
+			v /= 10;
+		} while( v != 0 && d < 10 );
+		const bool first = p == ( h != 0 ? 0 : 1 );
+		if( !first && d < 2 )
+			digits[d++] = '0';
+		if( !first && o < 15 )
+			out[o++] = ':';
+		while( d > 0 && o < 15 )
+			out[o++] = digits[--d];
+	}
+	out[o] = 0;
 }
 
 }	// namespace GXGirl

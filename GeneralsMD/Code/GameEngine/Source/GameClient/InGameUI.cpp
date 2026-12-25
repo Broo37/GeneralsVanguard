@@ -2072,7 +2072,7 @@ static Real gxAimStart( RadiusCursorType cursorType, Real radius, const RadiusDe
 	if( !gxAimCirclesOn() )
 		return radius;
 	GXAimCircle::Emblem emblem = GXAimCircle::EMBLEM_PICTURE;
-	GXAimCircle::Colour colour = (GXAimCircle::Colour)( picture.getColor() != 0 ? picture.getColor() : owner->getPlayerColor() );
+	GXAimCircle::Colour colour = GXAimCircle::bright( (GXAimCircle::Colour)( picture.getColor() != 0 ? picture.getColor() : owner->getPlayerColor() ) );
 	if( cursorType == RADIUSCURSOR_GUARD_AREA )
 	{
 		emblem = GXAimCircle::EMBLEM_SHIELD;
@@ -2080,7 +2080,7 @@ static Real gxAimStart( RadiusCursorType cursorType, Real radius, const RadiusDe
 	}
 	else if( !picture.valid() || GXAimCircle::plainPicture( picture.getPictureName().str() ) )
 		emblem = GXAimCircle::EMBLEM_CROSS;
-	GXAimCircle::start( GXAimCircle::state(), (Int)cursorType, radius, GXAimCircle::bright( colour ), emblem, timeGetTime() );
+	GXAimCircle::start( GXAimCircle::state(), (Int)cursorType, radius, colour, emblem, timeGetTime() );
 	return emblem == GXAimCircle::EMBLEM_PICTURE ? max( radius * GXAimCircle::PICTURE_SIZE, min( radius, 18.0f ) ) : radius;
 }
 

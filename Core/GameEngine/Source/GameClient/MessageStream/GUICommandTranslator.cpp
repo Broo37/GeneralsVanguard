@@ -34,6 +34,7 @@
 
 #include "Common/ActionManager.h"
 #include "Common/GameCommon.h"
+#include "Common/GXGuardHoldLoad.h"
 #include "Common/GameAudio.h"
 #include "Common/NameKeyGenerator.h"
 #include "Common/Player.h"
@@ -456,7 +457,9 @@ GameMessageDisposition GUICommandTranslator::translateGameMessage(const GameMess
 					//---------------------------------------------------------------------------------------
 					case GUI_COMMAND_GUARD:
 					{
-						commandStatus = doGuardCommand( command, GUARDMODE_NORMAL, &mouse );
+						// GeneralsX: with GuardNoChase the Guard button gives the Guard Close order (Common/GXGuardHold.h)
+						commandStatus = doGuardCommand( command,
+							GXGuardHold::current().noChase ? GUARDMODE_GUARD_WITHOUT_PURSUIT : GUARDMODE_NORMAL, &mouse );
 						break;
 					}
 

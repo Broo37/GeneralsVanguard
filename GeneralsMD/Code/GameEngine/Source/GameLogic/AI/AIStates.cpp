@@ -33,6 +33,7 @@
 #include "Common/AudioHandleSpecialValues.h"
 #include "Common/CRCDebug.h"
 #include "Common/GameAudio.h"
+#include "Common/GXGuardHoldLoad.h"
 #include "Common/GlobalData.h"
 #include "Common/Money.h"
 #include "Common/PerfTimer.h"
@@ -2712,6 +2713,13 @@ StateReturnType AIAttackApproachTargetState::onEnter()
 			{
 				return STATE_SUCCESS;
 			}
+		}
+
+		// GeneralsX: a unit that holds its ground (Common/GXGuardHold.h) never walks to a target: out of reach, or
+		// behind something, the target is let be. The same exit the retail check below takes for an idle unit.
+		if (GXGuardHold::holdsNow( source ))
+		{
+			return STATE_FAILURE;
 		}
 
 		// Check here:  If we are a player, and we got to this state via an ai command (ie we auto-acquired),

@@ -16,13 +16,19 @@ on:
         default: z_generals
         type: choice
         options: [z_generals, g_gameengine]
+      steps:
+        description: Simulation steps a second; 60 is the preset's own, 30 is the original game's and is lighter in big fights
+        required: true
+        default: '60'
+        type: choice
+        options: ['60', '30']
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: ${{ inputs.target }} (${{ inputs.ref }})
+    name: ${{ inputs.target }} (${{ inputs.ref }}, ${{ inputs.steps }} steps)
     runs-on: windows-2022
     timeout-minutes: 240
     steps:
@@ -63,7 +69,9 @@ jobs:
             )
           )
           cmake --version
-          cmake --preset win64 || exit /b 1
+          set "GXHZ="
+          if "${{ inputs.steps }}"=="30" set "GXHZ=-DGX_LOGIC_60HZ=OFF"
+          cmake --preset win64 %GXHZ% || exit /b 1
           cmake --build --preset win64 --target ${{ inputs.target }} || exit /b 1
 
       - name: Collect
@@ -75,10 +83,11 @@ jobs:
           New-Item -ItemType Directory out, pdb | Out-Null
           Copy-Item "$zh\generalszh.exe", "$zh\zlib1.dll", 'build\win64\_deps\openal_soft-build\RelWithDebInfo\OpenAL32.dll' out
           Copy-Item "$zh\generalszh.pdb" pdb
-          @("ref    : $env:REF", "commit : $(git rev-parse HEAD)", "sha256 : $((Get-FileHash out\generalszh.exe).Hash)") |
+          @("ref    : $env:REF", "commit : $(git rev-parse HEAD)", "steps  : $env:STEPS", "sha256 : $((Get-FileHash out\generalszh.exe).Hash)") |
             Tee-Object out\BUILD.txt
         env:
           REF: ${{ inputs.ref }}
+          STEPS: ${{ inputs.steps }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.target == 'z_generals'

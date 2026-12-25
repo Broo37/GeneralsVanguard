@@ -159,7 +159,7 @@ int main()
 	CHECK( near2( motionAt( 2 + SHOT_LIFE, SHOT_LIFE ).ring, 0 ) && near2( motionAt( 2 + SHOT_LIFE, SHOT_LIFE ).parts, 0 ) );
 
 	// colours and pictures
-	CHECK( bright( 0xFF800000u ) == 0xFFEB0000u && bright( 0xFFFFC43Cu ) == 0xFFFFC43Cu && bright( 0 ) == 0xFFFFFFFFu );
+	CHECK( bright( 0xFF800000u ) == 0xFFFF3333u && bright( 0x00F0F0F0u ) == 0xFFFFFFFFu && bright( 0 ) == 0xFFFFFFFFu );
 	CHECK( plainPicture( "EXTargeterAlpha" ) && plainPicture( "extargeteralpha2" ) );
 	CHECK( !plainPicture( "SCCNuclearMissile_China" ) && !plainPicture( "" ) && !plainPicture( "EXTar" ) );
 
@@ -189,7 +189,7 @@ int main()
 
 	// the sheet: rows = guard, a red power with its picture, a plain blue one, a small green one; across = the moments
 	{
-		const int by = 3, cw = 420, ch = 330;
+		const int by = 2, cw = 620, ch = 450;
 		Picture sheet( cw * 5 * by, ch * 4 * by );
 		const Circle rows[4] = {
 			{ 1, 0, 0, 200, GOLD, EMBLEM_SHIELD }, { 2, 0, 0, 200, bright( 0xFFFF0000u ), EMBLEM_PICTURE },
@@ -199,7 +199,7 @@ int main()
 		{
 			Verts out;
 			Builder( out, rows[r], 0 ).build( moments[m] );
-			sheet.lay( out, ( m + 0.5f ) * cw * by, ( r + 0.5f ) * ch * by, ( r == 3 ? 2.4f : 0.85f ) * by );
+			sheet.lay( out, ( m + 0.5f ) * cw * by, ( r + 0.5f ) * ch * by, ( r == 3 ? 3.2f : 1.3f ) * by );
 		}
 		CHECK( sheet.save( "aim_sheet.bmp", by ) );
 	}

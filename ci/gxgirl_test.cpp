@@ -116,7 +116,23 @@ static void how_often()
 	CHECK( tell( st, ALL_ON, M_BUILDING_DONE, 10 + 3 * FPS, FPS, false ) == D_NOTE );
 	CHECK( st.noteCount == 1 && st.notes[0].count == 3 );
 	CHECK( st.notes[0].until == 10 + 3 * FPS + NOTE_SECONDS * FPS );
-	CHECK( tell( st, ALL_ON, M_BUILDING_DONE, 10 + 3 * FPS + 1, FPS, false ) == -1 );		// past the three seconds: too soon
+	// while that note still shows, the next building joins it, however late; and upgrades do the same
+	CHECK( tell( st, ALL_ON, M_BUILDING_DONE, 10 + 6 * FPS, FPS, false ) == D_NOTE );
+	CHECK( st.noteCount == 1 && st.notes[0].count == 4 && st.notes[0].until == 10 + 6 * FPS + NOTE_SECONDS * FPS );
+	// once it is gone, the next building gets a note of its own: none is swallowed for coming too soon
+	tick( st, 10 + 6 * FPS + NOTE_SECONDS * FPS );
+	CHECK( st.noteCount == 0 );
+	CHECK( tell( st, ALL_ON, M_BUILDING_DONE, 10 + 6 * FPS + NOTE_SECONDS * FPS + 1, FPS, false ) == D_NOTE );
+	CHECK( st.noteCount == 1 && st.notes[0].count == 1 );
+	reset( st );
+	CHECK( tell( st, ALL_ON, M_UPGRADE_DONE, 10, FPS, false ) == D_NOTE );
+	CHECK( tell( st, ALL_ON, M_UPGRADE_DONE, 10 + 2 * FPS, FPS, false ) == D_NOTE );
+	CHECK( st.noteCount == 1 && st.notes[0].count == 2 );
+	tick( st, 10 + 2 * FPS + NOTE_SECONDS * FPS );
+	CHECK( tell( st, ALL_ON, M_UPGRADE_DONE, 10 + 2 * FPS + NOTE_SECONDS * FPS + 1, FPS, false ) == D_NOTE );
+	CHECK( std::strcmp( headlineMany( M_BUILDING_DONE ), "BUILDINGS READY" ) == 0 );
+	CHECK( std::strcmp( headlineMany( M_UPGRADE_DONE ), "UPGRADES DONE" ) == 0 );
+	CHECK( headlineMany( M_UNIT_LOST ) == nullptr );
 
 	// at most three notes, the oldest leaves
 	reset( st );

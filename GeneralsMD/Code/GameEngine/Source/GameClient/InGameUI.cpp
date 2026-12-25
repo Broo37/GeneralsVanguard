@@ -723,6 +723,7 @@ void InGameUI::xfer( Xfer *xfer )
 /** Load post process */
 // ------------------------------------------------------------------------------------------------
 static void gxGirlSaveLoaded();		// faction girls, in GXSpectatorHud.inl: no greeting for a loaded game
+static void gxGirlIdle( UnsignedInt id, Int what );	// faction girls: the idle-worker list changed (1 more, 0 less, -1 emptied)
 
 void InGameUI::loadPostProcess()
 {
@@ -8145,6 +8146,8 @@ void InGameUI::addIdleWorker( Object *obj )
 
 	Int index = obj->getControllingPlayer()->getPlayerIndex();
 	m_idleWorkers[index].push_back(obj);
+	if (ThePlayerList != nullptr && obj->getControllingPlayer() == ThePlayerList->getLocalPlayer())
+		gxGirlIdle( (UnsignedInt)obj->getID(), 1 );	// GeneralsX: the girl's idle-builder tip
 }
 
 void InGameUI::removeIdleWorker( Object *obj, Int playerNumber )
@@ -8165,6 +8168,7 @@ void InGameUI::removeIdleWorker( Object *obj, Int playerNumber )
 		if(itObj == obj)
 		{
 			m_idleWorkers[playerNumber].erase(it);
+			gxGirlIdle( (UnsignedInt)obj->getID(), 0 );	// GeneralsX
 			return;
 		}
 		++it;
@@ -8323,6 +8327,7 @@ void InGameUI::resetIdleWorker()
 	{
 		m_idleWorkers[i].clear();
 	}
+	gxGirlIdle( 0, -1 );	// GeneralsX
 
 }
 

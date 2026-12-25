@@ -108,16 +108,18 @@ inline float secondsSince( unsigned now, unsigned then )
 	return ms > 0 ? (float)ms * 0.001f : 0.0f;
 }
 
-/// A colour bright enough to read on the ground: the same hue, its strongest part lifted to `least`.
-inline Colour bright( Colour c, int least = 235 )
+/// A colour bright enough to read on the ground: the same hue at its strongest, with some white in it.
+inline Colour bright( Colour c )
 {
 	int part[3] = { (int)( c >> 16 & 255 ), (int)( c >> 8 & 255 ), (int)( c & 255 ) };
 	const int top = part[0] > part[1] ? ( part[0] > part[2] ? part[0] : part[2] ) : ( part[1] > part[2] ? part[1] : part[2] );
 	if( top == 0 )
 		return 0xFFFFFFFFu;
-	if( top < least )
-		for( int &p : part )
-			p = p * least / top;
+	for( int &p : part )
+	{
+		p = p * 255 / top;
+		p += ( 255 - p ) / 5;
+	}
 	return 0xFF000000u | (unsigned)part[0] << 16 | (unsigned)part[1] << 8 | (unsigned)part[2];
 }
 
@@ -233,7 +235,7 @@ inline Motion motionAt( float aimed, float clicked )
 	const float snap = done ? easeOut( clicked / SNAP ) : 0.0f;
 	m.scale = 1.15f - 0.15f * in;
 	m.flash = done ? clamp01( 1.0f - clicked / FLASH ) : 0.0f;
-	m.ring = in * left * ( done ? 0.9f : 0.82f * ( 0.78f + 0.22f * sinf( 7.5f * t ) ) );
+	m.ring = in * left * ( done ? 0.9f : 0.95f * ( 0.78f + 0.22f * sinf( 7.5f * t ) ) );
 	m.parts = in * left;
 	m.arrows = in * left;
 	m.turn = 0.35f * t;
@@ -245,7 +247,7 @@ inline Motion motionAt( float aimed, float clicked )
 
 inline Motion heldMotion( void )
 {
-	const Motion m = { 1.0f, 0.0f, 0.45f, 0.0f, 0.7f, 0.0f, 0.0f, 0.0f, 0.0f };
+	const Motion m = { 1.0f, 0.0f, 0.55f, 0.0f, 0.75f, 0.0f, 0.0f, 0.0f, 0.0f };
 	return m;
 }
 
@@ -268,7 +270,7 @@ public:
 	void build( const Motion &m )
 	{
 		const float u = unit( m_c.radius );
-		m_edge = 0.05f * u + 0.5f;
+		m_edge = 0.04f * u + 0.3f;
 		for( int pass = 0; pass < 2; ++pass )
 		{
 			m_dark = pass == 0;
@@ -286,7 +288,7 @@ public:
 private:
 	void pieces( const Motion &m, float r, float u )
 	{
-		const float flat = 0.09f * u + 0.4f;		// a thin line
+		const float flat = 0.13f * u + 0.6f;		// a thin line
 		arc( r, 0.0f, PI2, flat + 0.3f * u * m.flash, m.ring + ( 1.0f - m.ring ) * 0.5f * m.flash );
 
 		const int ticks = m_c.radius < 60.0f ? 36 : 72;
@@ -302,8 +304,8 @@ private:
 		for( int i = 0; i < 4 && m.parts > 0.0f; ++i )
 		{
 			const float mid = m_right + PI2 * ( 0.125f + 0.25f * (float)i ) + m.sway;
-			arc( out, mid + 0.045f, mid + 0.2f, 0.17f * u + 0.4f, m.parts );
-			arc( out, mid - 0.2f, mid - 0.045f, 0.17f * u + 0.4f, m.parts );
+			arc( out, mid + 0.045f, mid + 0.2f, 0.21f * u + 0.6f, m.parts );
+			arc( out, mid - 0.2f, mid - 0.045f, 0.21f * u + 0.6f, m.parts );
 		}
 
 		for( int i = 0; i < 4 && m.arrows > 0.0f; ++i )
@@ -323,7 +325,7 @@ private:
 
 	Colour shade( float alpha ) const
 	{
-		const Colour a = (Colour)( clamp01( alpha * ( m_dark ? 0.5f : 1.0f ) ) * 255.0f + 0.5f );
+		const Colour a = (Colour)( clamp01( alpha * ( m_dark ? 0.4f : 1.0f ) ) * 255.0f + 0.5f );
 		return a << 24 | ( m_dark ? 0u : m_c.colour & 0xFFFFFFu );
 	}
 

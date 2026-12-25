@@ -31,6 +31,7 @@
 #include "GameClient/GXTextColor.h"
 #include "GameClient/GXSuperweaponAddPolicy.h"
 #include "GameClient/GXSuperweaponTimers.h"
+#include "GameClient/GXFactoryPictureShow.h"
 #include "Common/OptionPreferences.h"
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
@@ -1847,6 +1848,16 @@ static void gxSpectatorHudUpdate();		// the General's button state, once per upd
 //-------------------------------------------------------------------------------------------------
 static void gxVoteKickFreeStrings();	// GeneralsX: GXVoteKickHud.inl, included at the end of this file
 static void gxSwMoreFree();	// GeneralsX: the superweapon rows' "+N more" strings, below
+static Int s_gxFactoryPicturesOn = -1;	// GeneralsX: GXHud.ini FactoryPictures; -1 = not read yet for this match
+Bool GXFactoryPicturesOn( void )
+{
+	if (s_gxFactoryPicturesOn < 0)
+	{
+		s_gxFactoryPicturesOn = gxHudSetting( "FactoryPictures", 1 ) != 0 ? 1 : 0;
+		fprintf( stderr, "[GXPICT] factory pictures %d\n", s_gxFactoryPicturesOn );
+	}
+	return s_gxFactoryPicturesOn == 1;
+}
 // GeneralsX @feature The net stats panel, GXNetStatsHud.inl, included at the end of this file.
 static Bool gxNetStatsOn();
 static Int gxNetStatsCorner();
@@ -1886,6 +1897,7 @@ InGameUI::~InGameUI()
 	freeCustomUiResources();
 	gxVoteKickFreeStrings();	// GeneralsX: the vote banner's cached text, before the manager's teardown asserts it empty
 	gxSwMoreFree();
+	GXFactoryPicturesFreeStrings();
 
 	// delete the array for the drawables
 	delete [] m_placeIcon;
@@ -3418,7 +3430,9 @@ void InGameUI::reset()
 	m_skillBannerNext = 0;
 	gxVoteKickFreeStrings();	// GeneralsX: the vote banner's cached text goes back to the manager at every match end
 	gxSwMoreFree();
+	GXFactoryPicturesFreeStrings();
 	s_gxSwSettingsRead = FALSE;	// GeneralsX: the next match reads the timer setting again
+	s_gxFactoryPicturesOn = -1;
 	gxNetStatsFreeStrings();	// GeneralsX: and the net stats panel's; its settings are read again for the next match
 	gxNetStatsReset();
 }

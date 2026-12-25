@@ -195,10 +195,10 @@ inline void fileName( Girl girl, Face face, char *out )
 /// her head in the upper part), so one box fits all. In parts of the picture's width and height.
 inline void headBox( float &u0, float &v0, float &u1, float &v1 )
 {
-	u0 = 0.22f;
-	v0 = 0.04f;
-	u1 = 0.78f;
-	v1 = 0.60f;
+	u0 = 0.27f;
+	v0 = 0.035f;
+	u1 = 0.73f;
+	v1 = 0.495f;
 }
 
 struct Settings

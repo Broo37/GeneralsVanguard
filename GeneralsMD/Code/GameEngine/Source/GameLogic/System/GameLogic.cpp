@@ -89,6 +89,7 @@
 #include "GameClient/GameWindowTransitions.h"
 
 #include "GameLogic/ScriptedCamera.h"
+#include "GameLogic/GXLogicProbe.h"
 #include "GameLogic/AI.h"
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/CaveSystem.h"
@@ -4559,6 +4560,9 @@ void GameLogic::update()
 
 	setFPMode();
 
+	// GeneralsX: the flight recorder's stopwatch on this frame (GX_REC): reads the clock, writes to the log.
+	GXLogicProbe::Tick gxTick( m_frame );
+
 	/// @todo remove this hack
 	if ( m_startNewGame && !TheDisplay->isMoviePlaying())
 	{
@@ -4619,7 +4623,9 @@ void GameLogic::update()
 
 	// update (execute) scripts
 	{
+		gxTick.done( GXLogicProbe::PART_REST );
 		TheScriptEngine->UPDATE();
+		gxTick.done( GXLogicProbe::PART_SCRIPTS );
 	}
 
 	// TheSuperHackers @info Updates the frozen time status because it may have changed after the script engine update.
@@ -4635,6 +4641,7 @@ void GameLogic::update()
 	// This way changes in bridges are noted in the script engine before being cleared in TerrainLogic->update
 	{
 		TheTerrainLogic->UPDATE();
+		gxTick.done( GXLogicProbe::PART_TERRAIN );
 	}
 
 	// force CRC calculation, so we can keep a cache of the last N CRCs.  We do this right where the recorder
@@ -4879,6 +4886,8 @@ void GameLogic::update()
 	gxTestEnterQueueFrame();	// GeneralsX: WAYPOINT ENTER @frame actions (GX_TEST_ENTERQ_SIM), after this frame's orders
 #endif
 
+	gxTick.done( GXLogicProbe::PART_COMMANDS );
+
 #ifdef ALLOW_NONSLEEPY_UPDATES
 	{
 		for (std::list<UpdateModulePtr>::const_iterator it = m_normalUpdates.begin(); it != m_normalUpdates.end(); ++it)
@@ -4947,7 +4956,10 @@ void GameLogic::update()
 				//DEBUG_LOG(("calling update %08lx (%d %d)...",u,u->friend_getNextCallFrame(),u->friend_getNextCallPhase()));
 				m_curUpdateModule = u;
 
+				gxTick.moduleBegin();
 				sleepLen = u->update();
+				if( gxTick.moduleEnd() )
+					gxTick.moduleName( u->friend_getObject()->getTemplate()->getName().str(), TheNameKeyGenerator->keyToName( u->getModuleNameKey() ).str() );
 				DEBUG_ASSERTCRASH(sleepLen > 0, ("you may not return 0 from update"));
 				if (sleepLen < 1)
 					sleepLen = UPDATE_SLEEP_NONE;
@@ -4974,6 +4986,7 @@ void GameLogic::update()
 #if defined(GX_TEST_INSTRUMENTS)
 	gxSleepyTestTick(now);
 #endif
+	gxTick.done( GXLogicProbe::PART_OBJECTS );
 
 	// update the Artificial Intelligence system
 	{
@@ -4983,6 +4996,7 @@ void GameLogic::update()
 	// production updates
 	{
 		TheBuildAssistant->UPDATE();
+		gxTick.done( GXLogicProbe::PART_AI );
 	}
 
 	// update partition info
@@ -4991,6 +5005,7 @@ void GameLogic::update()
 		gxTestEnterQueueBeforePartition();	// GeneralsX: WAYPOINT ENTER touch-unman: after every object update, before collisions
 #endif
 		ThePartitionManager->UPDATE();
+		gxTick.done( GXLogicProbe::PART_PARTITION );
 	}
 
 	//

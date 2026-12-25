@@ -5366,7 +5366,7 @@ static void drawGirlCards()
 
 	const Int sw = TheDisplay->getWidth(), sh = TheDisplay->getHeight();
 	const Int pad = S( 9.0f ), edge = S( 7.0f );
-	Int y = S( 44.0f );
+	Int y = S( 70.0f );		// under the clock and the superweapon timers
 	for (Int i = s_girl.noteCount - 1; i >= 0; --i)
 	{
 		const GXGirl::Note n = s_girl.notes[i];
@@ -5387,7 +5387,7 @@ static void drawGirlCards()
 		Rect r;
 		r.w = max( S( 390.0f ), textX + max( tw( head ), tw( line ) ) + 2 * pad );
 		r.h = h;
-		r.x = sw - S( 8.0f ) - r.w;
+		r.x = sw - S( 92.0f ) - r.w;		// left of the powers side bar, which reaches the top of the right edge
 		r.y = y;
 		fill( r, GameMakeColor( 12, 16, 24, 226 ) );
 		fill( r.x, r.y, edge, r.h, c );

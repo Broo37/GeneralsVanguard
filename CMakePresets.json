@@ -175,7 +175,7 @@
         "RTS_BUILD_GENERALS_TOOLS": "OFF",
         "GX_LOGIC_60HZ": {
           "type": "BOOL",
-          "value": "ON"
+          "value": "OFF"
         },
         "GX_STRIP_BUILD_PATHS": {
           "type": "BOOL",

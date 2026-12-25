@@ -66,7 +66,6 @@ enum
 	BUDDY_SECONDS = 5,
 	SAME_NOTE_SECONDS = 20,		///< the same kind of note not again inside this
 	BUDDY_GAP_SECONDS = 60,		///< the whole girl at most this often
-	MERGE_SECONDS = 3,				///< buildings finished this close together are one note
 	MAX_LINES = 8							///< lines of one moment read from the file
 };
 
@@ -121,6 +120,13 @@ inline Face faceOf( Moment m ) { return rowOf( m ).face; }
 inline Tone toneOf( Moment m ) { return rowOf( m ).tone; }
 inline const char *momentName( Moment m ) { return rowOf( m ).name; }
 inline const char *headline( Moment m ) { return rowOf( m ).headline; }
+
+/// The headline of a note that stands for several of its kind ("3 BUILDINGS READY"), without the number; null for a
+/// kind that never joins.
+inline const char *headlineMany( Moment m )
+{
+	return m == M_BUILDING_DONE ? "BUILDINGS READY" : m == M_UPGRADE_DONE ? "UPGRADES DONE" : nullptr;
+}
 
 inline int builtInCount( Moment m )
 {
@@ -357,15 +363,19 @@ inline int tell( State &state, const Settings &settings, Moment moment, unsigned
 	}
 
 	// a note: also a special moment that may not have the whole girl now
-	if( moment == M_BUILDING_DONE )
+	// A finished building or upgrade is never swallowed: it joins the note of its kind that still shows, or gets
+	// its own. Every other kind keeps quiet for a while after its last note.
+	if( headlineMany( moment ) != nullptr )
+	{
 		for( int i = 0; i < state.noteCount; ++i )
-			if( state.notes[i].moment == moment && frame - state.notes[i].from <= MERGE_SECONDS * fps )
+			if( state.notes[i].moment == moment && state.notes[i].until > frame )
 			{
 				++state.notes[i].count;
 				state.notes[i].until = frame + NOTE_SECONDS * fps;
 				return D_NOTE;
 			}
-	if( state.hadNote[moment] && frame - state.lastNote[moment] < SAME_NOTE_SECONDS * fps )
+	}
+	else if( state.hadNote[moment] && frame - state.lastNote[moment] < SAME_NOTE_SECONDS * fps )
 		return -1;
 	if( state.noteCount == MAX_NOTES )
 	{

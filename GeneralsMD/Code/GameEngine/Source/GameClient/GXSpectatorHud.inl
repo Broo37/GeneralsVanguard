@@ -4698,6 +4698,7 @@ static Image *s_girlPic[GXGirl::G_COUNT][GXGirl::F_COUNT];
 static Bool s_girlPicLooked[GXGirl::G_COUNT][GXGirl::F_COUNT];
 static UnsignedInt s_girlFrame = 0;
 static Bool s_girlGreeted = FALSE, s_girlWon = FALSE;
+static Bool s_girlSaveLoaded = FALSE;		///< this match came from a saved game: no greeting
 static char s_girlSpeech[2][GXGirl::LINE_CHARS];		///< what she says in the strike box: a strike fired, one ready soon
 static long long s_girlSpeechId[2] = { -1, -1 };
 
@@ -4853,9 +4854,10 @@ static void girlTell( GXGirl::Moment moment )
 		return;
 	const GXGirl::Settings &set = girlSettings();
 	const UnsignedInt frame = TheGameLogic->getFrame();
-	if (frame < s_girlFrame)
+	if (frame + 5 * LOGICFRAMES_PER_SECOND < s_girlFrame)
 		girlReset();		// the clock went back: another match
-	s_girlFrame = frame;
+	if (frame > s_girlFrame)
+		s_girlFrame = frame;
 	const GXStrikeWarn::State &strikes = GXStrikeWarn::state();
 	const Bool danger = strikes.strikeCount > 0 || strikes.soonCount > 0;
 	// the whole girl needs a picture; without one a special moment is a note
@@ -4892,7 +4894,6 @@ static Int girlMomentOfEva( Int eva )
 		case EVA_VehicleStolen:
 		case EVA_BuildingStolen:
 		case EVA_CashStolen:											return GXGirl::M_STOLEN;
-		case EVA_UpgradeComplete:									return GXGirl::M_UPGRADE_DONE;
 		case EVA_GeneralLevelUp:									return GXGirl::M_RANK_UP;
 		case EVA_SuperweaponReady_Own_ParticleCannon:
 		case EVA_SuperweaponReady_Own_Nuke:
@@ -4924,16 +4925,20 @@ static void drawGirlCards()
 	if (!inMatch() || TheGameLogic == nullptr || TheDisplay == nullptr || !girlHasCommander())
 		return;
 	const UnsignedInt frame = TheGameLogic->getFrame();
-	if (frame < s_girlFrame)
+	if (frame + 5 * LOGICFRAMES_PER_SECOND < s_girlFrame)
 		girlReset();
-	s_girlFrame = frame;
+	if (frame > s_girlFrame)
+		s_girlFrame = frame;
 	if (!girlSettings().on)
 		return;
+	// The greeting, the first time the HUD is up in a match and the match is three seconds old: a mission that
+	// opens with a film reaches here late, and is greeted then. A match that came from a saved game is not.
 	if (!s_girlGreeted && frame >= 3 * LOGICFRAMES_PER_SECOND)
 	{
 		s_girlGreeted = TRUE;
-		if (frame < 20 * LOGICFRAMES_PER_SECOND)		// a saved match that is loaded later is not greeted
+		if (!s_girlSaveLoaded)
 			girlTell( GXGirl::M_MATCH_START );
+		s_girlSaveLoaded = FALSE;
 	}
 	if (!s_girlWon && TheVictoryConditions != nullptr && TheVictoryConditions->isLocalAlliedVictory())
 	{
@@ -4943,27 +4948,27 @@ static void drawGirlCards()
 	GXGirl::tick( s_girl, frame );
 
 	const Int sw = TheDisplay->getWidth(), sh = TheDisplay->getHeight();
-	const Int pad = S( 6.0f ), edge = S( 5.0f );
+	const Int pad = S( 9.0f ), edge = S( 7.0f );
 	Int y = S( 44.0f );
 	for (Int i = s_girl.noteCount - 1; i >= 0; --i)
 	{
 		const GXGirl::Note n = s_girl.notes[i];
 		const Color c = girlTone( GXGirl::toneOf( n.moment ) );
-		DisplayString *head = txt( "girl.head", i, 15, TRUE, (long long)n.from * 4096 + n.moment * 64 + n.count, [n]() {
+		DisplayString *head = txt( "girl.head", i, 22, TRUE, (long long)n.from * 4096 + n.moment * 64 + n.count, [n]() {
 			UnicodeString u;
-			if (n.moment == GXGirl::M_BUILDING_DONE && n.count > 1)
-				u.format( L"%d BUILDINGS READY", n.count );
+			if (n.count > 1 && GXGirl::headlineMany( n.moment ) != nullptr)
+				u.format( L"%d %hs", n.count, GXGirl::headlineMany( n.moment ) );
 			else
 				u.format( L"%hs", GXGirl::headline( n.moment ) );
 			return u;
 		} );
-		DisplayString *line = txt( "girl.line", i, 12, FALSE, (long long)n.from * 64 + n.moment, [n]() { return girlWide( n.line ); } );
-		const Int h = th( 15 ) + th( 12 ) + S( 2.0f ) + 2 * pad;
+		DisplayString *line = txt( "girl.line", i, 18, FALSE, (long long)n.from * 64 + n.moment, [n]() { return girlWide( n.line ); } );
+		const Int h = th( 22 ) + th( 18 ) + S( 3.0f ) + 2 * pad;
 		const Int faceSize = h - 2 * pad;
 		const Bool has = girlPicture( GXGirl::faceOf( n.moment ) ) != nullptr;
 		const Int textX = edge + pad + (has ? faceSize + pad : 0);
 		Rect r;
-		r.w = max( S( 260.0f ), textX + max( tw( head ), tw( line ) ) + 2 * pad );
+		r.w = max( S( 390.0f ), textX + max( tw( head ), tw( line ) ) + 2 * pad );
 		r.h = h;
 		r.x = sw - S( 8.0f ) - r.w;
 		r.y = y;
@@ -4975,8 +4980,8 @@ static void drawGirlCards()
 			girlDraw( GXGirl::faceOf( n.moment ), face, TRUE );
 		}
 		put( head, r.x + textX, r.y + pad, c );
-		put( line, r.x + textX, r.y + pad + th( 15 ) + S( 2.0f ), white() );
-		y += h + S( 6.0f );
+		put( line, r.x + textX, r.y + pad + th( 22 ) + S( 3.0f ), white() );
+		y += h + S( 8.0f );
 	}
 
 	if (s_girl.buddyOn)
@@ -4985,7 +4990,7 @@ static void drawGirlCards()
 		const Bool green = GXGirl::toneOf( n.moment ) == GXGirl::T_GREEN;
 		const Color c = green ? GameMakeColor( 30, 140, 75, 255 ) : girlTone( GXGirl::toneOf( n.moment ) );
 		const Int size = S( 170.0f );
-		const Rect girl = { sw - S( 24.0f ) - size, (Int)(sh * 0.76f) - size, size, size };
+		const Rect girl = { sw - S( 190.0f ) - size, (Int)(sh * 0.76f) - size, size, size };
 		if (girlDraw( GXGirl::faceOf( n.moment ), girl, FALSE ))
 		{
 			DisplayString *head = txt( "girl.bhead", 0, 16, TRUE, (long long)n.from * 64 + n.moment, [n]() {
@@ -6751,6 +6756,18 @@ void InGameUI::gxNoteEva( Int evaMessage )
 void InGameUI::gxNoteBuildingDone( void )
 {
 	gxGirlMoment( GXGirl::M_BUILDING_DONE );
+}
+
+/// One of the local player's upgrades was finished (Player::onUpgradeCompleted).
+void InGameUI::gxNoteUpgradeDone( void )
+{
+	gxGirlMoment( GXGirl::M_UPGRADE_DONE );
+}
+
+/// A saved game was loaded (InGameUI::loadPostProcess): the girl does not greet it.
+static void gxGirlSaveLoaded()
+{
+	GXSpecHud::s_girlSaveLoaded = TRUE;
 }
 
 /// Called by the simulation where it tries its own "under attack" alert for one of the local player's things

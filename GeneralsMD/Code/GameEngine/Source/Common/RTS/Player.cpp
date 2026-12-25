@@ -3359,6 +3359,11 @@ void Player::onUpgradeCompleted( const UpgradeTemplate *upgradeTemplate )
 	if( TheInGameUI )
 		TheInGameUI->announceUpgrade( this, upgradeTemplate );
 
+	// The faction girls say a word about the local player's finished upgrade (GameClient/GXGirl.h). Told to the
+	// HUD only; nothing comes back.
+	if( TheInGameUI != nullptr && ThePlayerList != nullptr && this == ThePlayerList->getLocalPlayer() )
+		TheInGameUI->gxNoteUpgradeDone();
+
 	for (PlayerTeamList::iterator it = m_playerTeamPrototypes.begin();
 			 it != m_playerTeamPrototypes.end(); ++it)
 	{

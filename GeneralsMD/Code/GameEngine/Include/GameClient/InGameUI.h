@@ -565,6 +565,7 @@ public:  // ********************************************************************
 	/// the local player's buildings. Client state only.
 	void gxNoteEva( Int evaMessage );
 	void gxNoteBuildingDone( void );
+	void gxNoteUpgradeDone( void );
 	/// The radius decal the power's caster saw while aiming it (its command button's RadiusCursorType), at `at`: FALSE if none.
 	Bool gxPowerTargetDecal( const SpecialPowerTemplate *power, const Coord3D &at, RadiusDecal &out ) const;
 

@@ -40,6 +40,7 @@
 #include "Common/Team.h"
 #include "Common/ThingTemplate.h"
 
+#include "GameClient/ControlBar.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/GameClient.h"
@@ -58,6 +59,7 @@
 #include "GameClient/HotKey.h"
 
 #include "GameLogic/GameLogic.h" // for TheGameLogic->getFrame()
+#include "GameLogic/Object.h"
 
 
 #define dont_DUMP_ALL_KEYS_TO_LOG
@@ -96,6 +98,11 @@ static GXChord s_gxRemastered = { MK_NONE, NONE };
 /// MSG_META_CAMERA_RESET, no new GameMessage type. Home: retail's CommandMap binds nothing to it with any modifier and no
 /// GeneralsX code does. KEY_NONE / an unreadable value keeps the default; a chord another record holds wins (see generateMetaMap).
 static GXChord s_gxCameraReset = { MK_HOME, NONE };
+/// Guard Close (the game's "guard without pursuit") for every unit that can guard, also one whose command bar has no
+/// such button: the chord arms the mod's own Guard Close button as if it had been clicked, so the next left click
+/// gives the order through the retail path (GUICommandTranslator), with the retail message. No new GameMessage type.
+/// Ctrl+G: retail's CommandMap binds nothing to G with a modifier. A chord another record holds wins (generateMetaMap).
+static GXChord s_gxGuardClose = { MK_G, CTRL };
 /// The idle-worker record's key as generateMetaMap left it (the GENERAL override, a CommandMap binding or the
 /// default). The meta map fires it; onKeyEvent only guards its key-up.
 static GXChord s_gxIdleWorker = { MK_I, SHIFT_CTRL };
@@ -163,6 +170,8 @@ static Bool gxLoadGeneralKeys(GXChord *idle)
 #endif
 	s_gxCameraReset.key = MK_HOME;
 	s_gxCameraReset.mods = NONE;
+	s_gxGuardClose.key = MK_G;
+	s_gxGuardClose.mods = CTRL;
 	UserPreferences prefs;
 	if (!prefs.load("CommandButtonHotKeys.ini"))
 		return FALSE;
@@ -173,6 +182,7 @@ static Bool gxLoadGeneralKeys(GXChord *idle)
 		{ "GXSelectAllKey", &s_gxSelectAllUnits, nullptr, FALSE },
 		{ "GXIdleWorkerKey", idle, &idleSet, FALSE },
 		{ "GXCameraResetKey", &s_gxCameraReset, nullptr, TRUE },
+		{ "GXGuardCloseKey", &s_gxGuardClose, nullptr, FALSE },
 #if GX_REMASTERED_UI	// the launcher offers the row only to an engine whose binary names it
 		{ "GXRemasteredKey", &s_gxRemastered, nullptr, FALSE },
 #endif
@@ -652,6 +662,63 @@ static void gxNotePress(const GameMessage *msg, GameMessageDisposition disp)
 //-------------------------------------------------------------------------------------------------
 // GeneralsX: See MetaEvent.h. Only a release whose press this translator saw go by clean is not owned: one a binding on this key
 // ate is the binding's whatever is held now (Ctrl+B, then Shift added), and one it never saw is nobody's to batch
+/// TRUE when this command bar has a guard button of any kind: the unit may be told to guard.
+static Bool gxCanGuard(const Object *obj)
+{
+	const CommandSet *set = TheControlBar->findCommandSet(obj->getCommandSetString());
+	if (set == nullptr)
+		return FALSE;
+	for (Int i = 0; i < MAX_COMMANDS_PER_SET; ++i)
+	{
+		const CommandButton *button = set->getCommandButton(i);
+		if (button == nullptr)
+			continue;
+		const GUICommandType type = button->getCommandType();
+		if (type == GUI_COMMAND_GUARD || type == GUI_COMMAND_GUARD_WITHOUT_PURSUIT || type == GUI_COMMAND_GUARD_FLYING_UNITS_ONLY)
+			return TRUE;
+	}
+	return FALSE;
+}
+
+/// The Guard Close chord: arms the mod's Guard Close button for the selection, as a click on it would. Only when
+/// every selected thing is the local player's and can guard, the rule the command bar itself keeps for a button
+/// shared by a selection. Client state only; the order goes out on the click, as the retail guard message.
+/// Returns what it did, for the key trace.
+static const char *gxArmGuardClose()
+{
+	if (TheInGameUI == nullptr || TheControlBar == nullptr)
+		return "no interface";
+	static const CommandButton *s_button = nullptr;
+	static Bool s_looked = FALSE;
+	if (!s_looked)
+	{
+		s_looked = TRUE;
+		for (const CommandButton *b = TheControlBar->getCommandButtons(); b != nullptr; b = b->getNext())
+		{
+			if (b->getCommandType() == GUI_COMMAND_GUARD_WITHOUT_PURSUIT && BitIsSet(b->getOptions(), COMMAND_OPTION_NEED_TARGET)
+				&& !b->isContextCommand())
+			{
+				s_button = b;
+				break;
+			}
+		}
+		fprintf(stderr, "[GXKEYS] guard close button: %s\n", s_button != nullptr ? s_button->getName().str() : "none in this mod - the key does nothing");
+	}
+	if (s_button == nullptr)
+		return "no Guard Close button in this mod";
+	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
+	if (selected == nullptr || selected->empty())
+		return "nothing selected";
+	for (DrawableList::const_iterator it = selected->begin(); it != selected->end(); ++it)
+	{
+		const Object *obj = (*it) != nullptr ? (*it)->getObject() : nullptr;
+		if (obj == nullptr || !obj->isLocallyControlled() || !gxCanGuard(obj))
+			return "a selected unit cannot guard";
+	}
+	TheInGameUI->setGUICommand(s_button);
+	return "GUARD_CLOSE armed";
+}
+
 // Otherwise the chord held now is asked of the same records and usability onKeyEvent fires from.
 Bool GXMetaOwnsChord(Int key, Int modState)
 {
@@ -663,7 +730,8 @@ Bool GXMetaOwnsChord(Int key, Int modState)
 		&& ((key == s_gxSelectInfantry.key && modState == s_gxSelectInfantry.mods)
 			|| (key == s_gxSelectAllUnits.key && modState == s_gxSelectAllUnits.mods)
 			|| (s_gxRemastered.mods != NONE && key == s_gxRemastered.key && modState == s_gxRemastered.mods)
-			|| (s_gxCameraReset.key != MK_NONE && key == s_gxCameraReset.key && modState == s_gxCameraReset.mods)))
+			|| (s_gxCameraReset.key != MK_NONE && key == s_gxCameraReset.key && modState == s_gxCameraReset.mods)
+			|| (s_gxGuardClose.key != MK_NONE && key == s_gxGuardClose.key && modState == s_gxGuardClose.mods)))
 		return TRUE;
 	for (const MetaMapRec *map = TheMetaMap->getFirstMetaMapRec(); map; map = map->m_next)
 		if (map->m_key == key && map->m_modState == modState && isMessageUsable(map->m_usableIn))
@@ -879,6 +947,8 @@ void MetaEventTranslator::onKeyEvent(const GameMessage *msg, GameMessageDisposit
 			&& usable && isDown;
 		const Bool cameraReset = s_gxCameraReset.key != MK_NONE && key == s_gxCameraReset.key && newModState == s_gxCameraReset.mods
 			&& usable && isDown;
+		const Bool guardClose = s_gxGuardClose.key != MK_NONE && key == s_gxGuardClose.key && newModState == s_gxGuardClose.mods
+			&& usable && isDown;
 		const Bool isUp = (systemKeyState & KEY_STATE_UP) != 0;
 		const Bool isPress = (systemKeyState & KEY_STATE_DOWN) && !(systemKeyState & KEY_STATE_AUTOREPEAT);
 		const Int slot = ((UnsignedInt)key < 256u) ? (Int)key : -1;
@@ -886,13 +956,13 @@ void MetaEventTranslator::onKeyEvent(const GameMessage *msg, GameMessageDisposit
 		// A fresh press decides again, so a key-up lost to a focus change cannot linger.
 		if (isPress && slot >= 0)
 		{
-			if (fire || idle || remastered || cameraReset)
+			if (fire || idle || remastered || cameraReset || guardClose)
 				m_gxChordHeld[slot >> 3] |= bit;
 			else
 				m_gxChordHeld[slot >> 3] &= (UnsignedByte)~bit;
 		}
 		const Bool held = slot >= 0 && (m_gxChordHeld[slot >> 3] & bit) != 0;
-		if (fire || remastered || cameraReset || (isUp && held))
+		if (fire || remastered || cameraReset || guardClose || (isUp && held))
 		{
 			if (fire && isPress)
 			{
@@ -908,12 +978,13 @@ void MetaEventTranslator::onKeyEvent(const GameMessage *msg, GameMessageDisposit
 				TheMessageStream->appendMessage(GameMessage::MSG_META_CAMERA_RESET);	// the retail KP5 message, CommandXlat resets the view
 				gxObserveMeta(GameMessage::MSG_META_CAMERA_RESET, systemKey);
 			}
+			const char *guardDid = (guardClose && isPress) ? gxArmGuardClose() : nullptr;
 			if (GXKeyTraceEnabled())
 			{
 				fprintf(stderr, "[GXKEY] select-chord: key=0x%02x state=0x%x mods=%d -> %s\n", systemKey, systemKeyState, newModState,
 					(fire && isPress) ? (infantry ? "SELECT_ALL infantry" : "SELECT_ALL")
 						: (remastered && isPress) ? "Remastered toggle"
-						: (cameraReset && isPress) ? "CAMERA_RESET" : "consumed (other edge)");
+						: (cameraReset && isPress) ? "CAMERA_RESET" : guardDid != nullptr ? guardDid : "consumed (other edge)");
 				fflush(stderr);
 			}
 			if (isUp && slot >= 0)
@@ -1196,6 +1267,7 @@ static void gxWriteKeyList(const MetaMapRec *first)
 		{ "GXSelectInfantryKey", s_gxSelectInfantry.key, s_gxSelectInfantry.mods, "Select all infantry", "Every infantry unit of yours." },
 		{ "GXSelectAllKey", s_gxSelectAllUnits.key, s_gxSelectAllUnits.mods, "Select all units", "Every unit of yours." },
 		{ "GXCameraResetKey", s_gxCameraReset.key, s_gxCameraReset.mods, "Reset the camera", "For a keyboard without a number pad." },
+		{ "GXGuardCloseKey", s_gxGuardClose.key, s_gxGuardClose.mods, "Guard Close for any unit", "Then click the spot: the selected units guard it and never chase out of the area. Works without the button." },
 		{ "GXRemasteredKey", s_gxRemastered.mods != NONE ? s_gxRemastered.key : MK_NONE, s_gxRemastered.mods, "Remastered graphics on or off", "" },
 #if RTS_ZEROHOUR
 		{ "GXFriendsKey", s_gxFriendsKey, NONE, "Friends list", "In the online lobby, a game room and a match." },
@@ -1523,6 +1595,33 @@ void MetaMap::generateMetaMap()
 			fprintf(stderr, "[GXKEYS] GXCameraResetKey: that key is already %s's - it keeps it, and camera reset stays on its CommandMap key only\n", holder);
 			s_gxCameraReset.key = MK_NONE;
 			s_gxCameraReset.mods = NONE;
+		}
+	}
+
+	// GeneralsX: The Guard Close chord gives way the same way: a chord of ours or any record on its key keeps it.
+	if (s_gxGuardClose.key != MK_NONE)
+	{
+		const char *holder = nullptr;
+		if (s_gxGuardClose.key == s_gxSelectInfantry.key && s_gxGuardClose.mods == s_gxSelectInfantry.mods)
+			holder = "GXSelectInfantryKey";
+		else if (s_gxGuardClose.key == s_gxSelectAllUnits.key && s_gxGuardClose.mods == s_gxSelectAllUnits.mods)
+			holder = "GXSelectAllKey";
+		else if (s_gxRemastered.mods != NONE && s_gxGuardClose.key == s_gxRemastered.key && s_gxGuardClose.mods == s_gxRemastered.mods)
+			holder = "GXRemasteredKey";
+		else if (s_gxGuardClose.key == s_gxIdleWorker.key && s_gxGuardClose.mods == s_gxIdleWorker.mods)
+			holder = "GXIdleWorkerKey";
+		else if (s_gxGuardClose.key == s_gxCameraReset.key && s_gxGuardClose.mods == s_gxCameraReset.mods)
+			holder = "GXCameraResetKey";
+		for (const MetaMapRec *r = getFirstMetaMapRec(); holder == nullptr && r != nullptr; r = r->m_next)
+		{
+			if (r->m_key == s_gxGuardClose.key && r->m_modState == s_gxGuardClose.mods)
+				holder = GameMessage::getCommandTypeAsString(r->m_meta);
+		}
+		if (holder != nullptr)
+		{
+			fprintf(stderr, "[GXKEYS] GXGuardCloseKey: that key is already %s's - it keeps it, and the Guard Close key is off\n", holder);
+			s_gxGuardClose.key = MK_NONE;
+			s_gxGuardClose.mods = NONE;
 		}
 	}
 

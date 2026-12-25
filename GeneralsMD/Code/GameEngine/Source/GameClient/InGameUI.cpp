@@ -720,9 +720,11 @@ void InGameUI::xfer( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 /** Load post process */
 // ------------------------------------------------------------------------------------------------
+static void gxGirlSaveLoaded();		// faction girls, in GXSpectatorHud.inl: no greeting for a loaded game
+
 void InGameUI::loadPostProcess()
 {
-
+	gxGirlSaveLoaded();
 }
 
 // ------------------------------------------------------------------------------------------------

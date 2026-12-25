@@ -127,6 +127,7 @@
 #include "Common/MiscAudio.h"
 #include "GameClient/GXRecorder.h"		// [GXREC] the flight recorder (GX_REC)
 #include "GameClient/GXStrikeWarn.h"	// strike warnings: superweapons ready soon, where a power was fired at
+#include "GameClient/GXAimCircle.h"	// the moving circle while a guard spot, a power or an area weapon is aimed
 #include "GameClient/GXGirl.h"				// faction girls: her face on warnings, notes and special moments
 #include "GameLogic/VictoryConditions.h"
 #include "Common/UnitTimings.h" //Contains the DO_UNIT_TIMINGS define jba.
@@ -2036,6 +2037,42 @@ void InGameUI::init()
 }
 
 //-------------------------------------------------------------------------------------------------
+// GeneralsX @feature Moving aim circles (GameClient/GXAimCircle.h). On unless GXHud.ini says "AimCircles = 0", which gives
+// the game's own still circles back. The setting is read once a match. Display only.
+//-------------------------------------------------------------------------------------------------
+static Int s_gxAimCirclesOn = -1;
+static Bool gxAimCirclesOn()
+{
+	if( s_gxAimCirclesOn < 0 )
+	{
+		s_gxAimCirclesOn = gxHudSetting( "AimCircles", 1 ) != 0 ? 1 : 0;
+		GXAimCircle::clear( GXAimCircle::state() );
+		GXAimCircle::state().enabled = s_gxAimCirclesOn == 1;
+		fprintf( stderr, "[GXAIM] moving aim circles %d\n", s_gxAimCirclesOn );
+	}
+	return s_gxAimCirclesOn == 1;
+}
+
+/// A circle goes on the mouse. Returns how big the game's own picture is to be: small in the middle of ours, where it
+/// tells which power it is, or as it was when ours are off.
+static Real gxAimStart( RadiusCursorType cursorType, Real radius, const RadiusDecalTemplate &picture, const Player *owner )
+{
+	if( !gxAimCirclesOn() )
+		return radius;
+	GXAimCircle::Emblem emblem = GXAimCircle::EMBLEM_PICTURE;
+	GXAimCircle::Colour colour = (GXAimCircle::Colour)( picture.getColor() != 0 ? picture.getColor() : owner->getPlayerColor() );
+	if( cursorType == RADIUSCURSOR_GUARD_AREA )
+	{
+		emblem = GXAimCircle::EMBLEM_SHIELD;
+		colour = GXAimCircle::GOLD;
+	}
+	else if( !picture.valid() || GXAimCircle::plainPicture( picture.getPictureName().str() ) )
+		emblem = GXAimCircle::EMBLEM_CROSS;
+	GXAimCircle::start( GXAimCircle::state(), (Int)cursorType, radius, GXAimCircle::bright( colour ), emblem, timeGetTime() );
+	return emblem == GXAimCircle::EMBLEM_PICTURE ? max( radius * GXAimCircle::PICTURE_SIZE, min( radius, 18.0f ) ) : radius;
+}
+
+//-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 void InGameUI::setRadiusCursor(RadiusCursorType cursorType, const SpecialPowerTemplate* specPowTempl, WeaponSlotType weaponSlot)
 {
@@ -2044,6 +2081,7 @@ void InGameUI::setRadiusCursor(RadiusCursorType cursorType, const SpecialPowerTe
 
 	m_curRadiusCursor.clear();
 	m_curRcType = RADIUSCURSOR_NONE;
+	GXAimCircle::stop( GXAimCircle::state(), timeGetTime() );
 	TheGXPickPreview.valid = FALSE;	// GeneralsX: [GXPICK] no stale preview
 	TheGXPickPreview.drawnValid = FALSE;
 
@@ -2059,7 +2097,7 @@ void InGameUI::setRadiusCursor(RadiusCursorType cursorType, const SpecialPowerTe
 		if( freeRadius <= 0.0f )
 			return;
 		Coord3D freePos = { 0, 0, 0 };	// handleRadiusCursor moves it to the mouse
-		m_radiusCursors[cursorType].createRadiusDecal( freePos, freeRadius, ThePlayerList->getLocalPlayer(), m_curRadiusCursor );
+		m_radiusCursors[cursorType].createRadiusDecal( freePos, gxAimStart( cursorType, freeRadius, m_radiusCursors[cursorType], ThePlayerList->getLocalPlayer() ), ThePlayerList->getLocalPlayer(), m_curRadiusCursor );
 		m_curRcType = cursorType;
 #if defined(GX_TEST_INSTRUMENTS)
 		static const CommandButton *s_decalLogged = nullptr;	// once per armed command: the hint path rebuilds it every hint
@@ -2158,7 +2196,7 @@ void InGameUI::setRadiusCursor(RadiusCursorType cursorType, const SpecialPowerTe
 		return;
 
 	Coord3D pos = { 0, 0, 0 };	// will be updated right away
-	m_radiusCursors[cursorType].createRadiusDecal(pos, radius, controller, m_curRadiusCursor);
+	m_radiusCursors[cursorType].createRadiusDecal(pos, gxAimStart( cursorType, radius, m_radiusCursors[cursorType], controller ), controller, m_curRadiusCursor);
 	m_curRcType = cursorType;
 
 	handleRadiusCursor();
@@ -2169,11 +2207,19 @@ void InGameUI::setRadiusCursor(RadiusCursorType cursorType, const SpecialPowerTe
 //-------------------------------------------------------------------------------------------------
 void InGameUI::handleRadiusCursor()
 {
+	GXAimCircle::State &gxAim = GXAimCircle::state();	// GeneralsX: moving aim circles
+	const Bool gxMoving = gxAimCirclesOn();
+	const Bool gxHidePicture = gxMoving && gxAim.aim.emblem != GXAimCircle::EMBLEM_PICTURE;
 	if (!m_curRadiusCursor.isEmpty())
 	{
+		// an order that leaves its command armed (none does today): the circle is still wanted
+		if( gxMoving && !gxAim.aiming )
+			GXAimCircle::start( gxAim, gxAim.aim.kind, gxAim.aim.radius, gxAim.aim.colour, gxAim.aim.emblem, timeGetTime() );
+
     if ( TheGlobalData->m_doubleClickAttackMove && m_duringDoubleClickAttackMoveGuardHintTimer > 0 )
     {
-      m_curRadiusCursor.setOpacity( m_duringDoubleClickAttackMoveGuardHintTimer * 0.1f );
+      // GeneralsX: ours was set going by the double click itself (triggerDoubleClickAttackMoveGuardHint)
+      m_curRadiusCursor.setOpacity( gxHidePicture ? 0.0f : m_duringDoubleClickAttackMoveGuardHintTimer * 0.1f );
   		m_curRadiusCursor.setPosition( m_duringDoubleClickAttackMoveGuardHintStashedPosition );	//world space position of center of decal
 
     }
@@ -2204,6 +2250,9 @@ void InGameUI::handleRadiusCursor()
 			{
 				m_curRadiusCursor.setPosition(pos);	//world space position of center of decal
 				m_curRadiusCursor.update();
+				GXAimCircle::moveTo( gxAim, pos.x, pos.y );
+				if( gxHidePicture )
+					m_curRadiusCursor.setOpacity( 0.0f );
 
 				// GeneralsX: [GXPICK] what the decal sits on, for the send side.
 				TheGXPickPreview.valid = TRUE;
@@ -2223,6 +2272,17 @@ void InGameUI::triggerDoubleClickAttackMoveGuardHint()
 	if( TheTacticalView->screenToTerrain( &mouseIO->pos, &m_duringDoubleClickAttackMoveGuardHintStashedPosition ) )
 	{
 		m_duringDoubleClickAttackMoveGuardHintTimer = 11;
+
+		// GeneralsX: the guard circle flashes where the double click sent them.
+		const Drawable *guard = getFirstSelectedDrawable();
+		if( gxAimCirclesOn() && guard != nullptr && guard->getObject() != nullptr && guard->getObject()->getAI() != nullptr )
+		{
+			const UnsignedInt now = timeGetTime();
+			const Coord3D &at = m_duringDoubleClickAttackMoveGuardHintStashedPosition;
+			const GXAimCircle::Circle circle = { (Int)RADIUSCURSOR_GUARD_AREA, at.x, at.y, AIGuardMachine::getStdGuardRange( guard->getObject() ),
+				GXAimCircle::GOLD, GXAimCircle::EMBLEM_SHIELD };
+			GXAimCircle::addShot( GXAimCircle::state(), circle, now - 1000, now );
+		}
 	}
 }
 
@@ -3419,6 +3479,8 @@ void InGameUI::reset()
 	gxVoteKickFreeStrings();	// GeneralsX: the vote banner's cached text goes back to the manager at every match end
 	gxSwMoreFree();
 	s_gxSwSettingsRead = FALSE;	// GeneralsX: the next match reads the timer setting again
+	s_gxAimCirclesOn = -1;	// and the aim circles' switch, with nothing left on the ground
+	GXAimCircle::clear( GXAimCircle::state() );
 	gxNetStatsFreeStrings();	// GeneralsX: and the net stats panel's; its settings are read again for the next match
 	gxNetStatsReset();
 }

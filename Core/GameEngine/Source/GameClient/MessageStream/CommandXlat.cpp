@@ -100,6 +100,7 @@
 #include "Common/GXKickTicket.h"
 #include "GameClient/GXKick.h"
 #include "GameClient/GXPickProbe.h"
+#include "GameClient/GXAimCircle.h"
 #include "GameClient/GXAttackAlert.h"
 #include "GameClient/GXRecorder.h"
 #include "GameClient/Display.h"
@@ -1375,6 +1376,7 @@ GameMessage::Type CommandTranslator::issueSpecialPowerCommand( const CommandButt
 		msgType = GameMessage::MSG_DO_SPECIAL_POWER_AT_OBJECT;
 		if( commandType == DO_COMMAND )
 		{
+			GXAimCircle::land( GXAimCircle::state(), timeGetTime() );	// GeneralsX: the aim circle flashes
 			GameMessage *msg;
 			msg = TheMessageStream->appendMessage( msgType );
 			msg->appendIntegerArgument( command->getSpecialPowerTemplate()->getID() );
@@ -1396,6 +1398,7 @@ GameMessage::Type CommandTranslator::issueSpecialPowerCommand( const CommandButt
 		msgType = GameMessage::MSG_DO_SPECIAL_POWER_AT_LOCATION;
 		if( commandType == DO_COMMAND )
 		{
+			GXAimCircle::land( GXAimCircle::state(), timeGetTime() );	// GeneralsX: the aim circle flashes
 			gxPickLog( command, pos );	// GeneralsX: [GXPICK]
 			GameMessage *msg;
 			msg = TheMessageStream->appendMessage( msgType );
@@ -1533,6 +1536,7 @@ GameMessage::Type CommandTranslator::issueFireWeaponCommand( const CommandButton
 			msgType = GameMessage::MSG_DO_WEAPON_AT_LOCATION;
 			if( commandType == DO_COMMAND )
 			{
+				GXAimCircle::land( GXAimCircle::state(), timeGetTime() );	// GeneralsX: the aim circle flashes
 				GameMessage *msg;
 				msg = TheMessageStream->appendMessage( msgType );
 				msg->appendIntegerArgument( command->getWeaponSlot() );
@@ -1548,6 +1552,7 @@ GameMessage::Type CommandTranslator::issueFireWeaponCommand( const CommandButton
 			msgType = GameMessage::MSG_DO_WEAPON_AT_OBJECT;
 			if( commandType == DO_COMMAND )
 			{
+				GXAimCircle::land( GXAimCircle::state(), timeGetTime() );	// GeneralsX: the aim circle flashes
 				GameMessage *msg;
 				msg = TheMessageStream->appendMessage( msgType );
 				msg->appendIntegerArgument( command->getWeaponSlot() );
@@ -1569,6 +1574,7 @@ GameMessage::Type CommandTranslator::issueFireWeaponCommand( const CommandButton
 		msgType = GameMessage::MSG_DO_WEAPON_AT_LOCATION;
 		if( commandType == DO_COMMAND )
 		{
+			GXAimCircle::land( GXAimCircle::state(), timeGetTime() );	// GeneralsX: the aim circle flashes
 			GameMessage *msg;
 			msg = TheMessageStream->appendMessage( msgType );
 			msg->appendIntegerArgument( command->getWeaponSlot() );

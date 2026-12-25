@@ -54,6 +54,7 @@
 
 #include "W3DDevice/GameClient/W3DWaypointBuffer.h"
 #include "W3DDevice/GameClient/GXRangeRings.h"	// attack-range rings on the ground
+#include "W3DDevice/GameClient/GXAimRings.h"	// the moving circles of what is aimed, clicked and guarded
 
 #include <WW3D2/assetmgr.h>
 #include <WW3D2/texture.h>
@@ -116,6 +117,7 @@ W3DWaypointBuffer::W3DWaypointBuffer()
 W3DWaypointBuffer::~W3DWaypointBuffer()
 {
 	gxrings::shutdown();
+	gxaim::shutdown();
 	REF_PTR_RELEASE( m_waypointNodeRobj );
 	REF_PTR_RELEASE( m_texture );
 	REF_PTR_RELEASE( m_line );
@@ -544,6 +546,7 @@ void W3DWaypointBuffer::drawWaypoints(RenderInfoClass &rinfo)
 		ringInfo.light_environment=&ringLight;
 		setDefaultLineStyle();
 		gxrings::draw(m_line, ringInfo);
+		gxaim::draw(ringInfo);
 	}
 }
 

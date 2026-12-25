@@ -79,6 +79,8 @@ public:
 	RadiusDecalTemplate();
 
 	Bool valid() const { return m_name.isNotEmpty(); }
+	const AsciiString &getPictureName() const { return m_name; }
+	Color getColor() const { return m_color; }	///< 0 = the owning player's
 	void xferRadiusDecalTemplate( Xfer *xfer );
 
 	// please note: it is very important, for game/net sync reasons, to ensure that

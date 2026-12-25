@@ -12,3 +12,9 @@ Bool GXSubtitlesOn( void );
 
 /// Show what was just said. Does nothing when the switch is off or the line has no words.
 void GXSubtitleShow( const UnicodeString &line );
+
+class AsciiString;
+
+/// EVA just began to say this speech (Eva::processPlayingMessages): its words, when the game's text has them and
+/// "SubtitlesEva = 1" is set beside "Subtitles = 1".
+void GXSubtitleShowEva( const AsciiString &speechName );

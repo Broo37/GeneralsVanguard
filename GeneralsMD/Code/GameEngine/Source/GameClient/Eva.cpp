@@ -28,6 +28,7 @@
 #include "GameClient/ControlBar.h"
 #include "GameClient/Eva.h"
 #include "GameClient/InGameUI.h"
+#include "GameClient/GXSubtitleShow.h"	// GeneralsX: mission subtitles
 
 #include "Common/GameUtility.h"
 #include "Common/Player.h"
@@ -538,6 +539,7 @@ void Eva::processPlayingMessages(UnsignedInt currentFrame)
 	m_evaSpeech.setPlayerIndex(m_localPlayer->getPlayerIndex());
 
 	m_evaSpeech.setPlayingHandle(TheAudio->addAudioEvent(&m_evaSpeech));
+	GXSubtitleShowEva( m_evaSpeech.getEventName() );	// GeneralsX: her words on the screen (Common/GXSubtitle.h)
 }
 
 //-------------------------------------------------------------------------------------------------

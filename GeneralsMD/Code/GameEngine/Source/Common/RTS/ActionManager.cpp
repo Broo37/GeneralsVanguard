@@ -2501,6 +2501,31 @@ static void pShow( const char *when, const char *what, ObjectID id )
 		ai->isIdle() ? " idle" : "", g ? (int)g->getID() : 0, gp ? gp->x : -1.0f, gp ? gp->y : -1.0f, o->getPosition()->x, o->getPosition()->y,
 		(int)ai->isMoving(), sa ? (int)sa->gxTargetID() : -1 );
 }
+/// The hidden spot nearest to the middle of the map that no earlier one is close to: all of 5 x 5 points around it out of sight.
+static Coord3D pHidden( Int player )
+{
+	static std::vector<Coord3D> used;
+	Region3D e; TheTerrainLogic->getExtent( &e );
+	const Real mx = ( e.lo.x + e.hi.x ) / 2, my = ( e.lo.y + e.hi.y ) / 2;
+	Coord3D best = { mx, my, 0 }; Real bestD = 1e20f;
+	for( Real x = e.lo.x + 300; x < e.hi.x - 300; x += 100 )
+		for( Real y = e.lo.y + 300; y < e.hi.y - 300; y += 100 )
+		{
+			const Real d = ( x - mx ) * ( x - mx ) + ( y - my ) * ( y - my );
+			Bool ok = d < bestD;
+			for( size_t u = 0; ok && u < used.size(); ++u )
+				ok = fabs( used[u].x - x ) + fabs( used[u].y - y ) > 500;
+			for( Int i = -2; ok && i <= 2; ++i )
+				for( Int j = -2; ok && j <= 2; ++j )
+				{
+					const Coord3D c = { x + i * 60, y + j * 60, 0 };
+					ok = ThePartitionManager->getShroudStatusForPlayer( player, &c ) != CELLSHROUD_CLEAR;
+				}
+			if( ok ) { best.x = x; best.y = y; bestD = d; }
+		}
+	used.push_back( best );
+	return best;
+}
 static void pAll( const char *when )
 {
 	pShow( when, "tank1->A", s_pT1 ); pShow( when, "tank2->gone B", s_pT2 ); pShow( when, "lotus->E", s_pL ); pShow( when, "chinook->D", s_pC ); pShow( when, "jet->gone B", s_pJ );
@@ -2509,7 +2534,7 @@ static void pAll( const char *when )
 static void gxFogProbe()
 {
 	static Int n = -1;
-	if( getenv( "GX_FOGPROBE" ) == nullptr || !TheGameLogic->isInGame() || TheGameLogic->isInShellGame() )
+	if( getenv( "XX_FOGPROBE" ) == nullptr || !TheGameLogic->isInGame() || TheGameLogic->isInShellGame() )
 		return;
 	++n;
 	Player *me = ThePlayerList->getLocalPlayer();
@@ -2532,10 +2557,10 @@ static void gxFogProbe()
 		if( ( o = pNew( "ChinaInfantryBlackLotus", me, c ) ) != nullptr ) s_pL = o->getID(); c.y += 40;
 		if( ( o = pNew( "AmericaVehicleChinook", me, c ) ) != nullptr ) s_pC = o->getID(); c.y += 40;
 		if( ( o = pNew( "AmericaVehicleComanche", me, c ) ) != nullptr ) s_pJ = o->getID();
-		if( ( o = pNew( "ChinaPowerPlant", foe, away ) ) != nullptr ) s_pA = o->getID(); away.x += away.x > h.x ? -200 : 200;
-		if( ( o = pNew( "ChinaPowerPlant", foe, away ) ) != nullptr ) s_pB = o->getID(); away.x += away.x > h.x ? -200 : 200;
-		if( ( o = pNew( "ChinaPowerPlant", foe, away ) ) != nullptr ) s_pE = o->getID(); away.x += away.x > h.x ? -200 : 200;
-		if( ( o = pNew( "SupplyWarehouse", ThePlayerList->getNeutralPlayer(), away ) ) != nullptr ) s_pD = o->getID();
+		if( ( o = pNew( "ChinaPowerPlant", foe, pHidden( me->getPlayerIndex() ) ) ) != nullptr ) s_pA = o->getID(); away.x += away.x > h.x ? -200 : 200;
+		if( ( o = pNew( "ChinaPowerPlant", foe, pHidden( me->getPlayerIndex() ) ) ) != nullptr ) s_pB = o->getID(); away.x += away.x > h.x ? -200 : 200;
+		if( ( o = pNew( "ChinaPowerPlant", foe, pHidden( me->getPlayerIndex() ) ) ) != nullptr ) s_pE = o->getID(); away.x += away.x > h.x ? -200 : 200;
+		if( ( o = pNew( "SupplyWarehouse", ThePlayerList->getNeutralPlayer(), pHidden( me->getPlayerIndex() ) ) ) != nullptr ) s_pD = o->getID();
 		fprintf( stderr, "[PROBE] f=%u player %d (type %d) foe %d; A %d B %d E %d D %d\n", TheGameLogic->getFrame(), me->getPlayerIndex(), (int)me->getPlayerType(), foe->getPlayerIndex(), (int)s_pA, (int)s_pB, (int)s_pE, (int)s_pD );
 	}
 	const ObjectID ids[4] = { s_pA, s_pB, s_pE, s_pD };

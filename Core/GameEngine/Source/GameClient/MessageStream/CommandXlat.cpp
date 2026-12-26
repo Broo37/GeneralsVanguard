@@ -106,6 +106,9 @@
 #include "Common/GXKickTicket.h"
 #include "GameClient/GXKick.h"
 #include "GameClient/GXPickProbe.h"
+#if RTS_ZEROHOUR
+#include "GameClient/GXPhotoMode.h"	// GeneralsX: photo mode takes its own pictures
+#endif
 #include "GameClient/GXAimCircle.h"
 #include "GameClient/GXAttackAlert.h"
 #include "GameClient/GXRecorder.h"

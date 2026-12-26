@@ -134,6 +134,7 @@
 #include "GameClient/GXObjectives.h"		// the objective list: a mission's captions, kept
 #include "GameClient/GXPhotoMode.h"			// photo mode: the free camera without the interface
 #include "GameClient/GXHostCamera.h"
+#include "Common/GameEngine.h"
 #include "GameClient/Keyboard.h"
 #include "GameClient/GXGirl.h"				// faction girls: her face on warnings, notes and special moments
 #include "GameLogic/VictoryConditions.h"

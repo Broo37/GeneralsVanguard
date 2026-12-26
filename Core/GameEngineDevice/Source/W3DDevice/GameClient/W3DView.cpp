@@ -90,6 +90,7 @@
 #include "GameLogic/AI.h"			///< For AI debug (yes, I'm cheating for now)
 #include "GameLogic/AIPathfind.h"			///< For AI debug (yes, I'm cheating for now)
 #include "GameLogic/ExperienceTracker.h"
+#include "GameLogic/Damage.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/BodyModule.h"
@@ -1366,12 +1367,20 @@ static void xxDo(const std::string &line)
 			if (SpecialPowerModuleInterface *sp = (*m)->getSpecialPower())
 				sp->startPowerRecharge();
 	}
-	else if (cmd == "make")
+	else if (cmd == "make" || cmd == "foe")	// foe: for the first enemy player
 	{
 		sscanf(rest, "%127s %f %f %f", s, &a, &b, &d);
 		const ThingTemplate *tt = TheThingFactory->findTemplate(s);
 		if (tt == nullptr) { fprintf(stderr, "[PROBE] no template %s\n", s); return; }
-		Object *o = TheThingFactory->newObject(tt, ThePlayerList->getLocalPlayer()->getDefaultTeam());
+		Player *owner = ThePlayerList->getLocalPlayer();
+		if (cmd == "foe")
+			for (Int i = 0; i < ThePlayerList->getPlayerCount(); ++i)
+				if (ThePlayerList->getLocalPlayer()->getRelationship(ThePlayerList->getNthPlayer(i)->getDefaultTeam()) == ENEMIES)
+				{
+					owner = ThePlayerList->getNthPlayer(i);
+					break;
+				}
+		Object *o = TheThingFactory->newObject(tt, owner->getDefaultTeam());
 		Coord3D w; w.x = a; w.y = b; w.z = TheTerrainLogic->getGroundHeight(a, b);
 		o->setPosition(&w);
 		o->setOrientation(d);
@@ -1423,6 +1432,27 @@ static void xxDo(const std::string &line)
 		for (Int i = (Int)a; i <= (Int)b && i < (Int)s_xxMade.size(); ++i)
 			if (Object *o = TheGameLogic->findObjectByID(s_xxMade[i]))
 				o->kill();
+	}
+	else if (cmd == "boom")		// first last x y: blown up from that spot
+	{
+		float y = 0;
+		sscanf(rest, "%f %f %f %f", &a, &b, &d, &y);
+		for (Int i = (Int)a; i <= (Int)b && i < (Int)s_xxMade.size(); ++i)
+			if (Object *o = TheGameLogic->findObjectByID(s_xxMade[i]))
+			{
+				DamageInfo hit;
+				hit.in.m_damageType = DAMAGE_EXPLOSION;
+				hit.in.m_deathType = DEATH_EXPLODED;
+				hit.in.m_sourceID = INVALID_ID;
+				hit.in.m_amount = 100000.0f;
+				hit.in.m_shockWaveAmount = 30.0f;
+				hit.in.m_shockWaveRadius = 100.0f;
+				hit.in.m_shockWaveTaperOff = 0.5f;
+				hit.in.m_shockWaveVector.x = o->getPosition()->x - d;
+				hit.in.m_shockWaveVector.y = o->getPosition()->y - y;
+				hit.in.m_shockWaveVector.z = 0.0f;
+				o->attemptDamage(&hit);
+			}
 	}
 	else if (cmd == "remove")		// gone without dying
 	{

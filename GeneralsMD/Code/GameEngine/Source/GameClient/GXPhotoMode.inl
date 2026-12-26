@@ -12,6 +12,8 @@
 #include "GameLogic/GXFootRule.h"
 #include "GameLogic/GXPlaySoldier.h"
 #include "GameLogic/TerrainLogic.h"
+#include "Common/DrawModule.h"
+#include "WWMath/obbox.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/BodyModule.h"
 
@@ -408,6 +410,28 @@ static Bool gxEyesOwnModelAway( const Object *obj )
 	return obj->isKindOf( KINDOF_INFANTRY ) || obj->isKindOf( KINDOF_AIRCRAFT );
 }
 
+/// How tall it looks. One whose gun cannot turn has it, or its rider, right in front of the eyes: those sit over the model there,
+/// which is higher than the size the match counts with.
+static Real gxEyesTall( const Object *obj, Real feet )
+{
+	const Real tall = obj->getGeometryInfo().getMaxHeightAbovePosition();
+	const AIUpdateInterface *ai = obj->getAIUpdateInterface();
+	if (ai == nullptr || !obj->isKindOf( KINDOF_VEHICLE ) || obj->isKindOf( KINDOF_AIRCRAFT ))
+		return tall;
+	const WhichTurretType turret = ai->getWhichTurretForCurWeapon();
+	if (turret != TURRET_INVALID && ai->getTurretTurnRate( turret ) > 0.0f)
+		return tall;
+	DrawModule **draw = obj->getDrawable()->getDrawModules();
+	const ObjectDrawInterface *model = draw != nullptr && *draw != nullptr ? (*draw)->getObjectDrawInterface() : nullptr;
+	OBBoxClass box;
+	if (model == nullptr || !model->clientOnly_getRenderObjBoundBox( &box ))
+		return tall;
+	Vector3 half;
+	box.Compute_Axis_Aligned_Extent( &half );
+	const Real top = box.Center.Z + half.Z - feet;
+	return top < tall ? tall : top > tall + 12.0f ? tall + 12.0f : top;
+}
+
 Bool gxEyesSeat( Coord3D *eye, Real *heading, Bool *other )
 {
 	using namespace GXPhoto;
@@ -419,7 +443,7 @@ Bool gxEyesSeat( Coord3D *eye, Real *heading, Bool *other )
 	const Vector3 feet = drawn.Get_Translation();
 	eye->x = feet.X;
 	eye->y = feet.Y;
-	eye->z = feet.Z + GXEyesRule::eyeHeight( obj->getGeometryInfo().getMaxHeightAbovePosition(), obj->isKindOf( KINDOF_INFANTRY ),
+	eye->z = feet.Z + GXEyesRule::eyeHeight( gxEyesTall( obj, feet.Z ), obj->isKindOf( KINDOF_INFANTRY ),
 		obj->isKindOf( KINDOF_AIRCRAFT ) );
 	*heading = drawn.Get_Z_Rotation();
 	*other = obj->getID() != s_seen;

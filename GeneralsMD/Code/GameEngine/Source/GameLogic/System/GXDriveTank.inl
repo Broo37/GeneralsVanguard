@@ -6,14 +6,15 @@
 namespace GXFoot
 {
 
-/// Tracks and wheels. Not what must unfold before it shoots, and not what drives itself all the time.
+/// Tracks and wheels. Not what must unfold before it shoots, and not what drives itself all the time. A DRONE may be: some mods
+/// call their biggest tanks that, so that no sniper takes the crew. What follows another unit is not.
 static Bool canDrive( const Object *unit )
 {
-	if (!unit->isKindOf( KINDOF_VEHICLE ) || unit->isKindOf( KINDOF_AIRCRAFT ) || unit->isKindOf( KINDOF_BOAT ) || unit->isKindOf( KINDOF_DRONE )
-		|| unit->isKindOf( KINDOF_DOZER ) || unit->isKindOf( KINDOF_HARVESTER ) || unit->getPhysics() == nullptr)
+	if (!unit->isKindOf( KINDOF_VEHICLE ) || unit->isKindOf( KINDOF_AIRCRAFT ) || unit->isKindOf( KINDOF_BOAT )
+		|| unit->isKindOf( KINDOF_IMMOBILE ) || unit->isKindOf( KINDOF_DOZER ) || unit->isKindOf( KINDOF_HARVESTER ) || unit->getPhysics() == nullptr)
 		return FALSE;
-	static const NameKeyType unfolds = NAMEKEY( "DeployStyleAIUpdate" );
-	if (unit->findUpdateModule( unfolds ) != nullptr)
+	static const NameKeyType unfolds = NAMEKEY( "DeployStyleAIUpdate" ), follows = NAMEKEY( "SlavedUpdate" );
+	if (unit->findUpdateModule( unfolds ) != nullptr || unit->findUpdateModule( follows ) != nullptr)
 		return FALSE;
 	const AIUpdateInterface *ai = unit->getAIUpdateInterface();
 	const Locomotor *loco = ai != nullptr ? ai->getCurLocomotor() : nullptr;
@@ -271,7 +272,7 @@ static void aim( Object *unit )
 		const Real still = turret != nullptr ? turret->getTurretAngle() : 0.0f;
 		s.faceOff = stdAngleDiff( off, still );
 		s.onTarget = GXDriveRule::onTarget( s.faceOff, weapon->getTemplate()->getAimDelta() );
-		s.face = (s.buttons & GXFootRule::FIRE) != 0 && !s.onTarget;
+		s.face = (s.buttons & GXFootRule::FIRE) != 0 && fabsf( s.faceOff ) > 0.005f;
 		return;
 	}
 	Bool high = TRUE;

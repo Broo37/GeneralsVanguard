@@ -1,7 +1,7 @@
 // GXIdleJets.h
 // GeneralsX: the ready-aircraft key (Ctrl+J, MetaEvent.cpp): selects the player's next aircraft that waits for an order and
-// can fight, and looks at it. A jet counts while it stands on the ground loaded; a helicopter also while it hovers. Client
-// side only: the selection goes out as a click's does. The idea is l3aback's (GeneralsGameCode fork, GPL-3.0).
+// can fight, and looks at it. A jet counts while it stands on the ground loaded, anything that hovers (a helicopter, an
+// airship, Chaos's flying tanks) whenever it has no order. Client side only: the selection goes out as a click's does. The idea is l3aback's (GeneralsGameCode fork, GPL-3.0).
 //
 // Included by MetaEvent.cpp alone.
 
@@ -24,11 +24,16 @@ static void gxFindIdleJet( Object *obj, void *userData )
 	if (obj == nullptr || obj->isEffectivelyDead() || obj->isDisabled() || obj->isContained() || !obj->isLocallyControlled()
 		|| obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) || obj->getDrawable() == nullptr || !obj->getDrawable()->isSelectable())
 		return;
-	const AIUpdateInterface *ai = obj->getAIUpdateInterface();
-	const JetAIUpdate *jet = ai != nullptr ? ai->getJetAIUpdate() : nullptr;
-	if (jet == nullptr || !jet->isIdle() || jet->isReloading() || jet->isOutOfSpecialReloadAmmo())
+	if (!obj->isKindOf( KINDOF_AIRCRAFT ) || !obj->isKindOf( KINDOF_CAN_ATTACK ) || obj->isKindOf( KINDOF_DRONE ))
 		return;
-	if (obj->isSignificantlyAboveTerrain() && !obj->isKindOf( KINDOF_PRODUCED_AT_HELIPAD ))
+	const AIUpdateInterface *ai = obj->getAIUpdateInterface();
+	if (ai == nullptr || !ai->isIdle())
+		return;
+	const Bool hovers = obj->isKindOf( KINDOF_PRODUCED_AT_HELIPAD );	// not all of these have a jet's AI: a Comanche in Chaos has a Chinook's
+	const JetAIUpdate *jet = ai->getJetAIUpdate();
+	if (jet == nullptr ? !hovers : ( jet->isReloading() || jet->isOutOfSpecialReloadAmmo() ))
+		return;
+	if (!hovers && obj->isSignificantlyAboveTerrain())
 		return;	// a jet in the air without an order is on its way home
 	static_cast<std::vector<Object *> *>( userData )->push_back( obj );
 }

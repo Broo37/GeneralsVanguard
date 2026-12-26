@@ -1338,7 +1338,7 @@ static void gxWriteKeyList(const MetaMapRec *first)
 		{ "GXLoadUpKey", s_gxLoadUp.key, s_gxLoadUp.mods, "Load up", "The selected soldiers get into the nearest transports. Select transports too and they come to the soldiers." },
 #if RTS_ZEROHOUR
 		{ "GXPhotoModeKey", s_gxPhotoKey.key, s_gxPhotoKey.mods, "Photo mode", "The interface goes, the battle stands still and the camera flies free. F12 takes the picture, Esc goes back." },
-		{ "GXIdleAircraftKey", s_gxIdleJet.key, s_gxIdleJet.mods, "Next ready aircraft", "Selects a parked jet that is loaded and has nothing to do, or a helicopter without an order. Again: the next one." },
+		{ "GXIdleAircraftKey", s_gxIdleJet.key, s_gxIdleJet.mods, "Next ready aircraft", "Selects a parked jet that is loaded and has nothing to do, or anything that hovers and has no order. Again: the next one." },
 #endif
 		{ "GXRemasteredKey", s_gxRemastered.mods != NONE ? s_gxRemastered.key : MK_NONE, s_gxRemastered.mods, "Remastered graphics on or off", "" },
 #if RTS_ZEROHOUR

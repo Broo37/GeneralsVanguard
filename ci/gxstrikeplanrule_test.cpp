@@ -39,6 +39,10 @@ int main()
 	CHECK( shotsFor( 400, 100 ) == 4 && shotsFor( 401, 100 ) == 5 && shotsFor( 1, 100 ) == 1 && shotsFor( 300, 0.1f * 1000 ) == 3 );
 	CHECK( shotsFor( 100, 0 ) == 0 && shotsFor( 0, 100 ) == 0 );
 
+	// a gun misses a part, a missile does not; the tank of 400 took 15 shots of 28 and lived (Laser Stealth Fighter, seen in the game)
+	CHECK( counted( 100, 4 ) == 100 && counted( 0.5f, 4 ) == 0 && counted( 1.0f, 60 ) == 0 );
+	CHECK( shotsFor( 400, counted( 28, 60 ) ) >= 21 && shotsFor( 400, counted( 28, 60 ) ) <= 23 );
+
 	// who is first
 	CHECK( rank( true, false, false, false ) < rank( false, true, true, false ) );
 	CHECK( rank( false, true, true, false ) < rank( false, false, true, false ) );

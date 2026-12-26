@@ -103,7 +103,7 @@ static PathfindCell *cellOf( const Object &unit, PathfindCell *from, const Coord
 	if (!there)
 		return to;
 	const Real dx = next.x - at.x, dy = next.y - at.y, length = sqrtf( dx * dx + dy * dy );
-	for (Int i = 1; i <= 2 && here == there && length > 0.0f; ++i)
+	for (Int i = 1; i <= 6 && here == there && length > 0.0f; ++i)		// the bank under a bridge is free ground for a while
 	{
 		const Real ahead = i * PATHFIND_CELL_SIZE_F / length;
 		const Coord3D further = { next.x + dx * ahead, next.y + dy * ahead, next.z };

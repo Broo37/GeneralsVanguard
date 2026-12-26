@@ -1058,6 +1058,28 @@ static void gxPhotoLook()
 }
 #endif
 
+#if RTS_ZEROHOUR
+/// What the middle of the picture is on: the nearest unit, building or piece of ground from the soldier on, `back` ahead of
+/// the camera. Only what the last picture showed, so nothing hidden and nothing in the fog.
+static void gxPlayPoint(Real back)
+{
+	Real dir[3];
+	GXPhotoRule::forwardOf(s_gxPhoto, dir);
+	const Vector3 ahead(dir[0], dir[1], dir[2]);
+	const Vector3 from = Vector3(s_gxPhoto.x, s_gxPhoto.y, s_gxPhoto.z) + ahead * back;
+	LineSegClass line;
+	line.Set(from, from + ahead * 3000.0f);
+	CastResultStruct result;
+	RayCollisionTestClass ray(line, &result, COLL_TYPE_ALL, false, false);
+	const DrawableInfo *info = nullptr;
+	if (W3DDisplay::m_3DScene->castRay(ray, false, (Int)(PICK_TYPE_TERRAIN | PICK_TYPE_ALL_DRAWABLES)) && ray.CollidedRenderObj != nullptr)
+		info = (const DrawableInfo *)ray.CollidedRenderObj->Get_User_Data();
+	const Vector3 &end = ray.Ray.Get_P1();
+	const Coord3D spot = { end.X, end.Y, end.Z };
+	gxPlayAim(info != nullptr ? info->m_drawable : nullptr, spot, s_gxPhoto.heading);
+}
+#endif
+
 Bool W3DView::gxPhotoFrame()
 {
 #if RTS_ZEROHOUR
@@ -1110,10 +1132,15 @@ Bool W3DView::gxPhotoFrame()
 		{
 			if (other)
 				GXEyesRule::lookAhead(s_gxPhoto, s_gxEyesFollowed, heading);
-			GXEyesRule::turnAlong(s_gxPhoto, s_gxEyesFollowed, heading, seconds);
+			if (gxPlayOn())
+				s_gxEyesFollowed = heading;		// the soldier turns with the player, not the other way round
+			else
+				GXEyesRule::turnAlong(s_gxPhoto, s_gxEyesFollowed, heading, seconds);
 			GXEyesRule::sit(s_gxPhoto, eye.x, eye.y, eye.z, back);
 			if (back > 0.0f)
 				GXPhotoRule::keepOver(s_gxPhoto, TheTerrainLogic->getGroundHeight(s_gxPhoto.x, s_gxPhoto.y));
+			if (gxPlayAsks())
+				gxPlayPoint(back);
 		}
 		return TRUE;
 	}

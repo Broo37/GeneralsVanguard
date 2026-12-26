@@ -55,6 +55,7 @@
 #include "GameLogic/AI.h"
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/GXPatrolRule.h"	// GeneralsX: patrol routes
+#include "GameLogic/GXPlaySoldier.h"	// GeneralsX: play a soldier
 #include "GameLogic/Locomotor.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/BodyModule.h"
@@ -3687,8 +3688,8 @@ Bool AIUpdateInterface::isMoving() const
  */
 void AIUpdateInterface::privateMoveAwayFromUnit( Object *unit, CommandSourceType cmdSource )
 {
-	// the dead don't listen very well
-	if (isAiInDeadState() || (getObject()->isMobile() == FALSE) || !isAllowedToMoveAwayFromUnit())
+	// the dead don't listen very well, nor does the soldier the player walks (GeneralsX)
+	if (isAiInDeadState() || (getObject()->isMobile() == FALSE) || !isAllowedToMoveAwayFromUnit() || gxFootControls( getObject()->getID() ))
 	{
 		return;
 	}
@@ -3963,6 +3964,8 @@ void AIUpdateInterface::privateForceAttackObject( Object *victim, Int maxShotsTo
 //-----------------------------------------------------------------------------------------
 void AIUpdateInterface::privateGuardRetaliate( Object *victim, const Coord3D *pos, Int maxShotsToFire, CommandSourceType cmdSource )
 {
+	if (cmdSource == CMD_FROM_AI && gxFootControls( getObject()->getID() ))
+		return;	// GeneralsX: the player shoots for it
 	if (!victim) {
 		return;
 	}
@@ -5049,6 +5052,8 @@ Bool AIUpdateInterface::canAutoAcquireWhileStealthed() const
 Object* AIUpdateInterface::getNextMoodTarget( Bool calledByAI, Bool calledDuringIdle, PartitionFilter *extraFilter )
 {
 	Object *obj = getObject();
+	if (gxFootControls( obj->getID() ))
+		return nullptr;	// GeneralsX: the player shoots for it
 
 	// if we're dead, we can't attack
 	if (obj->isEffectivelyDead())

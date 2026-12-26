@@ -26,6 +26,12 @@ extern Real gxEyesBack( Real spin );					///< the wheel in, how far behind the u
 extern Bool gxEyesCloser();										///< the right button is held
 extern const Drawable *gxEyesHidden();				///< the unit whose own model would be in the way, nullptr if none
 
+// Play a soldier (GameLogic/GXPlaySoldier.h): E in a soldier's eyes, the keys walk it and the left button shoots.
+extern Bool gxPlayOn();
+extern Bool gxPlayAsks();											///< once per tick of the match: what is in the middle of the picture?
+extern void gxPlayAim( const Drawable *hit, const Coord3D &spot, Real heading );	///< the answer; sends the tick's order
+extern const Drawable *gxPlayOwn();						///< the played soldier, never what it points at itself
+
 extern Bool gxEyesKeyIs( Int key, Int state );			///< MetaEvent.cpp: the key of the unit's eyes
 extern Bool gxPhotoKeyIs( Int key, Int state );			///< MetaEvent.cpp: the photo mode key itself
 extern Bool gxPhotoShotKeyIs( Int key, Int state );	///< MetaEvent.cpp: a screenshot key

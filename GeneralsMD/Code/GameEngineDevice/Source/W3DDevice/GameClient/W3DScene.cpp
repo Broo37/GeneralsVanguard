@@ -413,6 +413,7 @@ Bool RTS3DScene::castRay(RayCollisionTestClass & raytest, Bool testAll, Int coll
 	tempRayTest.CheckTranslucent = true;
 
 	RefRenderObjListIterator it(&RenderList);
+	const Drawable *const gxOwn = gxPlayOwn();	// GeneralsX: the soldier the player plays never points at itself (GXPhotoMode.h)
 
 	// select the first object
 	it.First();
@@ -422,6 +423,8 @@ Bool RTS3DScene::castRay(RayCollisionTestClass & raytest, Bool testAll, Int coll
 		// get the render object
 		RenderObjClass * robj = it.Peek_Obj();
 		it.Next();
+		if (gxOwn != nullptr && robj->Get_User_Data() != nullptr && ((const DrawableInfo *)robj->Get_User_Data())->m_drawable == gxOwn)
+			continue;
 
 		// only intersect if it was visible or if we must test all
 		if(robj->Get_Collision_Type() & collisionType && (testAll || robj->Is_Really_Visible()))

@@ -2202,7 +2202,7 @@ void PathfindCell::setPosUnit(ObjectID unitID, const ICoord2D &pos )
 /**
  * Return the relevant obstacle ID.
  */
-inline ObjectID PathfindCell::getObstacleID() const
+ObjectID PathfindCell::getObstacleID() const
 {
 #if RETAIL_COMPATIBLE_PATHFINDING_ALLOCATION
 	if (s_useFixedPathfinding) {

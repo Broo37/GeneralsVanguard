@@ -6130,6 +6130,9 @@ static Bool isSystemMessage( const GameMessage *msg )
 		case GameMessage::MSG_GX_VOTEKICK_START:
 		case GameMessage::MSG_GX_VOTEKICK_CAST:
 			return TRUE;
+		// GeneralsX: the played soldier is let go when a scene takes the input away: that order must get through
+		case GameMessage::MSG_GX_PLAY_SOLDIER:
+			return TRUE;
 #endif
 
 		// A KICK's surrender is a system message: the in-match kick appends one from the engine, and the no-input gate

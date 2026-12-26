@@ -29,7 +29,6 @@ namespace
 const int MAX_WRECKS = 96;	// cap: wrecks watched at once (more are simply drawn as the game draws them)
 const int MAX_FX_WRECKS = 16;	// cap: wrecks with embers / smoke at once
 const float LINGER_SECONDS = 6.0f;	// the smoke wisp over the scorched patch after the wreck is gone
-const float kBudget = 0.60f;	// no new embers / smoke when the scene holds more than this share of the particle cap
 const float kStrength = 1.0f;
 
 struct Wreck
@@ -73,7 +72,9 @@ bool particleBudgetOk()
 	if (TheParticleSystemManager == nullptr || TheGlobalData == nullptr)
 		return false;
 	const Int maxCount = TheGlobalData->m_maxParticleCount;
-	return maxCount > 0 && (float)TheParticleSystemManager->getParticleCount() <= kBudget * (float)maxCount;
+	// GeneralsX: was 60 % of the cap, which a big base holds all match long. The engine keeps the cap itself, and
+	// MAX_FX_WRECKS keeps these few.
+	return maxCount > 0;
 }
 
 ParticleSystem* startSystem(const char* const* names, const Coord3D& pos, ParticleSystemID& id)

@@ -171,8 +171,8 @@ const ParticleSystemTemplate* findFirst(const char* const* names)
 // Reads client-only counters; the logic never sees particles.
 const float kBudgetMinor = 0.55f;	// dust, smoke trails, fire on the landed turret
 const float kBudgetBlast = 0.70f;	// secondary blasts, cook-off flame
-// GeneralsX: was 0.80. A big base holds the count at the cap all match long, so no vehicle ever burned there. The engine keeps
-// the cap itself (it drops the oldest lesser particles), and MAX_ACTIVE_DEATHS keeps these few.
+// GeneralsX: was 0.80. A big base holds the count at the cap all match long, so no vehicle ever burned there. They get
+// a high priority too (startSystem): at the cap the engine drops the oldest lesser particles for them. MAX_ACTIVE_DEATHS keeps them few.
 const float kBudgetWreck = 1.00f;	// fire + smoke on the wreck (the main effect): always
 int s_budgetSkips = 0;
 
@@ -201,6 +201,8 @@ ParticleSystemID startSystem(const char* const* names, const Coord3D& pos, float
 	ParticleSystem* sys = TheParticleSystemManager->createParticleSystem(tmpl);
 	if (sys == nullptr)
 		return INVALID_PARTICLE_SYSTEM_ID;
+	if (share >= 1.0f)
+		sys->setPriority(CRITICAL);
 	sys->setPosition(&pos);
 	sys->setSaveable(FALSE);	// never in save games
 	return sys->getSystemID();

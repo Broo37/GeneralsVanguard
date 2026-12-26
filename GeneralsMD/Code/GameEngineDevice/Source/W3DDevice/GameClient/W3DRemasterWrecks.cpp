@@ -72,8 +72,8 @@ bool particleBudgetOk()
 	if (TheParticleSystemManager == nullptr || TheGlobalData == nullptr)
 		return false;
 	const Int maxCount = TheGlobalData->m_maxParticleCount;
-	// GeneralsX: was 60 % of the cap, which a big base holds all match long. The engine keeps the cap itself, and
-	// MAX_FX_WRECKS keeps these few.
+	// GeneralsX: was 60 % of the cap, which a big base holds all match long. They get a high priority
+	// instead (startSystem), and MAX_FX_WRECKS keeps them few.
 	return maxCount > 0;
 }
 
@@ -90,6 +90,7 @@ ParticleSystem* startSystem(const char* const* names, const Coord3D& pos, Partic
 	ParticleSystem* sys = TheParticleSystemManager->createParticleSystem(tmpl);
 	if (sys == nullptr)
 		return nullptr;
+	sys->setPriority(CRITICAL);
 	sys->setPosition(&pos);
 	sys->setSaveable(FALSE);	// never in save games
 	id = sys->getSystemID();

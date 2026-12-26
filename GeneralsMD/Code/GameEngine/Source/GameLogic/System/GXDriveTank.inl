@@ -177,7 +177,8 @@ static void drive( Object *unit )
 	s.across = sqrtf( mx * mx + my * my );
 	s.at = at;
 
-	if (now.x != at.x || now.y != at.y || now.z != at.z || s.turn != 0.0f)
+	// at an even speed the physics has put it exactly there already, but its layer and its goal are still to be told
+	if (s.across > 0.0f || now.x != at.x || now.y != at.y || now.z != at.z || s.turn != 0.0f || layer != unit->getLayer())
 	{
 		Matrix3D transform( true );
 		transform.Rotate_Z( sinYaw, cosYaw );

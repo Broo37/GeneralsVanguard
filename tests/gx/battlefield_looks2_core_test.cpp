@@ -132,6 +132,9 @@ int main()
 		CHECK( project( 100.0f, 100.0f, 50.0f, 0.0f, -1000.0f, 100.0f, 2000.0f, 1.0f, gx, gy ) && gx > 100.0f && fabsf( gy - 100.0f ) < 0.01f );	// away from the sun
 		CHECK( spotAlpha( 1.0f, 30.0f, 50.0f, 1.0f ) <= SPOT_ALPHA_MAX + 0.001f );
 		CHECK( spotAlpha( 0.01f, 30.0f, 50.0f, 1.0f ) < 0.001f );
+		CHECK( crowdShare( 0.2f ) == 1.0f );				// one plume keeps its shadow
+		CHECK( crowdShare( 3.0f ) * 3.0f <= PLACE_ALPHA_MAX + 0.001f );	// a big fight never paints the ground black
+		CHECK( reachOf( 0.0f, 20.0f ) == 1.0f && reachOf( 400.0f, 20.0f ) == 0.0f && reachOf( 1.0f, 0.0f ) == 0.0f );
 		CHECK( spotPicture( 0.0f, 0.0f ) == 0.0f && spotPicture( 0.5f, 0.5f ) > 0.9f );
 	}
 

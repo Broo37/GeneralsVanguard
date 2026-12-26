@@ -178,6 +178,20 @@ int W3DRemasterSmokeShadow_Fill(const float boxCenter[3], const float boxExtent[
 		systems += any ? 1 : 0;
 	}
 
+	static float share[ZHRSmokeShadow::MAX_SPOTS];		// at most 280 spots, so every pair is cheap enough
+	for (int i = 0; i < n; ++i)
+	{
+		float here = 0.0f;
+		for (int j = 0; j < n; ++j)
+		{
+			const float dx = pos[i].X - pos[j].X, dy = pos[i].Y - pos[j].Y;
+			here += rgba[j].W * ZHRSmokeShadow::reachOf(dx * dx + dy * dy, sizes[j]);
+		}
+		share[i] = ZHRSmokeShadow::crowdShare(here);
+	}
+	for (int i = 0; i < n; ++i)
+		rgba[i].W *= share[i];
+
 	++s_frames;
 	s_spotsTotal += (unsigned int)n;
 	if (s_mode == 2 && TheGameLogic != nullptr)

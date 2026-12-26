@@ -53,7 +53,7 @@ static Int gxSmoothFog()
 	static Int s_on = -1;
 	if (s_on < 0)
 	{
-		s_on = gxLooksSetting("SmoothFog", 3);
+		s_on = gxLooksSetting("SmoothFog", 2);
 		s_on = s_on < 0 ? 0 : (s_on > 3 ? 3 : s_on);
 	}
 	return s_on;

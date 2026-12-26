@@ -5751,9 +5751,9 @@ static void drawObjectives()
 	DisplayString *sum = txt( "obj.sum", 0, 12, FALSE, (long long)missions * 1000000 + open * 1000 + notes, [missions, open, notes]() {
 		UnicodeString u;
 		if (missions > 0)
-			u.format( L"%d open  \x00B7  %d notes", open, notes );
+			u.format( L"%d open  \x00B7  %d %ls", open, notes, notes == 1 ? L"note" : L"notes" );
 		else
-			u.format( L"%d notes", notes );
+			u.format( L"%d %ls", notes, notes == 1 ? L"note" : L"notes" );
 		return u;
 	} );
 	putR( sum, tab.x + tab.w - pad, tab.y + (tab.h - th( 12 )) / 2, label() );

@@ -126,6 +126,7 @@ protected:
 	Bool m_srcDirty;						///<sysmem shroud written since the last copy to m_pDstTexture
 	RECT m_lastCopiedRect;					///<source rect of the last copy to m_pDstTexture
 	W3DShroudLevel m_boderShroudLevel;			///<color used to clear the shroud border
+	Bool m_gxBorderShown = FALSE;			///<GeneralsX: the border is drawn as plain ground now (photo mode, a unit's eyes)
 	W3DShroudLevel *m_finalFogData;			///<copy of logical shroud in an easier to access array.
 	W3DShroudLevel *m_currentFogData;		///<copy of intermediate logical shroud while it's interpolated.
 	// GeneralsX: Retail's compiled-out DO_FOG_INTERPOLATION as a client option (W3DShroud::init).

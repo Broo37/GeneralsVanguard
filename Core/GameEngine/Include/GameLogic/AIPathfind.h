@@ -527,7 +527,7 @@ public:
 	inline ObjectID getGoalAircraft() const {ObjectID id = m_info?m_info->m_goalAircraftID:INVALID_ID; return id;}
 	inline ObjectID getPosUnit() const {ObjectID id = m_info?m_info->m_posUnitID:INVALID_ID; return id;}
 
-	inline ObjectID getObstacleID() const;
+	ObjectID getObstacleID() const;	// GeneralsX: not inline, GXPlaySoldier.inl asks too
 
 #if RTS_ZEROHOUR
 	void setLayer( PathfindLayerEnum layer ) { gxLineNoteGlobal(); m_layer = layer; }	///< set the cell layer

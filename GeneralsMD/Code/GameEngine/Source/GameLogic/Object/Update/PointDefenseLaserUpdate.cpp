@@ -266,6 +266,11 @@ Object* PointDefenseLaserUpdate::scanClosestTarget()
 
 	for( Object *other = iter->first(); other; other = iter->next() )
 	{
+		// GeneralsX: a missile another laser already shot down stays in the world until its death is over: this laser fired
+		// at it again while a live one flew past. Found and fixed by Stubbjax (TheSuperHackers/GeneralsGameCode PR 3820).
+		if( other->isEffectivelyDead() )
+			continue;
+
 		if( other->isAnyKindOf( data->m_primaryTargetKindOf ) )
 		{
 			//Primary target type

@@ -342,6 +342,8 @@ private:
 	void updateCameraTransform(); ///< update the transform matrix of m_3DCamera, based on m_pos & m_angle
 	void updateCameraClipPlanes(const Matrix3D &transform);
 	void setCameraTransform(const Matrix3D &transform);
+	Bool gxPhotoFrame();	///< GeneralsX: photo mode (GXPhotoMode.h): starts, flies and ends the free camera; is it up?
+	void gxPhotoAim();		///< ...and puts the picture where it looks
 	void buildCameraPosition(Vector3 &sourcePos, Vector3 &targetPos);
 	void buildCameraTransform(Matrix3D *transform, const Vector3 &sourcePos, const Vector3 &targetPos); ///< calculate (but do not set) the transform matrix of m_3DCamera, based on m_pos & m_angle
 	Bool zoomCameraToDesiredHeight();

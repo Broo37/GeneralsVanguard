@@ -45,6 +45,7 @@
 #include "GameClient/CommandXlat.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/GXShortcutPower.h"
+#include "GameClient/GXEvacuate.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/Eva.h"
 #include "GameClient/GameClient.h"
@@ -804,8 +805,7 @@ CBCommandStatus ControlBar::processCommandUI( GameWindow *control,
 			TheInGameUI->setGUICommand( nullptr );
 
 			if (BitIsSet(commandButton->getOptions(), NEED_TARGET_POS) == FALSE) {
-				pickAndPlayUnitVoiceResponse( TheInGameUI->getAllSelectedDrawables(), GameMessage::MSG_EVACUATE );
-				TheMessageStream->appendMessage( GameMessage::MSG_EVACUATE );
+				gxEvacuateSelected();
 			}
 
 			break;

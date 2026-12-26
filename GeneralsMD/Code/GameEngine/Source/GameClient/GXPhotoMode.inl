@@ -1,0 +1,682 @@
+// GXPhotoMode.inl
+// GeneralsX @feature Photo mode, see GXPhotoMode.h. Included by InGameUI.cpp (a new .cpp would have to be listed in
+// GameEngine/CMakeLists.txt, which is inside the SimID digest).
+// `PhotoMode = 0` in GXHud.ini switches the key off, `UnitEyes = 0` the other one, `PlaySoldier = 0` the E in a soldier's eyes.
+
+#include <vector>
+
+#include "GameClient/GXEyesRule.h"
+#include "GameLogic/GXFootRule.h"
+#include "GameLogic/GXPlaySoldier.h"
+#include "GameLogic/TerrainLogic.h"
+#include "GameLogic/Module/BodyModule.h"
+
+namespace GXPhoto
+{
+
+static Bool s_on = FALSE;
+static Bool s_canFreeze = FALSE;		///< not with other people in the match
+static Bool s_pausedBefore = FALSE;	///< the match was paused already when the mode began
+static Real s_spin = 0.0f;
+static UnsignedByte s_keys[256];		///< went down while the mode was on: its repeats and its up are the mode's too
+static Bool s_buttons[3];						///< left, middle, right, the same
+static Int s_shot = -1;							///< the picture asked for, a ScreenshotFormat
+static Int s_cleanFrames = 0;				///< drawn without a word on them since then
+static UnsignedInt s_wordsFrom = 0, s_wordsFor = 0;
+static const WideChar *s_words = nullptr;		///< nullptr: the help
+static DisplayString *s_lines[3] = { nullptr, nullptr, nullptr };	///< two of the help, the played soldier's health
+
+static Bool s_eyes = FALSE;					///< the camera is on a unit
+static std::vector<ObjectID> s_group;	///< the units that were selected
+static size_t s_at = 0;
+static ObjectID s_seen = INVALID_ID;	///< the one gxEyesSeat told of last
+static Real s_back = 0.0f;
+static UnsignedInt s_goneFrom = 0;		///< when the unit was lost, 0 = it lives
+static UnsignedInt s_eyesFrom = 0, s_eyesDrawn = 0;
+
+static ObjectID s_play = INVALID_ID;	///< the soldier the keys walk
+static UnsignedInt s_playTick = 0;		///< the tick the picture was last asked about
+static Int s_playAt = 0;							///< what is in the middle: 0 nothing, 1 an enemy in reach, 2 one too far, 3 a friend
+struct PlayOrder
+{
+	Int keys;
+	Real heading;
+	ObjectID target;
+	Coord3D spot;
+};
+static PlayOrder s_playSent;
+
+enum { GONE_MS = 2000 };
+enum { HELP_MS = 9000, WORD_MS = 1500, CLEAN_FRAMES = 4 };		// 4: more than the pictures a swap chain keeps in turn
+
+static void say( const WideChar *words, UnsignedInt ms )
+{
+	s_words = words;
+	s_wordsFrom = timeGetTime();
+	s_wordsFor = ms;
+}
+
+static void freeStrings()
+{
+	for (Int i = 0; i < 3; ++i)
+	{
+		if (s_lines[i] != nullptr && TheDisplayStringManager != nullptr)
+			TheDisplayStringManager->freeDisplayString( s_lines[i] );
+		s_lines[i] = nullptr;
+	}
+}
+
+/// nullptr: photo mode may be on now.
+static const char *whyNot()
+{
+	if (TheGameLogic == nullptr || !TheGameLogic->isInGame() || TheGameLogic->isInShellGame() || TheGameLogic->isLoadingMap()
+		|| TheInGameUI == nullptr || TheTacticalView == nullptr || TheDisplay == nullptr)
+		return "no match";
+	if (TheDisplay->isLetterBoxed() || !TheInGameUI->getInputEnabled())
+		return "a scene is playing";
+	if (TheInGameUI->isQuitMenuVisible() || (TheWindowManager != nullptr && TheWindowManager->winGetModal() != nullptr))
+		return "a menu is open";
+	if (TheScriptEngine != nullptr && TheScriptEngine->isGameEnding())
+		return "the match is over";
+	// the host's camera range binds players in a match with other people: no way round it
+	if (TheGameLogic->isInMultiplayerGame() && !GXHostCamera::debugRangeAllowed())
+		return "not while playing against people";
+	return nullptr;
+}
+
+static void freeze( Bool still )
+{
+	if (s_canFreeze && TheGameLogic->isGamePaused() != still)
+		TheGameLogic->setGamePaused( still, FALSE, FALSE );
+}
+
+/// The unit in turn, or what carries it. nullptr = lost.
+static Object *eyesObject()
+{
+	Object *obj = s_at < s_group.size() ? TheGameLogic->findObjectByID( s_group[s_at] ) : nullptr;
+	if (obj == nullptr || obj->isEffectivelyDead())
+		return nullptr;
+	while (obj->getContainedBy() != nullptr)
+		obj = obj->getContainedBy();
+	return obj->getDrawable() != nullptr ? obj : nullptr;
+}
+
+/// The next living one of the group, by -1 or 1. FALSE = there is no other.
+static Bool eyesNext( Int by )
+{
+	const size_t n = s_group.size(), was = s_at;
+	for (size_t i = 1; i < n; ++i)
+	{
+		s_at = (was + (by > 0 ? i : n - i)) % n;
+		if (eyesObject() != nullptr)
+		{
+			s_goneFrom = 0;
+			return TRUE;
+		}
+	}
+	s_at = was;
+	return FALSE;
+}
+
+static void playSend( const PlayOrder &order )
+{
+	s_playSent = order;
+	GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_GX_PLAY_SOLDIER );
+	msg->appendObjectIDArgument( s_play );
+	msg->appendIntegerArgument( order.keys );
+	msg->appendRealArgument( order.heading );
+	msg->appendObjectIDArgument( order.target );
+	msg->appendLocationArgument( order.spot );
+}
+
+static void playStop()
+{
+	if (s_play == INVALID_ID)
+		return;
+	PlayOrder none = { 0, 0.0f, INVALID_ID, { 0.0f, 0.0f, 0.0f } };
+	playSend( none );
+	s_play = INVALID_ID;
+}
+
+/// May the player walk the unit he looks out of?
+static Object *playable()
+{
+	static Int s_allowed = -1;
+	if (s_allowed < 0)
+		s_allowed = gxHudSetting( "PlaySoldier", 1 ) != 0 ? 1 : 0;
+	Object *obj = s_at < s_group.size() ? TheGameLogic->findObjectByID( s_group[s_at] ) : nullptr;
+	return (TheGameLogic->isInSinglePlayerGame() || TheGameLogic->isInSkirmishGame()) && s_allowed != 0
+		&& obj != nullptr && obj->isLocallyControlled() && gxFootCan( obj, ThePlayerList->getLocalPlayer() ) ? obj : nullptr;
+}
+
+static void playToggle()
+{
+	if (s_play != INVALID_ID)
+	{
+		playStop();
+		say( L"The soldier is on its own again", WORD_MS );
+		return;
+	}
+	const Object *obj = playable();
+	if (obj == nullptr)
+	{
+		say( L"Only your own soldiers on foot can be played", GONE_MS );
+		return;
+	}
+	s_play = obj->getID();
+	s_playTick = 0;
+	s_playAt = 0;
+	memset( &s_playSent, 0, sizeof( s_playSent ) );
+	say( nullptr, HELP_MS );
+}
+
+static void leave( const char *why )
+{
+	if (!s_on)
+		return;
+	playStop();
+	s_on = FALSE;
+	s_shot = -1;
+	s_wordsFor = 0;
+	if (s_eyes)
+	{
+		s_eyes = FALSE;
+		const UnsignedInt ms = timeGetTime() - s_eyesFrom;
+		fprintf( stderr, "[GXEYES] off after %u ms, %u pictures drawn\n", ms, s_eyesDrawn );
+		// the player comes back where the unit is, the battle went on
+		if (const Object *obj = whyNot() == nullptr ? eyesObject() : nullptr)
+			TheTacticalView->userLookAt( obj->getPosition() );
+	}
+	freeze( s_pausedBefore );
+	if (TheMouse != nullptr)
+		TheMouse->setVisibility( TRUE );
+	fprintf( stderr, "[GXPHOTO] off: %s\n", why );
+}
+
+static const char *enter( Bool eyes )
+{
+	if (gxHudSetting( eyes ? "UnitEyes" : "PhotoMode", 1 ) == 0)
+		return "off in GXHud.ini";
+	if (const char *no = whyNot())
+		return no;
+	if (eyes)
+	{
+		s_group.clear();
+		const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
+		for (DrawableListCIt it = selected->begin(); it != selected->end(); ++it)
+		{
+			const Object *obj = *it != nullptr ? (*it)->getObject() : nullptr;
+			if (obj != nullptr && !obj->isEffectivelyDead() && (obj->isLocallyControlled() || TheGameLogic->isInReplayGame()))
+				s_group.push_back( obj->getID() );
+		}
+		s_at = 0;
+		if (eyesObject() == nullptr && !eyesNext( 1 ))
+		{
+			TheInGameUI->message( UnicodeString( L"Select a unit first" ) );
+			return "no unit selected";
+		}
+	}
+	// what was being aimed or placed is let go, as Esc would; a scroll that was running stops
+	TheInGameUI->setGUICommand( nullptr );
+	TheInGameUI->placeBuildAvailable( nullptr, nullptr );
+	TheInGameUI->setScrolling( FALSE );
+	memset( s_keys, 0, sizeof( s_keys ) );
+	memset( s_buttons, 0, sizeof( s_buttons ) );
+	s_spin = 0.0f;
+	s_shot = -1;
+	s_canFreeze = !TheGameLogic->isInMultiplayerGame();
+	s_pausedBefore = TheGameLogic->isGamePaused();
+	s_on = TRUE;
+	s_eyes = eyes;
+	s_seen = INVALID_ID;
+	s_back = 0.0f;
+	s_goneFrom = 0;
+	s_eyesFrom = timeGetTime();
+	s_eyesDrawn = 0;
+	if (!eyes)
+		freeze( TRUE );
+	say( nullptr, HELP_MS );
+	if (eyes)
+		fprintf( stderr, "[GXEYES] on, %d units\n", (int)s_group.size() );
+	else
+		fprintf( stderr, "[GXPHOTO] on\n" );
+	return eyes ? "a unit's eyes" : "photo mode on";
+}
+
+static Bool held( Int a, Int b ) { return s_keys[a] != 0 || s_keys[b] != 0; }
+
+/// Runs before every other translator (GameClient.cpp): while the mode is on no key and no click reaches the game, except
+/// the screenshot keys and the release of what was pressed before.
+class Translator : public GameMessageTranslator
+{
+public:
+	virtual GameMessageDisposition translateGameMessage( const GameMessage *msg ) override;
+	virtual ~Translator() override {}
+};
+
+GameMessageDisposition Translator::translateGameMessage( const GameMessage *msg )
+{
+	const GameMessage::Type t = msg->getType();
+	if (t == GameMessage::MSG_RAW_KEY_DOWN || t == GameMessage::MSG_RAW_KEY_UP)
+	{
+		const Int key = msg->getArgument( 0 )->integer & 0xff;
+		const Int state = msg->getArgument( 1 )->integer;
+		if (t == GameMessage::MSG_RAW_KEY_UP)
+		{
+			const Bool ours = s_keys[key] != 0;
+			s_keys[key] = 0;
+			return ours ? DESTROY_MESSAGE : KEEP_MESSAGE;
+		}
+		const Bool repeat = (state & KEY_STATE_AUTOREPEAT) != 0;
+		if (!s_on)
+		{
+			if (repeat && s_keys[key] != 0)
+				return DESTROY_MESSAGE;		// Esc still down after it ended the mode must not open the menu
+			s_keys[key] = 0;
+			return KEEP_MESSAGE;
+		}
+		if (gxPhotoShotKeyIs( key, state ))
+			return KEEP_MESSAGE;
+		if (repeat && s_keys[key] == 0)
+			return KEEP_MESSAGE;				// went down before the mode began
+		s_keys[key] = 1;
+		if (repeat)
+			return DESTROY_MESSAGE;
+		if (key == KEY_ESC || gxPhotoKeyIs( key, state ) || (s_eyes && gxEyesKeyIs( key, state )))
+			leave( "the player" );
+		else if (s_eyes && key == KEY_E)
+			playToggle();
+		else if (s_canFreeze && (key == KEY_P || (key == KEY_SPACE && s_play == INVALID_ID)))
+		{
+			const Bool still = !TheGameLogic->isGamePaused();
+			freeze( still );
+			say( still ? L"The battle stands still" : L"The battle runs", WORD_MS );
+		}
+		else if (s_play != INVALID_ID && key != KEY_H)
+			{}		// a key of the soldier: gxPlayAim reads what is held
+		else if (s_eyes && (key == KEY_RIGHT || key == KEY_D))
+			eyesNext( 1 );
+		else if (s_eyes && (key == KEY_LEFT || key == KEY_A))
+			eyesNext( -1 );
+		else if (key == KEY_H)
+		{
+			if (s_words == nullptr && timeGetTime() - s_wordsFrom < s_wordsFor)
+				s_wordsFor = 0;
+			else
+				say( nullptr, HELP_MS );
+		}
+		return DESTROY_MESSAGE;
+	}
+	if (t <= GameMessage::MSG_RAW_MOUSE_BEGIN || t >= GameMessage::MSG_RAW_MOUSE_END)
+		return KEEP_MESSAGE;
+
+	Int button = -1;
+	Bool down = FALSE, up = FALSE;
+	switch (t)
+	{
+		case GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_DOWN:
+		case GameMessage::MSG_RAW_MOUSE_LEFT_DOUBLE_CLICK:		button = 0; down = TRUE; break;
+		case GameMessage::MSG_RAW_MOUSE_MIDDLE_BUTTON_DOWN:
+		case GameMessage::MSG_RAW_MOUSE_MIDDLE_DOUBLE_CLICK:	button = 1; down = TRUE; break;
+		case GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_DOWN:
+		case GameMessage::MSG_RAW_MOUSE_RIGHT_DOUBLE_CLICK:		button = 2; down = TRUE; break;
+		case GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_UP:				button = 0; up = TRUE; break;
+		case GameMessage::MSG_RAW_MOUSE_MIDDLE_BUTTON_UP:			button = 1; up = TRUE; break;
+		case GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_UP:			button = 2; up = TRUE; break;
+		case GameMessage::MSG_RAW_MOUSE_LEFT_DRAG:						button = 0; break;
+		case GameMessage::MSG_RAW_MOUSE_MIDDLE_DRAG:					button = 1; break;
+		case GameMessage::MSG_RAW_MOUSE_RIGHT_DRAG:						button = 2; break;
+		default: break;
+	}
+	if (up)
+	{
+		const Bool ours = s_buttons[button];
+		s_buttons[button] = FALSE;
+		return ours ? DESTROY_MESSAGE : KEEP_MESSAGE;
+	}
+	if (down)
+	{
+		s_buttons[button] = s_on;
+		if (s_on && s_eyes && button == 0 && s_play == INVALID_ID)
+			eyesNext( 1 );
+	}
+	if (!s_on)
+		return (button >= 0 && s_buttons[button]) ? DESTROY_MESSAGE : KEEP_MESSAGE;
+	if (t == GameMessage::MSG_RAW_MOUSE_WHEEL)
+		s_spin += msg->getArgument( 1 )->real;
+	return DESTROY_MESSAGE;
+}
+
+}  // namespace GXPhoto
+
+Bool gxPhotoOn() { return GXPhoto::s_on; }
+
+const char *gxPhotoToggle()
+{
+	if (GXPhoto::s_on)
+	{
+		GXPhoto::leave( "the key" );
+		return "photo mode off";
+	}
+	return GXPhoto::enter( FALSE );
+}
+
+Bool gxEyesOn() { return GXPhoto::s_on && GXPhoto::s_eyes; }
+
+const char *gxEyesToggle()
+{
+	if (GXPhoto::s_on)
+	{
+		GXPhoto::leave( "the key" );
+		return "a unit's eyes: off";
+	}
+	return GXPhoto::enter( TRUE );
+}
+
+/// A soldier's own head and a jet's own nose would fill the picture. A tank keeps its gun in it.
+static Bool gxEyesOwnModelAway( const Object *obj )
+{
+	return obj->isKindOf( KINDOF_INFANTRY ) || obj->isKindOf( KINDOF_AIRCRAFT );
+}
+
+Bool gxEyesSeat( Coord3D *eye, Real *heading, Bool *other )
+{
+	using namespace GXPhoto;
+	const Object *obj = eyesObject();
+	if (obj == nullptr)
+		return FALSE;
+	Matrix3D drawn;
+	obj->getDrawable()->getDrawnBase( drawn );		// between two steps of the match, as the unit itself is drawn
+	const Vector3 feet = drawn.Get_Translation();
+	eye->x = feet.X;
+	eye->y = feet.Y;
+	eye->z = feet.Z + GXEyesRule::eyeHeight( obj->getGeometryInfo().getMaxHeightAbovePosition(), obj->isKindOf( KINDOF_INFANTRY ),
+		obj->isKindOf( KINDOF_AIRCRAFT ) );
+	*heading = drawn.Get_Z_Rotation();
+	*other = obj->getID() != s_seen;
+	if (*other)
+		fprintf( stderr, "[GXEYES] %s, %.0f over its feet\n", obj->getTemplate()->getName().str(), eye->z - feet.Z );
+	s_seen = obj->getID();
+	return TRUE;
+}
+
+Real gxEyesBack( Real spin )
+{
+	GXPhoto::s_back = GXEyesRule::stepBack( GXPhoto::s_back, spin );
+	return GXPhoto::s_back;
+}
+
+Bool gxEyesCloser() { return GXPhoto::s_buttons[2]; }
+
+const Drawable *gxEyesHidden()
+{
+	if (!gxEyesOn() || GXPhoto::s_back > 0.0f)
+		return nullptr;
+	const Object *obj = GXPhoto::eyesObject();
+	return obj != nullptr && gxEyesOwnModelAway( obj ) ? obj->getDrawable() : nullptr;
+}
+
+Bool gxPlayOn() { return GXPhoto::s_on && GXPhoto::s_play != INVALID_ID; }
+
+const Drawable *gxPlayOwn()
+{
+	const Object *obj = gxPlayOn() ? TheGameLogic->findObjectByID( GXPhoto::s_play ) : nullptr;
+	return obj != nullptr ? obj->getDrawable() : nullptr;
+}
+
+Bool gxPlayAsks()
+{
+	if (!gxPlayOn() || TheGameLogic->isGamePaused() || GXPhoto::s_playTick == TheGameLogic->getFrame())
+		return FALSE;
+	GXPhoto::s_playTick = TheGameLogic->getFrame();
+	return TRUE;
+}
+
+void gxPlayAim( const Drawable *hit, const Coord3D &spot, Real heading )
+{
+	using namespace GXPhoto;
+	const Object *unit = TheGameLogic->findObjectByID( s_play );
+	if (unit == nullptr)
+		return;
+	PlayOrder order = { GXFootRule::ON, heading, INVALID_ID, { 0.0f, 0.0f, 0.0f } };
+	order.keys |= held( KEY_W, KEY_UP ) ? GXFootRule::AHEAD : 0;
+	order.keys |= held( KEY_S, KEY_DOWN ) ? GXFootRule::BACK : 0;
+	order.keys |= held( KEY_A, KEY_LEFT ) ? GXFootRule::LEFT : 0;
+	order.keys |= held( KEY_D, KEY_RIGHT ) ? GXFootRule::RIGHT : 0;
+	order.keys |= held( KEY_LSHIFT, KEY_RSHIFT ) ? GXFootRule::RUN : 0;
+	order.keys |= s_keys[KEY_SPACE] != 0 ? GXFootRule::JUMP : 0;
+
+	const Object *target = hit != nullptr ? hit->getObject() : nullptr;
+	if (target != nullptr && target->isEffectivelyDead())
+		target = nullptr;
+	s_playAt = 0;
+	if (target != nullptr)
+	{
+		const Relationship side = unit->getRelationship( target );
+		if (side == ALLIES)
+			s_playAt = 3;
+		else if (side == ENEMIES)
+		{
+			const CanAttackResult can = unit->getAbleToAttackSpecificObject( ATTACK_NEW_TARGET, target, CMD_FROM_PLAYER );
+			s_playAt = can == ATTACKRESULT_POSSIBLE ? 1 : 2;
+		}
+		else if (unit->getAbleToAttackSpecificObject( ATTACK_NEW_TARGET_FORCED, target, CMD_FROM_PLAYER ) < ATTACKRESULT_POSSIBLE_AFTER_MOVING)
+			target = nullptr;		// a neutral thing nobody can shoot at: the spot on it. Bullets do nothing at a spot, so the thing itself where it can be
+	}
+	if (s_buttons[0] && s_playAt != 3)		// never at the own side
+	{
+		order.keys |= GXFootRule::FIRE;
+		if (target != nullptr)
+			order.target = target->getID();
+		else
+		{
+			order.spot = spot;
+			const Weapon *weapon = unit->getCurrentWeapon();
+			const Coord3D *feet = unit->getPosition();
+			if (weapon != nullptr && GXFootRule::reach( feet->x, feet->y, weapon->getAttackRange( unit ), order.spot.x, order.spot.y ))
+				order.spot.z = TheTerrainLogic->getGroundHeight( order.spot.x, order.spot.y );
+		}
+	}
+	if (order.keys != s_playSent.keys || order.heading != s_playSent.heading || order.target != s_playSent.target
+		|| order.spot.x != s_playSent.spot.x || order.spot.y != s_playSent.spot.y || order.spot.z != s_playSent.spot.z)
+		playSend( order );
+}
+
+void gxPhotoReset()
+{
+	GXPhoto::s_play = INVALID_ID;		// the match lets go of it itself (GameLogic::reset)
+	GXPhoto::leave( "the match ended" );
+	GXPhoto::freeStrings();
+}
+
+Bool gxPhotoStep()
+{
+	using namespace GXPhoto;
+	if (!s_on)
+		return FALSE;
+	if (const char *no = whyNot())
+	{
+		leave( no );
+		return FALSE;
+	}
+	if (TheGameEngine != nullptr && !TheGameEngine->isActive())
+		memset( s_keys, 0, sizeof( s_keys ) );		// Alt+Tab: the release of a held key goes to the other window
+	if (s_play != INVALID_ID && playable() == nullptr)
+	{
+		// dead, or something picked it up. The match has let go of it too.
+		playStop();
+		say( L"The soldier is on its own again", GONE_MS );
+	}
+	if (s_eyes)
+	{
+		++s_eyesDrawn;
+		if (eyesObject() != nullptr)
+			s_goneFrom = 0;
+		else if (s_goneFrom == 0)
+		{
+			s_goneFrom = timeGetTime() | 1u;
+			say( L"Unit lost", GONE_MS );
+		}
+		else if (timeGetTime() - s_goneFrom >= GONE_MS && !eyesNext( 1 ))
+		{
+			leave( "the unit is lost" );
+			return FALSE;
+		}
+	}
+	if (TheMouse != nullptr && TheMouse->getVisibility())
+		TheMouse->setVisibility( FALSE );
+	if (s_shot >= 0 && s_cleanFrames >= CLEAN_FRAMES)
+	{
+		const ScreenshotFormat format = (ScreenshotFormat)s_shot;
+		s_shot = -1;
+		TheDisplay->takeScreenShot( format, TheGlobalData->m_jpegQuality );
+		say( L"Picture saved in the Screenshots folder", WORD_MS );
+		fprintf( stderr, "[GXPHOTO] picture\n" );
+	}
+	return TRUE;
+}
+
+void gxPhotoMoves( Int *ahead, Int *right, Int *up, Bool *fast, Bool *slow )
+{
+	using namespace GXPhoto;
+	*ahead = (held( KEY_W, KEY_UP ) ? 1 : 0) - (held( KEY_S, KEY_DOWN ) ? 1 : 0);
+	*right = (held( KEY_D, KEY_RIGHT ) ? 1 : 0) - (held( KEY_A, KEY_LEFT ) ? 1 : 0);
+	*up = (held( KEY_E, KEY_PGUP ) ? 1 : 0) - (held( KEY_Q, KEY_PGDN ) ? 1 : 0);
+	*fast = TheKeyboard != nullptr && TheKeyboard->isShift();
+	*slow = TheKeyboard != nullptr && TheKeyboard->isCtrl();
+}
+
+Real gxPhotoTakeSpin()
+{
+	const Real spin = GXPhoto::s_spin;
+	GXPhoto::s_spin = 0.0f;
+	return spin;
+}
+
+Bool gxPhotoTakesShot( Int format )
+{
+	if (!GXPhoto::s_on)
+		return FALSE;
+	GXPhoto::s_shot = format;
+	GXPhoto::s_cleanFrames = 0;
+	GXPhoto::s_wordsFor = 0;
+	return TRUE;
+}
+
+/// The cross in the middle, and the soldier's health and clip at the bottom left.
+static void gxPlayDraw( const AsciiString &fontName )
+{
+	using namespace GXPhoto;
+	const Object *unit = TheGameLogic->findObjectByID( s_play );
+	if (unit == nullptr || TheDisplay == nullptr || TheFontLibrary == nullptr || TheDisplayStringManager == nullptr)
+		return;
+	const Int screenW = TheDisplay->getWidth(), screenH = TheDisplay->getHeight();
+	const Int size = screenH / 90 < 8 ? 8 : screenH / 90, gap = size / 3, thick = screenH / 540 < 2 ? 2 : screenH / 540;
+	const Color colour = s_playAt == 1 ? GameMakeColor( 255, 60, 40, 255 ) : s_playAt == 2 ? GameMakeColor( 255, 190, 60, 255 )
+		: s_playAt == 3 ? GameMakeColor( 90, 230, 90, 255 ) : GameMakeColor( 255, 255, 255, 220 );
+	const Int x = screenW / 2, y = screenH / 2;
+	for (Int pass = 0; pass < 2; ++pass)
+	{
+		const Int o = pass == 0 ? 1 : 0;		// a dark edge under it, for a white wall
+		const Color c = pass == 0 ? GameMakeColor( 0, 0, 0, 150 ) : colour;
+		TheDisplay->drawFillRect( x - gap - size - o, y - thick / 2 - o, size + 2 * o, thick + 2 * o, c );
+		TheDisplay->drawFillRect( x + gap - o, y - thick / 2 - o, size + 2 * o, thick + 2 * o, c );
+		TheDisplay->drawFillRect( x - thick / 2 - o, y - gap - size - o, thick + 2 * o, size + 2 * o, c );
+		TheDisplay->drawFillRect( x - thick / 2 - o, y + gap - o, thick + 2 * o, size + 2 * o, c );
+	}
+
+	const Int points = screenH / 54 < 13 ? 13 : screenH / 54;
+	GameFont *font = TheFontLibrary->getFont( fontName, points, TRUE );
+	if (s_lines[2] == nullptr)
+		s_lines[2] = TheDisplayStringManager->newDisplayString();
+	if (font == nullptr || s_lines[2] == nullptr)
+		return;
+	UnicodeString words;
+	const BodyModuleInterface *body = unit->getBodyModule();
+	words.format( L"Health %d / %d", (Int)ceilf( body->getHealth() ), (Int)ceilf( body->getMaxHealth() ) );
+	const Weapon *weapon = unit->getCurrentWeapon();
+	if (weapon == nullptr)
+		words.concat( L"     No weapon" );
+	else if (weapon->getStatus() == RELOADING_CLIP)
+		words.concat( L"     Reloading" );
+	else if (weapon->getClipSize() > 1)
+	{
+		UnicodeString clip;
+		clip.format( L"     Shots %u / %d", weapon->getRemainingAmmo(), weapon->getClipSize() );
+		words.concat( clip );
+	}
+	Int w = 0, h = 0;
+	s_lines[2]->setFont( font );
+	s_lines[2]->setText( words );
+	s_lines[2]->getSize( &w, &h );
+	const Int left = points * 2, top = screenH - h - points * 7;		// the help is under it
+	TheDisplay->drawFillRect( left - points / 2, top - points / 4, w + points, h + points / 2, GameMakeColor( 0, 0, 0, 130 ) );
+	s_lines[2]->draw( left, top, GameMakeColor( 255, 255, 255, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
+}
+
+void gxPhotoDraw( const AsciiString &fontName )
+{
+	using namespace GXPhoto;
+	if (s_shot >= 0)
+	{
+		++s_cleanFrames;
+		return;
+	}
+	if (s_play != INVALID_ID)
+		gxPlayDraw( fontName );
+	if (timeGetTime() - s_wordsFrom >= s_wordsFor || TheDisplay == nullptr || TheFontLibrary == nullptr || TheDisplayStringManager == nullptr)
+		return;
+	const WideChar *lines[2] = { s_words, nullptr };
+	if (s_words == nullptr && s_play != INVALID_ID)
+	{
+		lines[0] = L"W A S D: walk     Shift: run     Space: jump, or over something low     Left button: shoot     Right button: look closer     Wheel: step back";
+		lines[1] = L"E: let the soldier go     P: stop the battle or let it run     F12: take a picture     H: this help     Esc: back to the game";
+	}
+	else if (s_words == nullptr && s_eyes && playable() != nullptr)
+	{
+		lines[0] = L"E: play this soldier     Mouse: look     Right button: look closer     Wheel: step back     Left click: next unit you selected";
+		lines[1] = L"Space: stop the battle or let it run     F12: take a picture     H: this help     Esc: back to the game";
+	}
+	else if (s_words == nullptr && s_eyes)
+	{
+		lines[0] = L"Mouse: look     Right button: look closer     Wheel: step back     Left click: next unit you selected";
+		lines[1] = s_canFreeze ? L"Space: stop the battle or let it run     F12: take a picture     H: this help     Esc: back to the game"
+			: L"F12: take a picture     H: this help     Esc: back to the game";
+	}
+	else if (s_words == nullptr)
+	{
+		lines[0] = L"Mouse: look     W A S D: fly     E, Q: up, down     Wheel: zoom     Shift: fast     Ctrl: slow";
+		lines[1] = s_canFreeze ? L"F12: take the picture     Space: let the battle run or stop it     H: this help     Esc: back to the game"
+			: L"F12: take the picture     H: this help     Esc: back to the game";
+	}
+	const Int screenW = TheDisplay->getWidth(), screenH = TheDisplay->getHeight();
+	const Int points = screenH / 72 < 11 ? 11 : screenH / 72;
+	GameFont *font = TheFontLibrary->getFont( fontName, points, TRUE );
+	if (font == nullptr)
+		return;
+	Int w[2] = { 0, 0 }, h[2] = { 0, 0 }, wide = 0, tall = 0;
+	for (Int i = 0; i < 2 && lines[i] != nullptr; ++i)
+	{
+		if (s_lines[i] == nullptr)
+			s_lines[i] = TheDisplayStringManager->newDisplayString();
+		if (s_lines[i] == nullptr)
+			return;
+		s_lines[i]->setFont( font );
+		s_lines[i]->setText( UnicodeString( lines[i] ) );
+		s_lines[i]->getSize( &w[i], &h[i] );
+		wide = w[i] > wide ? w[i] : wide;
+		tall += h[i];
+	}
+	Int y = screenH - tall - points * 3;
+	TheDisplay->drawFillRect( (screenW - wide) / 2 - points, y - points / 2, wide + points * 2, tall + points, GameMakeColor( 0, 0, 0, 150 ) );
+	for (Int i = 0; i < 2 && lines[i] != nullptr; ++i)
+	{
+		s_lines[i]->draw( (screenW - w[i]) / 2, y, GameMakeColor( 255, 255, 255, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
+		y += h[i];
+	}
+}
+
+GameMessageTranslator *gxNewPhotoTranslator()
+{
+	return MSGNEW( "GameClientSubsystem" ) GXPhoto::Translator;
+}

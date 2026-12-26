@@ -133,6 +133,8 @@
 
 #include <rts/profile.h>
 
+#include "GXPlaySoldier.inl"	// GeneralsX: play a soldier
+
 struct QuitGameException {};
 // A start refused because the lobby does not fit the map, or because Limit Armies is on
 // and a slot holds a general's sub-faction.
@@ -500,6 +502,7 @@ void GameLogic::reset()
 	gxCheatResetRevealState();	// GeneralsX: a load restores it from its save block, or finds it cleared
 	gxCheatLedger().reset();	// GeneralsX: the Debug menu's Spawned list is per match and not saved
 	gxPowerMarkersReset();		// GeneralsX: the Powers tab's off-map markers (display only) and Scud volleys go with the match; a load restores the volleys from their save block
+	gxFootReset();	// GeneralsX: nobody is played
 	gxStealthRevealReset();		// GeneralsX: nobody has Reveal stealth on; a load restores it from CHUNK_GXCheatPower
 
 	m_thingTemplateBuildableOverrides.clear();
@@ -5005,6 +5008,7 @@ void GameLogic::update()
 #if defined(GX_TEST_INSTRUMENTS)
 		gxTestEnterQueueBeforePartition();	// GeneralsX: WAYPOINT ENTER touch-unman: after every object update, before collisions
 #endif
+		gxFootUpdate();	// GeneralsX: play a soldier: after every unit, before collisions
 		ThePartitionManager->UPDATE();
 		gxTick.done( GXLogicProbe::PART_PARTITION );
 	}

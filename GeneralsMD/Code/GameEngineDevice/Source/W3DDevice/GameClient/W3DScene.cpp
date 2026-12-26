@@ -81,6 +81,7 @@
 #include <vector>
 #include "W3DDevice/GameClient/HeightMap.h"
 #include "W3DDevice/GameClient/W3DScene.h"
+#include "GameClient/GXPhotoMode.h"
 #include "W3DDevice/GameClient/W3DDynamicLight.h"
 #include "W3DDevice/GameClient/W3DShadow.h"
 #include "W3DDevice/GameClient/GXShadowMapHooks.h"	// S7 A49: GxShadowMapFireArmed
@@ -418,6 +419,7 @@ Bool RTS3DScene::castRay(RayCollisionTestClass & raytest, Bool testAll, Int coll
 	tempRayTest.CheckTranslucent = true;
 
 	RefRenderObjListIterator it(&RenderList);
+	const Drawable *const gxOwn = gxPlayOwn();	// GeneralsX: the soldier the player plays never points at itself (GXPhotoMode.h)
 
 	// select the first object
 	it.First();
@@ -427,6 +429,8 @@ Bool RTS3DScene::castRay(RayCollisionTestClass & raytest, Bool testAll, Int coll
 		// get the render object
 		RenderObjClass * robj = it.Peek_Obj();
 		it.Next();
+		if (gxOwn != nullptr && robj->Get_User_Data() != nullptr && ((const DrawableInfo *)robj->Get_User_Data())->m_drawable == gxOwn)
+			continue;
 
 		// only intersect if it was visible or if we must test all
 		if(robj->Get_Collision_Type() & collisionType && (testAll || robj->Is_Really_Visible()))
@@ -980,6 +984,8 @@ void RTS3DScene::Visibility_Check(CameraClass * camera)
 	else
 	{
 
+		const Drawable *const gxEyesAway = gxEyesHidden();	// GeneralsX: a unit's eyes (GXPhotoMode.h)
+
 		// Loop over all top-level RenderObjects in this scene. If the bounding sphere is not in front
 		// of all the frustum planes, it is invisible.
 		for (it.First(); !it.Is_Done(); it.Next()) {
@@ -1007,7 +1013,11 @@ void RTS3DScene::Visibility_Check(CameraClass * camera)
 					drawInfo = (DrawableInfo *)robj->Get_User_Data();
 					if (drawInfo && (draw=drawInfo->m_drawable) != nullptr)
 					{
-						if (draw->isDrawableEffectivelyHidden() || draw->getFullyObscuredByShroud())
+						if (draw->isDrawableEffectivelyHidden() || draw->getFullyObscuredByShroud()
+							// GeneralsX: a mod's range and repair circles are objects of their own (a fake thing nobody can click); in photo
+							// mode they go with the interface. The model is no loss: Chaos' AirpadRepairDecal is a sheet over the whole map.
+							|| (gxPhotoOn() && draw->isKindOf(KINDOF_FS_FAKE) && draw->isKindOf(KINDOF_CLICK_THROUGH))
+							|| draw == gxEyesAway)	// the soldier or aircraft the player looks out of
 						{
 							isVisible = FALSE;
 						  robj->Set_Visible(isVisible);
@@ -1026,7 +1036,8 @@ void RTS3DScene::Visibility_Check(CameraClass * camera)
 							drawInfo->m_flags |= DrawableInfo::ERF_IS_TRANSLUCENT;
 							m_translucentObjectsBuffer[m_translucentObjectsCount++] = robj;
 						}
-						if (TheGlobalData->m_enableBehindBuildingMarkers && TheGameLogic && TheGameLogic->getShowBehindBuildingMarkers())
+						if (TheGlobalData->m_enableBehindBuildingMarkers && TheGameLogic && TheGameLogic->getShowBehindBuildingMarkers()
+							&& !gxPhotoOn())	// GeneralsX: no coloured shapes of units behind walls in a photo
 						{
 							const Bool isTranslucent = (drawInfo->m_flags & DrawableInfo::ERF_IS_TRANSLUCENT) != 0;
 							//visible drawable. Check if it's either an occluder or occludee

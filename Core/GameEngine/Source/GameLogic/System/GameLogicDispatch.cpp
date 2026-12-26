@@ -62,6 +62,7 @@
 #include "GameLogic/GXCheatPower.h"	// GeneralsX: MSG_GX_CHEAT_FIRE_POWER
 #include "Common/GXProRules.h"		// GeneralsX: SHIFT_PLACE_BUILDINGS, onDozerConstruct
 #include "GameLogic/GXFogOrder.h"	// GeneralsX: orders into the fog
+#include "GameLogic/GXPlaySoldier.h"	// GeneralsX: play a soldier
 #endif
 #include "GameLogic/GXStress.h"	// GeneralsX: the spawn lattice's step, shared with the stress keep-out
 #include "GameLogic/Locomotor.h"
@@ -744,6 +745,11 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 		case GameMessage::MSG_GX_VOTEKICK_CAST:
 		{
 			onGxVoteKickCast(msg);
+			break;
+		}
+		case GameMessage::MSG_GX_PLAY_SOLDIER:
+		{
+			gxFootOrder( msg, msgPlayer );
 			break;
 		}
 #endif

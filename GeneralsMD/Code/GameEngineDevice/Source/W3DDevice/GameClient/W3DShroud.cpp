@@ -43,7 +43,11 @@
 #include "Common/GlobalData.h"
 #include "Common/OptionPreferences.h"
 #include "GameClient/GameClient.h"
+#include "GameClient/GXPhotoMode.h"
 #include "GameLogic/PartitionManager.h"
+#include "GameLogic/TerrainLogic.h"
+
+#include <algorithm>
 #include "W3DDevice/GameClient/W3DRemasterSmoothShroud.h"
 #include "GameClient/GXBattlefieldLooks.h"
 
@@ -811,6 +815,24 @@ void W3DShroud::render(CameraClass *cam)
 	if (m_fogInterpolation)
 		interpolateFogLevels(&srcRect);
 
+	// GeneralsX: photo mode and a unit's eyes look level over the map's edge: its black border would be a strip under the sky.
+	// What a map script asked for (setBorderShroudLevel) is kept and comes back with the player's camera.
+	// A mission can play on a part of its map only, and past that part the shroud never lifts: only the playable cells are copied
+	// then, over a texture that is clear all over.
+	if (gxPhotoOn() && TheTerrainLogic != nullptr)
+	{
+		Region3D playable;
+		TheTerrainLogic->getExtent(&playable);
+		srcRect.right = std::clamp<Int>(REAL_TO_INT_CEIL(playable.hi.x / m_cellWidth), 1, m_numCellsX);
+		srcRect.bottom = std::clamp<Int>(REAL_TO_INT_CEIL(playable.hi.y / m_cellHeight), 1, m_numCellsY);
+	}
+	if (m_gxBorderShown != gxPhotoOn() || (m_gxBorderShown && memcmp(&srcRect, &m_lastCopiedRect, sizeof(RECT)) != 0))
+	{
+		m_gxBorderShown = gxPhotoOn();
+		m_clearDstTexture = TRUE;
+		m_smoothDirty = TRUE;
+	}
+
 	// GeneralsX: Skip the full-rect sysmem->vidmem copy when nothing it
 	// reads or writes has changed: the sysmem shroud is only written by setShroudLevel/fillShroudData/init
 	// (which set m_srcDirty), and a new/cleared destination texture sets m_clearDstTexture.
@@ -821,7 +843,7 @@ void W3DShroud::render(CameraClass *cam)
 		//color in order to keep map border in the state we want.
 		m_clearDstTexture=FALSE;
 
-		fillBorderShroudData(m_boderShroudLevel, pDestSurface);
+		fillBorderShroudData(m_gxBorderShown ? (W3DShroudLevel)TheGlobalData->m_clearAlpha : m_boderShroudLevel, pDestSurface);
 	}
 
 	if (copyNeeded)
@@ -915,6 +937,8 @@ void W3DShroud::remasterSmoothUpdate()
 	Int border = m_boderShroudLevel;
 	if (border < TheGlobalData->m_shroudAlpha)
 		border = TheGlobalData->m_shroudAlpha;
+	if (m_gxBorderShown)
+		border = TheGlobalData->m_clearAlpha;	// photo mode and a unit's eyes, see render()
 
 	// GeneralsX: with the fading fog (interpolateFogLevels) cells change on every drawn frame, so at most 30 rebuilds a second
 	const UnsignedInt nowMs = gxRenderNowMs();
@@ -923,7 +947,7 @@ void W3DShroud::remasterSmoothUpdate()
 	{
 		m_smoothBuiltMs = nowMs;
 		RemasterSmoothShroud::buildLow(m_smoothLevels, m_numCellsX, m_numCellsY, (UnsignedByte)border, m_smoothLow,
-			m_dstTextureWidth, m_dstTextureHeight, 30);
+			m_dstTextureWidth, m_dstTextureHeight, 30, m_lastCopiedRect.right, m_lastCopiedRect.bottom);
 		RemasterSmoothShroud::soften(m_smoothLow, m_dstTextureWidth, m_dstTextureHeight, gxSmoothFog() - 1, m_smoothTmp);	// wider, softer edge (Medium / High)
 		RemasterSmoothShroud::upsample(m_smoothLow, m_dstTextureWidth, m_dstTextureHeight, k, m_smoothTmp, m_smoothHigh);
 

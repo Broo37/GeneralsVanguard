@@ -33,6 +33,9 @@
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 
 #include "W3DDevice/GameClient/W3DWater.h"
+#if RTS_ZEROHOUR
+#include "GameClient/GXPhotoMode.h"
+#endif
 #include "W3DDevice/GameClient/HeightMap.h"
 #include "W3DDevice/GameClient/W3DShroud.h"
 #include "W3DDevice/GameClient/W3DWaterTracks.h"
@@ -318,6 +321,7 @@ static Bool skyDrawIsDeferred(RenderObjClass *r)
 // the last SKY_BLACK_DEG toward the horizon - ground infinitely far away, seen only by a camera tilted up to the horizon.
 #define SKY_BLACK_DEG		3.0f
 #define SKY_BLACK_SIDES	32
+#define SKY_PHOTO_LOWER_DEG	14.0f	// photo mode and a unit's eyes: so much lower than eye level
 static void skyBelowHorizonBlack(const Vector3 &eye, Real radius)
 {
 	const Real drop = radius * tanf(DEG_TO_RADF(SKY_BLACK_DEG));
@@ -1953,7 +1957,13 @@ void WaterRenderObjClass::Render(RenderInfoClass & rinfo)
 	}
 
 	const Bool scriptSky = TheGlobalData && TheGlobalData->m_drawSkyBox;
-	if (m_skyBox && TheGlobalData && (scriptSky || (skyAlwaysOn() && !s_scriptSkyOff && !skyDrawIsDeferred(m_skyBox))))
+#if RTS_ZEROHOUR
+	// photo mode looks up where the player's camera cannot: a map that switched its sky off for that camera gets one there
+	const Bool skyOff = s_scriptSkyOff && !gxPhotoOn();
+#else
+	const Bool skyOff = s_scriptSkyOff;
+#endif
+	if (m_skyBox && TheGlobalData && (scriptSky || (skyAlwaysOn() && !skyOff && !skyDrawIsDeferred(m_skyBox))))
 	{
 		// Retail ships one sky set per time of day but the model defaults to the morning one: point every face at the
 		// map's own set. Stateless - the names come off the mesh, so a map override, a reset or a save load that left
@@ -2057,7 +2067,15 @@ void WaterRenderObjClass::Render(RenderInfoClass & rinfo)
 				// would clip them away, leaving only the background colour: push it out for the sky draw alone.
 				float zNear = 0.0f, zFar = 0.0f;
 				rinfo.Camera.Get_Clip_Planes(zNear, zFar);
-				const float skyFar = m_skyBox->Get_Bounding_Sphere().Radius * 1.1f;
+				float skyFar = m_skyBox->Get_Bounding_Sphere().Radius * 1.1f;
+#if RTS_ZEROHOUR
+				if (gxPhotoOn())	// this camera looks level from over the hills: the sky reaches down behind the map's edge, no black strip
+				{
+					const float lower = m_skyBox->Get_Bounding_Sphere().Radius * tanf(DEG_TO_RADF(SKY_PHOTO_LOWER_DEG));
+					pos.Z -= lower;
+					skyFar += lower;
+				}
+#endif
 				const Bool widened = zFar < skyFar;
 				if (widened)
 				{

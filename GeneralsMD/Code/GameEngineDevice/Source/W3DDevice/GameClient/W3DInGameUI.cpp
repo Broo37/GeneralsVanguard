@@ -41,6 +41,7 @@
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GadgetSlider.h"
 #include "GameClient/ControlBar.h"
+#include "GameClient/GXPhotoMode.h"
 #include "W3DDevice/GameClient/W3DAssetManager.h"
 #include "W3DDevice/GameClient/W3DGUICallbacks.h"
 #include "W3DDevice/GameClient/W3DInGameUI.h"
@@ -392,6 +393,18 @@ void W3DInGameUI::reset()
 void W3DInGameUI::draw()
 {
 	TheDisplay->beginBatch();
+	if( gxPhotoOn() )
+	{
+		// GeneralsX: photo mode has the picture to itself. The arrows of the last move order are models in the world, taken
+		// out by drawMoveHints once they are old: make them old.
+		for( Int i = 0; i < MAX_MOVE_HINTS; i++ )
+			m_moveHint[ i ].frame = 0;
+		for( View *view = TheDisplay->getFirstView(); view; view = TheDisplay->getNextView( view ) )
+			drawMoveHints( view );
+		gxPhotoDraw( m_messageFont );
+		TheDisplay->endBatch();
+		return;
+	}
 	preDraw();
 
 	// draw selection region if drag selecting

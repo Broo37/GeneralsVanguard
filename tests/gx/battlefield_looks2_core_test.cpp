@@ -77,6 +77,15 @@ int main()
 		int lo = 255, hi = 0;
 		for( u8 h : high ) { if( h < lo ) lo = h; if( h > hi ) hi = h; }
 		CHECK( lo >= 99 && hi <= 255 && hi > 250 );
+		// photo mode: past the playable cells it is clear, and black cells out there do not darken the last playable ones
+		std::vector<u8> part( cells * cells, 0 );
+		for( int y = 0; y < 20; ++y )
+			for( int x = 0; x < 10; ++x )
+				part[x + y * cells] = 255;
+		buildLow( part.data(), cells, cells, 255, low.data(), tex, tex, 30, 10, 20 );
+		int dark = 0;
+		for( u8 l : low ) dark += l != 255;
+		CHECK( dark == 0 );
 	}
 
 	// ---- new fire: which particles get it

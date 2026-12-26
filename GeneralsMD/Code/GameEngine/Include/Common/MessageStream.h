@@ -661,6 +661,11 @@ public:
 		MSG_GX_VOTEKICK_START = 1961,
 		MSG_GX_VOTEKICK_CAST = 1962,
 
+		// GeneralsX: PLAY A SOLDIER (GameLogic/GXPlaySoldier.h) - (ObjectID soldier, Int keys, Real heading, ObjectID target
+		// or INVALID_ID, Location spot). The soldier the player walks in a unit's eyes: GXFootRule::Button, 0 lets it go. Sent
+		// when something changed, at most once a tick. Refused in a match with other people. Zero Hour only, pinned below.
+		MSG_GX_PLAY_SOLDIER = 1963,
+
 //*********************************************************************************************************
 		MSG_END_NETWORK_MESSAGES = 1999,						///< MARKER TO DELINEATE MESSAGES THAT GO OVER THE NETWORK
 //*********************************************************************************************************
@@ -762,6 +767,7 @@ static_assert(GameMessage::MSG_GX_CHEAT_REVEAL_STEALTH== 1958, "GX cheat wire va
 static_assert(GameMessage::MSG_GX_QUEUE_ENTER         == 1960, "GX queue-enter wire value moved");
 static_assert(GameMessage::MSG_GX_VOTEKICK_START      == 1961, "GX vote-kick wire value moved");
 static_assert(GameMessage::MSG_GX_VOTEKICK_CAST       == 1962, "GX vote-kick wire value moved");
+static_assert(GameMessage::MSG_GX_PLAY_SOLDIER        == 1963, "GX play-a-soldier wire value moved");
 
 
 /**

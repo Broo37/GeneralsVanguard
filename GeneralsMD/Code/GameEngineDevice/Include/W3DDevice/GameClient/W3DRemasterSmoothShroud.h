@@ -28,13 +28,16 @@ namespace RemasterSmoothShroud
 
 	/// Builds the small picture (texW x texH, cells start at 1,1, the rest is the border value). Cells on an edge are nudged
 	/// by up to noisePercent % of the local step, never past the darkest / brightest neighbour. Flat areas stay exactly as they are.
-	inline void buildLow(const u8* levels, int cellsX, int cellsY, u8 border, u8* low, int texW, int texH, int noisePercent)
+	/// GeneralsX: usedX, usedY: only so many cells are read, the others get the border value (photo mode: the playable part of the map).
+	inline void buildLow(const u8* levels, int cellsX, int cellsY, u8 border, u8* low, int texW, int texH, int noisePercent, int usedX = 1 << 30, int usedY = 1 << 30)
 	{
+		usedX = usedX < cellsX ? usedX : cellsX;
+		usedY = usedY < cellsY ? usedY : cellsY;
 		for (int i = 0; i < texW * texH; ++i)
 			low[i] = border;
-		for (int y = 0; y < cellsY && y + 1 < texH; ++y)
+		for (int y = 0; y < usedY && y + 1 < texH; ++y)
 		{
-			for (int x = 0; x < cellsX && x + 1 < texW; ++x)
+			for (int x = 0; x < usedX && x + 1 < texW; ++x)
 			{
 				int v = levels[x + y * cellsX];
 				if (noisePercent > 0)
@@ -43,11 +46,11 @@ namespace RemasterSmoothShroud
 					for (int dy = -1; dy <= 1; ++dy)
 					{
 						const int yy = y + dy;
-						if (yy < 0 || yy >= cellsY) continue;
+						if (yy < 0 || yy >= usedY) continue;
 						for (int dx = -1; dx <= 1; ++dx)
 						{
 							const int xx = x + dx;
-							if (xx < 0 || xx >= cellsX) continue;
+							if (xx < 0 || xx >= usedX) continue;
 							const int n = levels[xx + yy * cellsX];
 							if (n < lo) lo = n;
 							if (n > hi) hi = n;

@@ -313,8 +313,8 @@ enum
 };
 
 const float SIZE_RADIUS = 250.0f;		///< the ring radius the layer sizes are written for
-const float SIZE_MIN = 0.55f;				///< a small ring's parts shrink no further than this
-const float SIZE_MAX = 1.25f;
+const float SIZE_SMALLEST = 0.55f;				///< a small ring's parts shrink no further than this
+const float SIZE_BIGGEST = 1.25f;
 
 struct Layer
 {
@@ -518,10 +518,10 @@ inline bool layerOf( const Layer &layer, int side, Look look, bool air )
 inline float sizeOf( float radius )
 {
 	float size = radius / SIZE_RADIUS;
-	if( size < SIZE_MIN )
-		size = SIZE_MIN;
-	if( size > SIZE_MAX )
-		size = SIZE_MAX;
+	if( size < SIZE_SMALLEST )
+		size = SIZE_SMALLEST;
+	if( size > SIZE_BIGGEST )
+		size = SIZE_BIGGEST;
 	return size;
 }
 

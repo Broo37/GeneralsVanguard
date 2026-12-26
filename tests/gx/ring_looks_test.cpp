@@ -100,7 +100,7 @@ int main()
 	// ---- sizes follow the ring, within limits
 	{
 		CHECK( about( sizeOf( SIZE_RADIUS ), 1.0f ) );
-		CHECK( about( sizeOf( 10.0f ), SIZE_MIN ) && about( sizeOf( 5000.0f ), SIZE_MAX ) );
+		CHECK( about( sizeOf( 10.0f ), SIZE_SMALLEST ) && about( sizeOf( 5000.0f ), SIZE_BIGGEST ) );
 		CHECK( sizeOf( 200.0f ) < 1.0f && sizeOf( 300.0f ) > 1.0f );
 	}
 

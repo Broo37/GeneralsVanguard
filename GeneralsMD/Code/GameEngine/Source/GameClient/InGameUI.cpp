@@ -131,6 +131,7 @@
 #include "GameClient/GXRecorder.h"		// [GXREC] the flight recorder (GX_REC)
 #include "GameClient/GXStrikeWarn.h"	// strike warnings: superweapons ready soon, where a power was fired at
 #include "GameClient/GXAimCircle.h"	// the moving circle while a guard spot, a power or an area weapon is aimed
+#include "GameClient/GXObjectives.h"		// the objective list: a mission's captions, kept
 #include "GameClient/GXGirl.h"				// faction girls: her face on warnings, notes and special moments
 #include "GameLogic/VictoryConditions.h"
 #include "Common/UnitTimings.h" //Contains the DO_UNIT_TIMINGS define jba.
@@ -6852,6 +6853,8 @@ void InGameUI::militarySubtitle( const AsciiString& label, Int duration )
 	UpdateDiplomacyBriefingText(label, FALSE);
 
 	UnicodeString title = TheGameText->fetch(label);
+	if( duration > 0 )
+		gxNoteCaption( title );	// GeneralsX: the objective list keeps it
 
 	// make sure we actually will be displaying something
 	if( title.isEmpty() || duration <= 0)

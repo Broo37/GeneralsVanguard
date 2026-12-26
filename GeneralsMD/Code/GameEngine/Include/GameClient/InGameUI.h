@@ -567,6 +567,9 @@ public:  // ********************************************************************
 	void gxNoteBuildingDone( void );
 	void gxNoteUpgradeDone( void );
 	void gxNoteVictory( void );
+	/// The objective list (GameClient/GXObjectives.h): a mission caption was shown; a map script pointed at a place.
+	void gxNoteCaption( const UnicodeString &text );
+	void gxNoteMapSpot( const Coord3D *pos );
 	/// The radius decal the power's caster saw while aiming it (its command button's RadiusCursorType), at `at`: FALSE if none.
 	Bool gxPowerTargetDecal( const SpecialPowerTemplate *power, const Coord3D &at, RadiusDecal &out ) const;
 

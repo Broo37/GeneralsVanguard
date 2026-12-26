@@ -460,8 +460,8 @@ void gxPlayAim( const Drawable *hit, const Coord3D &spot, Real heading )
 			const CanAttackResult can = unit->getAbleToAttackSpecificObject( ATTACK_NEW_TARGET, target, CMD_FROM_PLAYER );
 			s_playAt = can == ATTACKRESULT_POSSIBLE ? 1 : 2;
 		}
-		else
-			target = nullptr;		// a neutral wall: the spot on it
+		else if (unit->getAbleToAttackSpecificObject( ATTACK_NEW_TARGET_FORCED, target, CMD_FROM_PLAYER ) < ATTACKRESULT_POSSIBLE_AFTER_MOVING)
+			target = nullptr;		// a neutral thing nobody can shoot at: the spot on it. Bullets do nothing at a spot, so the thing itself where it can be
 	}
 	if (s_buttons[0] && s_playAt != 3)		// never at the own side
 	{

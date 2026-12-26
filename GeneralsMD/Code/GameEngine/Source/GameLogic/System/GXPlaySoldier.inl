@@ -169,8 +169,9 @@ static void shoot( Object *unit )
 	if (can && s.target != INVALID_ID)
 	{
 		victim = TheGameLogic->findObjectByID( s.target );
-		can = victim != nullptr
-			&& unit->getAbleToAttackSpecificObject( ATTACK_NEW_TARGET, victim, CMD_FROM_PLAYER ) >= ATTACKRESULT_POSSIBLE_AFTER_MOVING;
+		const Relationship side = victim != nullptr ? unit->getRelationship( victim ) : ALLIES;
+		can = side != ALLIES && unit->getAbleToAttackSpecificObject( side == ENEMIES ? ATTACK_NEW_TARGET : ATTACK_NEW_TARGET_FORCED, victim,
+			CMD_FROM_PLAYER ) >= ATTACKRESULT_POSSIBLE_AFTER_MOVING;
 	}
 	else if (can)
 		can = unit->getAbleToUseWeaponAgainstTarget( ATTACK_NEW_TARGET_FORCED, nullptr, &s.spot, CMD_FROM_PLAYER ) >= ATTACKRESULT_POSSIBLE_AFTER_MOVING;

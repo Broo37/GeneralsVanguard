@@ -70,6 +70,11 @@
 #include "GameClient/GXHostCamera.h"
 #include "GameClient/GXWholeMapView.h"
 #include "GameClient/GXPickProbe.h"
+#if RTS_ZEROHOUR
+#include "GameClient/GXPhotoMode.h"
+#include "GameClient/GXPhotoRule.h"
+#include "GameClient/Mouse.h"
+#endif
 #include "GameClient/Image.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/Line2D.h"
@@ -1002,12 +1007,427 @@ void W3DView::updateCameraTransform()
 }
 
 //-------------------------------------------------------------------------------------------------
+// GeneralsX @feature Photo mode (GXPhotoMode.h). The player's own camera stays where it is; every drawn frame the free
+// camera's place is put over it, and the frame after the mode ends the player's camera is built again.
+//-------------------------------------------------------------------------------------------------
+#if RTS_ZEROHOUR
+#ifdef _WIN32
+extern HWND ApplicationHWnd;
+#endif
+static Bool s_gxPhotoUp = FALSE;
+static GXPhotoRule::Pose s_gxPhoto;
+static Real s_gxPhotoLens = 0.0f;					// the player's own, given back at the end
+static Int s_gxPhotoHeight = 0;
+static Bool s_gxPhotoEntire = FALSE;
+static double s_gxPhotoLast = 0.0;
+static Bool s_gxPhotoMouse = FALSE;				// the pointer rests where the last step put it
+static Int s_gxPhotoMouseX = 0, s_gxPhotoMouseY = 0;
+
+static double gxPhotoNow()
+{
+	return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+/// The mouse turns the camera with no button held: the pointer (hidden) goes back to the middle after every step, so it
+/// never stops at the edge of the screen. Not while another window is in front.
+static void gxPhotoLook()
+{
+#ifdef _WIN32
+	POINT at;
+	if (ApplicationHWnd == nullptr || ::GetForegroundWindow() != ApplicationHWnd || !::GetCursorPos(&at))
+	{
+		s_gxPhotoMouse = FALSE;
+		return;
+	}
+	if (s_gxPhotoMouse && (at.x != s_gxPhotoMouseX || at.y != s_gxPhotoMouseY))
+		GXPhotoRule::turn(s_gxPhoto, (Real)(at.x - s_gxPhotoMouseX), (Real)(at.y - s_gxPhotoMouseY), s_gxPhotoLens);
+	RECT client;
+	if (!::GetClientRect(ApplicationHWnd, &client))
+		return;
+	POINT middle;
+	middle.x = (client.left + client.right) / 2;
+	middle.y = (client.top + client.bottom) / 2;
+	::ClientToScreen(ApplicationHWnd, &middle);
+	// where it really came to rest: on a scaled screen that can be a pixel off, which would turn the camera for ever
+	s_gxPhotoMouse = ::SetCursorPos(middle.x, middle.y) && ::GetCursorPos(&at);
+	s_gxPhotoMouseX = at.x;
+	s_gxPhotoMouseY = at.y;
+#endif
+}
+#endif
+
+#if RTS_ZEROHOUR
+// THROWAWAY PROBE, never merged: plays the steps of the text file XX_SCRIPT ("seconds command arguments" on each line)
+#include "Common/GameEngine.h"
+#include "Common/MessageStream.h"
+#include "Common/PlayerList.h"
+#include "Common/Player.h"
+#include "Common/Team.h"
+#include "Common/ThingFactory.h"
+#include "Common/SpecialPower.h"
+#include "Common/Upgrade.h"
+#include "GameClient/KeyDefs.h"
+#include "GameClient/ControlBar.h"
+#include "GameLogic/GameLogic.h"
+#include "GameLogic/Object.h"
+#include "GameLogic/Module/BehaviorModule.h"
+#include "GameLogic/Module/ProductionUpdate.h"
+#include "GameLogic/Module/SpecialPowerModule.h"
+#include "GameLogic/Module/AIUpdate.h"
+#include "GameClient/FXList.h"
+#include "Common/FramePacer.h"
+#include <vector>
+#include <string>
+static Int s_xxMods = 0;
+static double s_xxT0 = 0, s_xxLast = 0, s_xxWorst = 0;
+static Int s_xxFrames = 0;
+static ICoord2D s_xxAt = { 1200, 700 };
+static std::vector<ObjectID> s_xxMade;
+static void xxKey(Int key, Bool down)
+{
+	GameMessage *m = TheMessageStream->appendMessage(down ? GameMessage::MSG_RAW_KEY_DOWN : GameMessage::MSG_RAW_KEY_UP);
+	m->appendIntegerArgument(key);
+	m->appendIntegerArgument((down ? KEY_STATE_DOWN : KEY_STATE_UP) | s_xxMods);
+}
+static void xxPut(Int x, Int y)
+{
+	s_xxAt.x = x; s_xxAt.y = y;
+	const_cast<MouseIO *>(TheMouse->getMouseStatus())->pos = s_xxAt;
+	GameMessage *m = TheMessageStream->appendMessage(GameMessage::MSG_RAW_MOUSE_POSITION);
+	m->appendPixelArgument(s_xxAt);
+	m->appendIntegerArgument(s_xxMods);
+}
+static void xxButton(GameMessage::Type type)
+{
+	GameMessage *m = TheMessageStream->appendMessage(type);
+	m->appendPixelArgument(s_xxAt);
+	m->appendIntegerArgument(s_xxMods);
+	m->appendIntegerArgument(timeGetTime());
+}
+static Bool xxPixel(float x, float y, ICoord2D *out)
+{
+	Coord3D w; w.x = x; w.y = y; w.z = TheTerrainLogic->getGroundHeight(x, y);
+	return TheTacticalView->worldToScreen(&w, out);
+}
+static void xxList()
+{
+	Player *me = ThePlayerList->getLocalPlayer();
+	for (Object *o = TheGameLogic->getFirstObject(); o; o = o->getNextObject())
+	{
+		if (o->getControllingPlayer() != me || !o->isKindOf(KINDOF_STRUCTURE))
+			continue;
+		ProductionUpdateInterface *pu = o->getProductionUpdateInterface();
+		std::string powers;
+		for (BehaviorModule **b = o->getBehaviorModules(); *b; ++b)
+			if (SpecialPowerModuleInterface *sp = (*b)->getSpecialPower())
+				if (sp->getSpecialPowerTemplate())
+				{
+					char s[200];
+					snprintf(s, sizeof(s), " %s(public %d ready %d left %d)", sp->getSpecialPowerTemplate()->getName().str(), sp->getSpecialPowerTemplate()->hasPublicTimer() ? 1 : 0,
+						sp->isReady() ? 1 : 0, (Int)(sp->getReadyFrame() - TheGameLogic->getFrame()));
+					powers += s;
+				}
+		if (pu == nullptr && powers.empty())
+			continue;
+		fprintf(stderr, "[PROBE] own %d %s at %.0f %.0f making %d%s\n", (Int)o->getID(), o->getTemplate()->getName().str(), o->getPosition()->x, o->getPosition()->y,
+			pu ? (Int)pu->getProductionCount() : -1, powers.c_str());
+	}
+}
+static void xxQueue(Int id, Int nth, Int count)
+{
+	Object *o = TheGameLogic->findObjectByID((ObjectID)id);
+	ProductionUpdateInterface *pu = o ? o->getProductionUpdateInterface() : nullptr;
+	const CommandSet *set = o ? TheControlBar->findCommandSet(o->getCommandSetString()) : nullptr;
+	if (pu == nullptr || set == nullptr) { fprintf(stderr, "[PROBE] no factory %d\n", id); return; }
+	Int seen = 0;
+	for (Int i = 0; i < MAX_COMMANDS_PER_SET; ++i)
+	{
+		const CommandButton *b = set->getCommandButton(i);
+		if (b == nullptr)
+			continue;
+		if (b->getCommandType() == GUI_COMMAND_UNIT_BUILD && b->getThingTemplate() && pu->canQueueCreateUnit(b->getThingTemplate()) == CANMAKE_OK && seen++ == nth)
+		{
+			Int done = 0;
+			for (Int k = 0; k < count; ++k)
+				if (pu->queueCreateUnit(b->getThingTemplate(), pu->requestUniqueUnitID()))
+					++done;
+			fprintf(stderr, "[PROBE] %d queues %d of %s\n", id, done, b->getThingTemplate()->getName().str());
+			return;
+		}
+	}
+	fprintf(stderr, "[PROBE] %d can make %d kinds now\n", id, seen);
+}
+static void xxUpgrade(Int id)
+{
+	Object *o = TheGameLogic->findObjectByID((ObjectID)id);
+	ProductionUpdateInterface *pu = o ? o->getProductionUpdateInterface() : nullptr;
+	const CommandSet *set = o ? TheControlBar->findCommandSet(o->getCommandSetString()) : nullptr;
+	for (Int i = 0; pu && set && i < MAX_COMMANDS_PER_SET; ++i)
+	{
+		const CommandButton *b = set->getCommandButton(i);
+		if (b && b->getUpgradeTemplate() && pu->canQueueUpgrade(b->getUpgradeTemplate()) == CANMAKE_OK && pu->queueUpgrade(b->getUpgradeTemplate()))
+		{
+			fprintf(stderr, "[PROBE] %d researches %s\n", id, b->getUpgradeTemplate()->getUpgradeName().str());
+			return;
+		}
+	}
+	fprintf(stderr, "[PROBE] %d has nothing to research\n", id);
+}
+static void xxDo(const std::string &line)
+{
+	char c[32] = "", s[128] = "";
+	float a = 0, b = 0, d = 0;
+	sscanf(line.c_str(), "%31s", c);
+	const char *rest = line.c_str() + strlen(c);
+	const std::string cmd(c);
+	if (cmd == "say") fprintf(stderr, "[PROBE] %s\n", rest);
+	else if (cmd == "look") { sscanf(rest, "%f %f", &a, &b); Coord3D w; w.x = a; w.y = b; w.z = 0; TheTacticalView->lookAt(&w); }
+	else if (cmd == "height") { sscanf(rest, "%f", &a); TheTacticalView->setHeightAboveGround(a); }
+	else if (cmd == "zoom") { sscanf(rest, "%f", &a); TheTacticalView->setZoom(a); }
+	else if (cmd == "key") { sscanf(rest, "%f", &a); xxKey((Int)a, TRUE); xxKey((Int)a, FALSE); }
+	else if (cmd == "keydown") { sscanf(rest, "%f", &a); xxKey((Int)a, TRUE); }
+	else if (cmd == "keyup") { sscanf(rest, "%f", &a); xxKey((Int)a, FALSE); }
+	else if (cmd == "mods") { sscanf(rest, "%f", &a); s_xxMods = (Int)a; }
+	else if (cmd == "move") { sscanf(rest, "%f %f", &a, &b); xxPut((Int)a, (Int)b); }
+	else if (cmd == "over") { sscanf(rest, "%f %f", &a, &b); ICoord2D at; if (xxPixel(a, b, &at)) xxPut(at.x, at.y); else fprintf(stderr, "[PROBE] off the screen: %s\n", line.c_str()); }
+	else if (cmd == "ldown") xxButton(GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_DOWN);
+	else if (cmd == "lup") xxButton(GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_UP);
+	else if (cmd == "ldrag") { GameMessage *m = TheMessageStream->appendMessage(GameMessage::MSG_RAW_MOUSE_LEFT_DRAG); m->appendPixelArgument(s_xxAt); ICoord2D z = { 5, 5 }; m->appendPixelArgument(z); m->appendIntegerArgument(s_xxMods); }
+	else if (cmd == "rdown") xxButton(GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_DOWN);
+	else if (cmd == "rup") xxButton(GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_UP);
+	else if (cmd == "shot") { fprintf(stderr, "[PROBE] shot %s\n", rest); TheDisplay->takeScreenShot(SCREENSHOT_JPEG, 92); }
+	else if (cmd == "list") xxList();
+	else if (cmd == "queue") { sscanf(rest, "%f %f %f", &a, &b, &d); xxQueue((Int)a, (Int)b, (Int)d); }
+	else if (cmd == "upgrade") { sscanf(rest, "%f", &a); xxUpgrade((Int)a); }
+	else if (cmd == "recharge")
+	{
+		sscanf(rest, "%f", &a);
+		Object *o = TheGameLogic->findObjectByID((ObjectID)(Int)a);
+		for (BehaviorModule **m = o ? o->getBehaviorModules() : nullptr; m && *m; ++m)
+			if (SpecialPowerModuleInterface *sp = (*m)->getSpecialPower())
+				sp->startPowerRecharge();
+	}
+	else if (cmd == "make")
+	{
+		sscanf(rest, "%127s %f %f %f", s, &a, &b, &d);
+		const ThingTemplate *tt = TheThingFactory->findTemplate(s);
+		if (tt == nullptr) { fprintf(stderr, "[PROBE] no template %s\n", s); return; }
+		Object *o = TheThingFactory->newObject(tt, ThePlayerList->getLocalPlayer()->getDefaultTeam());
+		Coord3D w; w.x = a; w.y = b; w.z = TheTerrainLogic->getGroundHeight(a, b);
+		o->setPosition(&w);
+		o->setOrientation(d);
+		s_xxMade.push_back(o->getID());
+	}
+	else if (cmd == "select")
+	{
+		sscanf(rest, "%f %f", &a, &b);		// the made ones, first to last
+		TheInGameUI->deselectAllDrawables();
+		GameMessage *m = TheMessageStream->appendMessage(GameMessage::MSG_CREATE_SELECTED_GROUP);
+		m->appendBooleanArgument(TRUE);
+		for (Int i = (Int)a; i <= (Int)b && i < (Int)s_xxMade.size(); ++i)
+			if (Object *o = TheGameLogic->findObjectByID(s_xxMade[i]))
+			{
+				m->appendObjectIDArgument(o->getID());
+				TheInGameUI->selectDrawable(o->getDrawable());
+			}
+	}
+	else if (cmd == "status")
+	{
+		fprintf(stderr, "[PROBE] frame %u selected %d waypoint mode %d command %s\n", TheGameLogic->getFrame(), TheInGameUI->getSelectCount(), TheInGameUI->isInWaypointMode() ? 1 : 0,
+			TheInGameUI->getGUICommand() ? TheInGameUI->getGUICommand()->getName().str() : "-");
+		for (size_t i = 0; i < s_xxMade.size(); ++i)
+			if (const Object *o = TheGameLogic->findObjectByID(s_xxMade[i]))
+			{
+				const AIUpdateInterface *ai = o->getAIUpdateInterface();
+				fprintf(stderr, "[PROBE]   made %d %s at %.0f %.0f patrol %d route %d idle %d\n", (Int)i, o->getTemplate()->getName().str(), o->getPosition()->x, o->getPosition()->y,
+					ai && ai->gxOnPatrol() ? 1 : 0, ai && ai->gxHasRoute() ? 1 : 0, ai && ai->isIdle() ? 1 : 0);
+			}
+	}
+	else if (cmd == "fx" || cmd == "rainfx")	// fx NAME x y [height] ; rainfx NAME x y radius count
+	{
+		float n = 1;
+		sscanf(rest, "%127s %f %f %f %f", s, &a, &b, &d, &n);
+		const FXList *fx = TheFXListStore->findFXList(s);
+		if (fx == nullptr) { fprintf(stderr, "[PROBE] no effect %s\n", s); return; }
+		const Int count = cmd == "fx" ? 1 : (Int)n;
+		for (Int i = 0; i < count; ++i)
+		{
+			Coord3D w; w.x = a; w.y = b;
+			if (cmd != "fx") { w.x += d * sinf(i * 2.4f) * sqrtf((i + 0.5f) / count); w.y += d * cosf(i * 2.4f) * sqrtf((i + 0.5f) / count); }
+			w.z = TheTerrainLogic->getGroundHeight(w.x, w.y) + (cmd == "fx" ? d : 0.0f);
+			FXList::doFXPos(fx, &w);
+		}
+	}
+	else if (cmd == "kill")
+	{
+		sscanf(rest, "%f %f", &a, &b);
+		for (Int i = (Int)a; i <= (Int)b && i < (Int)s_xxMade.size(); ++i)
+			if (Object *o = TheGameLogic->findObjectByID(s_xxMade[i]))
+				o->kill();
+	}
+	else if (cmd == "remove")		// gone without dying
+	{
+		sscanf(rest, "%f %f", &a, &b);
+		for (Int i = (Int)a; i <= (Int)b && i < (Int)s_xxMade.size(); ++i)
+			if (Object *o = TheGameLogic->findObjectByID(s_xxMade[i]))
+				TheGameLogic->destroyObject(o);
+	}
+	else if (cmd == "go")
+	{
+		sscanf(rest, "%f %f %f", &a, &b, &d);
+		Object *o = (Int)a < (Int)s_xxMade.size() ? TheGameLogic->findObjectByID(s_xxMade[(Int)a]) : nullptr;
+		AIUpdateInterface *ai = o ? o->getAIUpdateInterface() : nullptr;
+		Coord3D w; w.x = b; w.y = d; w.z = TheTerrainLogic->getGroundHeight(b, d);
+		if (ai) ai->aiMoveToPosition(&w, CMD_FROM_PLAYER);
+	}
+	else if (cmd == "water")
+	{
+		Region3D r; TheTerrainLogic->getExtent(&r);
+		Int wet = 0, printed = 0;
+		for (Real y = r.lo.y + 200; y < r.hi.y - 200; y += 80)
+			for (Real x = r.lo.x + 200; x < r.hi.x - 200; x += 80)
+			{
+				Real wz = 0, tz = 0;
+				if (!TheTerrainLogic->isUnderwater(x, y, &wz, &tz)) continue;
+				if (wet++ % 25 == 0 && printed++ < 40)
+					fprintf(stderr, "[PROBE] water at %.0f %.0f depth %.0f\n", x, y, wz - tz);
+			}
+		fprintf(stderr, "[PROBE] map %.0f x %.0f, %d wet points\n", r.hi.x, r.hi.y, wet);
+	}
+	else if (cmd == "nocap") TheFramePacer->enableFramesPerSecondLimit(FALSE);
+	else if (cmd == "fps")		// since the last fps
+	{
+		const double now = gxPhotoNow();
+		fprintf(stderr, "[PROBE] fps %s: %d frames, %.1f fps, worst %.1f ms, logic frame %u\n", rest, s_xxFrames, s_xxFrames / (now - s_xxT0 + 1e-9), s_xxWorst * 1000.0, TheGameLogic->getFrame());
+		s_xxT0 = now; s_xxFrames = 0; s_xxWorst = 0;
+	}
+	else if (cmd == "done") fprintf(stderr, "[PROBE] done\n");
+	else fprintf(stderr, "[PROBE] what is '%s'?\n", line.c_str());
+	fflush(stderr);
+}
+static void xxProbe()
+{
+	struct Step { double at; std::string line; };
+	static std::vector<Step> steps;
+	static size_t next = 0;
+	static double t0 = -1.0;
+	if (!TheGameLogic->isInGame() || TheGameLogic->isInShellGame() || TheGameLogic->isLoadingMap())
+		return;
+	if (t0 < 0.0)
+	{
+		t0 = gxPhotoNow();
+		const char *path = getenv("XX_SCRIPT");
+		FILE *f = path ? fopen(path, "r") : nullptr;
+		char l[256];
+		while (f && fgets(l, sizeof(l), f))
+		{
+			double at = 0; int used = 0;
+			l[strcspn(l, "\r\n")] = 0;
+			if (sscanf(l, "%lf %n", &at, &used) == 1 && used > 0) { Step s; s.at = at; s.line = l + used; steps.push_back(s); }
+		}
+		if (f) fclose(f);
+		fprintf(stderr, "[PROBE] %d steps\n", (Int)steps.size());
+	}
+	{
+		const double now = gxPhotoNow();
+		if (s_xxLast > 0 && now - s_xxLast > s_xxWorst) s_xxWorst = now - s_xxLast;
+		s_xxLast = now; ++s_xxFrames;
+	}
+	TheGameEngine->setIsActive(TRUE);
+	while (next < steps.size() && gxPhotoNow() - t0 >= steps[next].at)
+		xxDo(steps[next++].line);
+}
+#endif
+
+Bool W3DView::gxPhotoFrame()
+{
+#if RTS_ZEROHOUR
+	if (this != TheTacticalView)
+		return FALSE;
+	xxProbe();
+	const Bool on = gxPhotoStep();
+	if (on && !s_gxPhotoUp)
+	{
+		const Vector3 eye = m_3DCamera->Get_Position();
+		const Vector3 ahead = -m_3DCamera->Get_Transform().Get_Z_Vector();	// a W3D camera looks down its -Z
+		s_gxPhoto.x = eye.X;
+		s_gxPhoto.y = eye.Y;
+		s_gxPhoto.z = eye.Z;
+		GXPhotoRule::lookAlong(s_gxPhoto, ahead.X, ahead.Y, ahead.Z);
+		s_gxPhotoLens = m_3DCamera->Get_Horizontal_FOV();
+		s_gxPhoto.lens = s_gxPhotoLens;
+		s_gxPhotoHeight = getHeight();
+		s_gxPhotoEntire = TheGlobalData->m_drawEntireTerrain;
+		s_gxPhotoLast = gxPhotoNow();
+		s_gxPhotoMouse = FALSE;
+		gxPhotoTakeSpin();
+		s_gxPhotoUp = TRUE;
+		TheWritableGlobalData->m_drawEntireTerrain = TRUE;		// updateTerrain resizes the drawn ground when this changes
+		setHeight(TheDisplay->getHeight());										// also where the command bar was
+	}
+	else if (!on && s_gxPhotoUp)
+	{
+		s_gxPhotoUp = FALSE;
+		TheWritableGlobalData->m_drawEntireTerrain = s_gxPhotoEntire;
+		m_3DCamera->Set_View_Plane(s_gxPhotoLens, -1);
+		setHeight(s_gxPhotoHeight);
+		m_recalcCamera = true;
+	}
+	if (!on)
+		return FALSE;
+
+	const double now = gxPhotoNow();
+	const Real seconds = GXPhotoRule::stepSeconds(now - s_gxPhotoLast);
+	s_gxPhotoLast = now;
+	gxPhotoLook();
+	const Real spin = gxPhotoTakeSpin();
+	if (spin != 0.0f)
+		GXPhotoRule::zoom(s_gxPhoto, spin);
+	Int ahead = 0, right = 0, up = 0;
+	Bool fast = FALSE, slow = FALSE;
+	gxPhotoMoves(&ahead, &right, &up, &fast, &slow);
+	const Real above = s_gxPhoto.z - TheTerrainLogic->getGroundHeight(s_gxPhoto.x, s_gxPhoto.y);
+	GXPhotoRule::fly(s_gxPhoto, ahead, right, up, GXPhotoRule::speedAt(above, fast != FALSE, slow != FALSE) * seconds);
+	Region3D world;
+	TheTerrainLogic->getExtent(&world);
+	GXPhotoRule::keepNear(s_gxPhoto, world.lo.x, world.lo.y, world.hi.x, world.hi.y);
+	GXPhotoRule::keepOver(s_gxPhoto, TheTerrainLogic->getGroundHeight(s_gxPhoto.x, s_gxPhoto.y));
+	return TRUE;
+#else
+	return FALSE;
+#endif
+}
+
+void W3DView::gxPhotoAim()
+{
+#if RTS_ZEROHOUR
+	Real dir[3];
+	GXPhotoRule::forwardOf(s_gxPhoto, dir);
+	Matrix3D transform;
+	transform.Look_At_Dir(Vector3(s_gxPhoto.x, s_gxPhoto.y, s_gxPhoto.z), Vector3(dir[0], dir[1], dir[2]), 0.0f);
+	m_3DCamera->Set_View_Plane(s_gxPhoto.lens, -1);
+	setCameraTransform(transform);
+#endif
+}
+
+//-------------------------------------------------------------------------------------------------
 // TheSuperHackers @tweak The far clip plane is now generally aligned with the actual terrain
 // draw size. This is most useful for low camera angles.
 //-------------------------------------------------------------------------------------------------
 void W3DView::updateCameraClipPlanes(const Matrix3D &transform)
 {
 	Real farZ;
+
+#if RTS_ZEROHOUR
+	if (s_gxPhotoUp && this == TheTacticalView && TheTerrainRenderObject && TheTerrainRenderObject->getMap())
+	{
+		// photo mode: the whole map from wherever the camera is, and the ground right under it
+		const Region2D region = TheTerrainRenderObject->getMap()->getDrawRegion2D();
+		farZ = GXPhotoRule::farthest(s_gxPhoto, region.lo.x, region.lo.y, region.hi.x, region.hi.y, TheTerrainRenderObject->getMinHeight());
+		m_3DCamera->Set_Clip_Planes(GXPhotoRule::nearPlane(s_gxPhoto.z - TheTerrainLogic->getGroundHeight(s_gxPhoto.x, s_gxPhoto.y)), farZ + 200.0f);
+		return;
+	}
+#endif
 
 	if (TheGlobalData->m_drawEntireTerrain)
 	{
@@ -1168,6 +1588,16 @@ void W3DView::set3DCameraLookAt(const Coord3D &pos, const Coord3D &dir, Real rol
 //-------------------------------------------------------------------------------------------------
 void W3DView::reset()
 {
+#if RTS_ZEROHOUR
+	if (s_gxPhotoUp && this == TheTacticalView)
+	{
+		// the match ended in photo mode (InGameUI::reset ends the mode itself)
+		s_gxPhotoUp = FALSE;
+		TheWritableGlobalData->m_drawEntireTerrain = s_gxPhotoEntire;
+		m_3DCamera->Set_View_Plane(s_gxPhotoLens, -1);
+		setHeight(s_gxPhotoHeight);
+	}
+#endif
 	View::reset();
 
 	// Just in case...
@@ -1507,6 +1937,10 @@ static void drawablePostDraw( Drawable *draw, void *userData )
 #if ENABLE_CONFIGURABLE_SHROUD
 	if (!gxShroudDrawn())
 		ss = OBJECTSHROUD_CLEAR;
+#endif
+#if RTS_ZEROHOUR
+	if (gxPhotoOn())
+		return;		// no health bars, names or factory pictures in a photo
 #endif
 	if (ss > OBJECTSHROUD_PARTIAL_CLEAR)
 		return;
@@ -2278,6 +2712,8 @@ void W3DView::update()
 		updateCameraAreaConstraints();
 	}
 
+	const Bool gxPhoto = gxPhotoFrame();	// GeneralsX: photo mode; first, as the player's camera comes back the frame it ends
+
 	// (gth) C&C3 if m_isCameraSlaved then force the camera to update each frame
 	// GeneralsX: The pan motion blur (calcDeltaScroll) measures how far the DRAWN camera moved since
 	// the last draw: the scripted camera steps once per logic frame now, so the step's own start no longer tells it.
@@ -2303,6 +2739,8 @@ void W3DView::update()
 				TheGameLogic ? (unsigned)TheGameLogic->getFrame() : 0u, blended ? 1 : 0, (double)TheDisplay->getLogicPhase(), at.X, at.Y);
 		}
 	}
+	if (gxPhoto)
+		gxPhotoAim();
 	// only when the drawn look-at moved: the blur keeps the last movement while the camera stands, as it always did, and an
 	// END_PAN normalises it (a zero vector there drew NaNs)
 	// the first draw of a game starts the history where the camera is, not at the last game's position, and so does
@@ -2355,7 +2793,12 @@ void W3DView::getAxisAlignedViewRegion(Region3D &axisAlignedRegion)
 	//   \     /
 	//    4---3
 	Coord3D box[ 4 ];
-	if( getScreenCornerWorldPointsAtZ( &box[ 0 ], &box[ 1 ], &box[ 2 ], &box[ 3 ], 0.0f ) == PlaneClass::INSIDE_SEGMENT )
+#if RTS_ZEROHOUR
+	const Bool gxWholeMap = s_gxPhotoUp && this == TheTacticalView;	// photo mode looks up and level too: aircraft over a small patch of ground
+#else
+	const Bool gxWholeMap = FALSE;
+#endif
+	if( !gxWholeMap && getScreenCornerWorldPointsAtZ( &box[ 0 ], &box[ 1 ], &box[ 2 ], &box[ 3 ], 0.0f ) == PlaneClass::INSIDE_SEGMENT )
 	{
 		//
 		// take those 4 corners projected into the world and create an axis aligned bounding

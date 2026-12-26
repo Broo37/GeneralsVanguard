@@ -54,6 +54,7 @@
 
 #include "W3DDevice/GameClient/W3DWaypointBuffer.h"
 #include "W3DDevice/GameClient/GXRangeRings.h"	// attack-range rings on the ground
+#include "GameClient/GXPhotoMode.h"
 #include "W3DDevice/GameClient/GXAimRings.h"	// the moving circles of what is aimed, clicked and guarded
 
 #include <WW3D2/assetmgr.h>
@@ -156,7 +157,7 @@ void W3DWaypointBuffer::setDefaultLineStyle()
 void W3DWaypointBuffer::drawWaypoints(RenderInfoClass &rinfo)
 {
 
-  if ( ! TheInGameUI )
+  if ( ! TheInGameUI || gxPhotoOn() )	// GeneralsX: no lines and rings in a photo
     return;
 
 

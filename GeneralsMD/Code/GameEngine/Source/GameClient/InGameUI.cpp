@@ -136,6 +136,10 @@
 #include "GameClient/GXStrikeWarn.h"	// strike warnings: superweapons ready soon, where a power was fired at
 #include "GameClient/GXAimCircle.h"	// the moving circle while a guard spot, a power or an area weapon is aimed
 #include "GameClient/GXObjectives.h"		// the objective list: a mission's captions, kept
+#include "GameClient/GXPhotoMode.h"			// photo mode: the free camera without the interface
+#include "GameClient/GXHostCamera.h"
+#include "Common/GameEngine.h"
+#include "GameClient/Keyboard.h"
 #include "GameClient/GXGirl.h"				// faction girls: her face on warnings, notes and special moments
 #include "GameLogic/VictoryConditions.h"
 #include "Common/UnitTimings.h" //Contains the DO_UNIT_TIMINGS define jba.
@@ -1904,6 +1908,7 @@ InGameUI::~InGameUI()
 	// free custom ui strings
 	freeCustomUiResources();
 	gxVoteKickFreeStrings();	// GeneralsX: the vote banner's cached text, before the manager's teardown asserts it empty
+	gxPhotoReset();
 	gxSwMoreFree();
 	GXFactoryPicturesFreeStrings();
 
@@ -3403,6 +3408,7 @@ void InGameUI::reset()
 	m_isQuitMenuVisible = FALSE;
 	m_inputEnabled = true;
 	gxSubtitleReset();	// GeneralsX: a line said in the match that is ending is not this one's
+	gxPhotoReset();		// GeneralsX: photo mode ends with the match
 	gxPendingRallyReset();	// GeneralsX: a rally point sent in the match that is ending is not this one's (HintSpy.h)
 	// reset the command bar
 	// GX-SIMID-BEGIN the simulation reads this - resources/gitinfo/simsourcedigest_watcher.cmake
@@ -9586,3 +9592,5 @@ bool RemasterBattleScars_On()
 		s_on = gxLooksSetting("BattleScars", 1) != 0 ? 1 : 0;
 	return s_on == 1;
 }
+// GeneralsX @feature Photo mode, same reason.
+#include "GXPhotoMode.inl"

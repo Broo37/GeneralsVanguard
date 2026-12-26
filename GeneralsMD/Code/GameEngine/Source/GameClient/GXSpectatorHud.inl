@@ -5751,9 +5751,9 @@ static void drawObjectives()
 	DisplayString *sum = txt( "obj.sum", 0, 12, FALSE, (long long)missions * 1000000 + open * 1000 + notes, [missions, open, notes]() {
 		UnicodeString u;
 		if (missions > 0)
-			u.format( L"%d open  \x00B7  %d notes", open, notes );
+			u.format( L"%d open  \x00B7  %d %ls", open, notes, notes == 1 ? L"note" : L"notes" );
 		else
-			u.format( L"%d notes", notes );
+			u.format( L"%d %ls", notes, notes == 1 ? L"note" : L"notes" );
 		return u;
 	} );
 	putR( sum, tab.x + tab.w - pad, tab.y + (tab.h - th( 12 )) / 2, label() );
@@ -6371,10 +6371,11 @@ static Bool drawPlayerMode()
 
 static GameMessageDisposition onPlayerKey( Int key, Int mods, Bool down, Bool repeat )
 {
-	if (soloMap())
-		return KEEP_MESSAGE;		// neither the board nor the PLAYERS bar is there to open: Tab stays retail's
+	// A mission map has neither the board nor the PLAYERS bar to open: Tab stays retail's. The objective list is
+	// there, and missions are what it is for.
+	const Bool solo = soloMap();
 	const Chord &b = s_pchords[PA_BOARD];
-	if (s_set.playerTabBoard && b.valid && key == b.key && down && !repeat && mods == b.mods)		// repeats and the up: ownedKeyDrained
+	if (!solo && s_set.playerTabBoard && b.valid && key == b.key && down && !repeat && mods == b.mods)		// repeats and the up: ownedKeyDrained
 	{
 		s_boardHeld = TRUE;
 		s_boardOwnKey = key;
@@ -6388,7 +6389,7 @@ static GameMessageDisposition onPlayerKey( Int key, Int mods, Bool down, Bool re
 	for (Int a = PA_BAR; a < PA_COUNT; ++a)
 	{
 		const Chord &c = s_pchords[a];
-		if (!c.valid || key != c.key || !down || repeat || mods != c.mods)
+		if (!c.valid || key != c.key || !down || repeat || mods != c.mods || (solo && a != PA_OBJ))
 			continue;
 		if (a == PA_OBJ)
 		{

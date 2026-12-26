@@ -14,6 +14,8 @@ namespace GXStrikePlanRule
 
 constexpr int MOST_TARGETS = 40;					///< in one order
 constexpr int MOST_SHOTS = 100;						///< a bigger magazine is a gunship's, which circles and makes no pass
+constexpr int GUN_SHOTS = 10;							///< a bigger magazine is a gun's
+constexpr float GUN_MISSES = 1.5f;				///< as many shots as it takes when all hit; a target that dies sooner ends them
 constexpr float LEAST_DAMAGE = 1.0f;			///< not more than this is a weapon that only aims or draws
 
 struct Jet { int ammo; float x, y; };
@@ -27,6 +29,12 @@ typedef std::vector<std::vector<Leg>> Plan;				///< [jet], in the order it flies
 inline bool weaponCounts( int clip, bool reloadsAtBase, float damage )
 {
 	return reloadsAtBase && clip >= 1 && clip <= MOST_SHOTS && damage > LEAST_DAMAGE;
+}
+
+/// What to count on from one shot. Missiles and bombs find their target, a gun on a jet misses a part.
+inline float counted( float damage, int clip )
+{
+	return damage > LEAST_DAMAGE ? (clip > GUN_SHOTS ? damage / GUN_MISSES : damage) : 0.0f;
 }
 
 /// Shots that bring this health to nothing.

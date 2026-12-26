@@ -75,8 +75,7 @@ GXStrikePlanRule::Plan gxStrikeShare( const std::vector<Object *> &jets, const s
 		{
 			if (TheActionManager->getCanAttackObject( jets[j], targets[t], CMD_FROM_PLAYER, ATTACK_NEW_TARGET ) == ATTACKRESULT_NOT_POSSIBLE)
 				continue;
-			const Real each = weapon->estimateWeaponDamage( jets[j], targets[t] );
-			damage[j][t] = each > GXStrikePlanRule::LEAST_DAMAGE ? each : 0.0f;
+			damage[j][t] = GXStrikePlanRule::counted( weapon->estimateWeaponDamage( jets[j], targets[t] ), weapon->getClipSize() );
 		}
 	}
 	return GXStrikePlanRule::share( flying, aims, damage );

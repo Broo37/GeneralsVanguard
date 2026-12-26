@@ -63,6 +63,7 @@
 #include "Common/GXProRules.h"		// GeneralsX: SHIFT_PLACE_BUILDINGS, onDozerConstruct
 #include "GameLogic/GXFogOrder.h"	// GeneralsX: orders into the fog
 #include "GameLogic/GXPlaySoldier.h"	// GeneralsX: play a soldier
+#include "GameLogic/GXStrikePlan.h"	// GeneralsX: strike plan
 #endif
 #include "GameLogic/GXStress.h"	// GeneralsX: the spawn lattice's step, shared with the stress keep-out
 #include "GameLogic/Locomotor.h"
@@ -750,6 +751,12 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 		case GameMessage::MSG_GX_PLAY_SOLDIER:
 		{
 			gxFootOrder( msg, msgPlayer );
+			break;
+		}
+		case GameMessage::MSG_GX_STRIKE_PLAN:
+		{
+			if (currentlySelectedGroup)
+				gxStrikeOrder( msg, msgPlayer, currentlySelectedGroup->getAllIDs() );
 			break;
 		}
 #endif

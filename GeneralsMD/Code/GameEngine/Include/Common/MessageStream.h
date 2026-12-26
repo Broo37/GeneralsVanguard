@@ -666,6 +666,10 @@ public:
 		// when something changed, at most once a tick. Refused in a match with other people. Zero Hour only, pinned below.
 		MSG_GX_PLAY_SOLDIER = 1963,
 
+		// GeneralsX: STRIKE PLAN (GameLogic/GXStrikePlan.h) - (ObjectID target) up to GXStrikePlanRule::MOST_TARGETS times, the
+		// most wanted first. The selected jets share them. Refused in a match with other people. Zero Hour only, pinned below.
+		MSG_GX_STRIKE_PLAN = 1964,
+
 //*********************************************************************************************************
 		MSG_END_NETWORK_MESSAGES = 1999,						///< MARKER TO DELINEATE MESSAGES THAT GO OVER THE NETWORK
 //*********************************************************************************************************
@@ -768,6 +772,7 @@ static_assert(GameMessage::MSG_GX_QUEUE_ENTER         == 1960, "GX queue-enter w
 static_assert(GameMessage::MSG_GX_VOTEKICK_START      == 1961, "GX vote-kick wire value moved");
 static_assert(GameMessage::MSG_GX_VOTEKICK_CAST       == 1962, "GX vote-kick wire value moved");
 static_assert(GameMessage::MSG_GX_PLAY_SOLDIER        == 1963, "GX play-a-soldier wire value moved");
+static_assert(GameMessage::MSG_GX_STRIKE_PLAN         == 1964, "GX strike plan wire value moved");
 
 
 /**

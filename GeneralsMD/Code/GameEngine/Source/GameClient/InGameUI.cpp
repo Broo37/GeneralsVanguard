@@ -2056,6 +2056,16 @@ static Bool gxAimCirclesOn()
 	return s_gxAimCirclesOn == 1;
 }
 
+/// GeneralsX: the strike plan's circle (GameClient/GXStrikeKey.h). "StrikeCircle = 0" in GXHud.ini switches the key off.
+Int gxStrikeCircle()
+{
+	gxAimCirclesOn();	// its flash on the ground is one of those
+	static Int s_radius = -1;
+	if( s_radius < 0 )
+		s_radius = min( max( gxHudSetting( "StrikeCircle", 150 ), 0 ), 600 );
+	return s_radius;
+}
+
 /// A circle goes on the mouse. Returns how big the game's own picture is to be: small in the middle of ours, where it
 /// tells which power it is, or as it was when ours are off.
 static Real gxAimStart( RadiusCursorType cursorType, Real radius, const RadiusDecalTemplate &picture, const Player *owner )

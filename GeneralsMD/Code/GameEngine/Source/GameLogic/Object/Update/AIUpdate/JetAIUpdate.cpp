@@ -46,6 +46,7 @@
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/Weapon.h"
+#include "GameLogic/GXStrikePlan.h"	// GeneralsX: strike plan
 
 const Real BIGNUM = 99999.0f;
 
@@ -1908,6 +1909,12 @@ JetAIUpdate::JetAIUpdate( Thing *thing, const ModuleData* moduleData ) : AIUpdat
 
 	m_producerLocation.zero();
 	m_enginesOn = TRUE;
+
+	// GeneralsX: strike plan
+	m_gxStrikeLeg = -1;
+	m_gxStrikeAmmo = 0;
+	m_gxStrikeFrame = 0;
+	m_gxStrikeOrders = FALSE;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2020,6 +2027,8 @@ UpdateSleepTime JetAIUpdate::update()
 
 	getProducerLocation();
 
+	gxFlyStrike();	// GeneralsX: strike plan. Before the look at an idle jet below, which would send it home
+
 	Object* jet = getObject();
 
 	ParkingPlaceBehaviorInterface* pp = getPP(getObject()->getProducerID());
@@ -2090,7 +2099,11 @@ UpdateSleepTime JetAIUpdate::update()
 			m_mostRecentCommand.reconstitute(parms);
 			setFlag(HAS_PENDING_COMMAND, false);
 
+			// GeneralsX: an order kept until now ended the strike plan when it was given, if it was the player's
+			const Bool wasStrikeOrder = m_gxStrikeOrders;
+			m_gxStrikeOrders = TRUE;
  			aiDoCommand(&parms);
+			m_gxStrikeOrders = wasStrikeOrder;
 		}
 		else if (m_returnToBaseFrame != 0 && now >= m_returnToBaseFrame && getFlag(ALLOW_AIR_LOCO))
 		{
@@ -2605,6 +2618,10 @@ void JetAIUpdate::aiDoCommand(const AICommandParms* parms)
 	if (!isAllowedToRespondToAiCommands(parms))
 		return;
 
+	// GeneralsX: a new order of the player or a script ends the strike plan.
+	if (!m_gxStrikeOrders && parms->m_cmdSource != CMD_FROM_AI && m_gxStrikeLeg >= 0)
+		gxDropStrike();
+
 	// note that we always store this, even if nothing will be "pending".
 	m_mostRecentCommand.store(*parms);
 
@@ -2856,3 +2873,6 @@ void JetAIUpdate::loadPostProcess()
 	// extend base class
 	AIUpdateInterface::loadPostProcess();
 }
+
+//-------------------------------------------------------------------------------------------------
+#include "GXStrikePlan.inl"	// GeneralsX: strike plan

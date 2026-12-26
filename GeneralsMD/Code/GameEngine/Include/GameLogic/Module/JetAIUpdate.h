@@ -32,6 +32,13 @@
 #include "GameLogic/AIStateMachine.h"
 #include "GameLogic/Module/AIUpdate.h"
 
+/// GeneralsX: strike plan (GameLogic/GXStrikePlan.h), one target of one jet.
+struct GXStrikeLeg
+{
+	ObjectID target;
+	Int shots;
+};
+
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
@@ -128,6 +135,8 @@ public:
 	AICommandType friend_getPendingCommandType() const;
 	void friend_purgePendingCommand();
 
+	void gxSetStrike( const std::vector<GXStrikeLeg> &legs );	///< GeneralsX: strike plan, instead of the list it had
+
 protected:
 
 	virtual AIStateMachine* makeStateMachine() override;
@@ -170,6 +179,17 @@ private:
 	Int											m_flags;
 	Coord3D									m_landingPosForHelipadStuff;
 	Bool										m_enginesOn;					///<
+
+	// GeneralsX: strike plan (GXStrikePlan.inl). Not in the save file.
+	std::vector<GXStrikeLeg>	m_gxStrike;
+	Int											m_gxStrikeLeg;				///< the target it is on, -1 = no list
+	Int											m_gxStrikeAmmo;				///< when it began with that one
+	UnsignedInt							m_gxStrikeFrame;
+	Bool										m_gxStrikeOrders;			///< this order is the list's own: it does not end the list
+
+	void gxNextStrikeLeg();
+	void gxFlyStrike();
+	void gxDropStrike();
 
 	void getProducerLocation();
 	void buildLockonDrawableIfNecessary();

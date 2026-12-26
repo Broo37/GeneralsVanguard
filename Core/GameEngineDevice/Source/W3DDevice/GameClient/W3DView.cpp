@@ -70,6 +70,11 @@
 #include "GameClient/GXHostCamera.h"
 #include "GameClient/GXWholeMapView.h"
 #include "GameClient/GXPickProbe.h"
+#if RTS_ZEROHOUR
+#include "GameClient/GXPhotoMode.h"
+#include "GameClient/GXPhotoRule.h"
+#include "GameClient/Mouse.h"
+#endif
 #include "GameClient/Image.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/Line2D.h"
@@ -1002,12 +1007,143 @@ void W3DView::updateCameraTransform()
 }
 
 //-------------------------------------------------------------------------------------------------
+// GeneralsX @feature Photo mode (GXPhotoMode.h). The player's own camera stays where it is; every drawn frame the free
+// camera's place is put over it, and the frame after the mode ends the player's camera is built again.
+//-------------------------------------------------------------------------------------------------
+#if RTS_ZEROHOUR
+#ifdef _WIN32
+extern HWND ApplicationHWnd;
+#endif
+static Bool s_gxPhotoUp = FALSE;
+static GXPhotoRule::Pose s_gxPhoto;
+static Real s_gxPhotoLens = 0.0f;					// the player's own, given back at the end
+static Int s_gxPhotoHeight = 0;
+static Bool s_gxPhotoEntire = FALSE;
+static double s_gxPhotoLast = 0.0;
+static Bool s_gxPhotoMouse = FALSE;				// the pointer rests where the last step put it
+static Int s_gxPhotoMouseX = 0, s_gxPhotoMouseY = 0;
+
+static double gxPhotoNow()
+{
+	return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+/// The mouse turns the camera with no button held: the pointer (hidden) goes back to the middle after every step, so it
+/// never stops at the edge of the screen. Not while another window is in front.
+static void gxPhotoLook()
+{
+#ifdef _WIN32
+	POINT at;
+	if (ApplicationHWnd == nullptr || ::GetForegroundWindow() != ApplicationHWnd || !::GetCursorPos(&at))
+	{
+		s_gxPhotoMouse = FALSE;
+		return;
+	}
+	if (s_gxPhotoMouse && (at.x != s_gxPhotoMouseX || at.y != s_gxPhotoMouseY))
+		GXPhotoRule::turn(s_gxPhoto, (Real)(at.x - s_gxPhotoMouseX), (Real)(at.y - s_gxPhotoMouseY), s_gxPhotoLens);
+	RECT client;
+	if (!::GetClientRect(ApplicationHWnd, &client))
+		return;
+	POINT middle;
+	middle.x = (client.left + client.right) / 2;
+	middle.y = (client.top + client.bottom) / 2;
+	::ClientToScreen(ApplicationHWnd, &middle);
+	// where it really came to rest: on a scaled screen that can be a pixel off, which would turn the camera for ever
+	s_gxPhotoMouse = ::SetCursorPos(middle.x, middle.y) && ::GetCursorPos(&at);
+	s_gxPhotoMouseX = at.x;
+	s_gxPhotoMouseY = at.y;
+#endif
+}
+#endif
+
+Bool W3DView::gxPhotoFrame()
+{
+#if RTS_ZEROHOUR
+	if (this != TheTacticalView)
+		return FALSE;
+	const Bool on = gxPhotoStep();
+	if (on && !s_gxPhotoUp)
+	{
+		const Vector3 eye = m_3DCamera->Get_Position();
+		const Vector3 ahead = -m_3DCamera->Get_Transform().Get_Z_Vector();	// a W3D camera looks down its -Z
+		s_gxPhoto.x = eye.X;
+		s_gxPhoto.y = eye.Y;
+		s_gxPhoto.z = eye.Z;
+		GXPhotoRule::lookAlong(s_gxPhoto, ahead.X, ahead.Y, ahead.Z);
+		s_gxPhotoLens = m_3DCamera->Get_Horizontal_FOV();
+		s_gxPhoto.lens = s_gxPhotoLens;
+		s_gxPhotoHeight = getHeight();
+		s_gxPhotoEntire = TheGlobalData->m_drawEntireTerrain;
+		s_gxPhotoLast = gxPhotoNow();
+		s_gxPhotoMouse = FALSE;
+		gxPhotoTakeSpin();
+		s_gxPhotoUp = TRUE;
+		TheWritableGlobalData->m_drawEntireTerrain = TRUE;		// updateTerrain resizes the drawn ground when this changes
+		setHeight(TheDisplay->getHeight());										// also where the command bar was
+	}
+	else if (!on && s_gxPhotoUp)
+	{
+		s_gxPhotoUp = FALSE;
+		TheWritableGlobalData->m_drawEntireTerrain = s_gxPhotoEntire;
+		m_3DCamera->Set_View_Plane(s_gxPhotoLens, -1);
+		setHeight(s_gxPhotoHeight);
+		m_recalcCamera = true;
+	}
+	if (!on)
+		return FALSE;
+
+	const double now = gxPhotoNow();
+	const Real seconds = GXPhotoRule::stepSeconds(now - s_gxPhotoLast);
+	s_gxPhotoLast = now;
+	gxPhotoLook();
+	const Real spin = gxPhotoTakeSpin();
+	if (spin != 0.0f)
+		GXPhotoRule::zoom(s_gxPhoto, spin);
+	Int ahead = 0, right = 0, up = 0;
+	Bool fast = FALSE, slow = FALSE;
+	gxPhotoMoves(&ahead, &right, &up, &fast, &slow);
+	const Real above = s_gxPhoto.z - TheTerrainLogic->getGroundHeight(s_gxPhoto.x, s_gxPhoto.y);
+	GXPhotoRule::fly(s_gxPhoto, ahead, right, up, GXPhotoRule::speedAt(above, fast != FALSE, slow != FALSE) * seconds);
+	Region3D world;
+	TheTerrainLogic->getExtent(&world);
+	GXPhotoRule::keepNear(s_gxPhoto, world.lo.x, world.lo.y, world.hi.x, world.hi.y);
+	GXPhotoRule::keepOver(s_gxPhoto, TheTerrainLogic->getGroundHeight(s_gxPhoto.x, s_gxPhoto.y));
+	return TRUE;
+#else
+	return FALSE;
+#endif
+}
+
+void W3DView::gxPhotoAim()
+{
+#if RTS_ZEROHOUR
+	Real dir[3];
+	GXPhotoRule::forwardOf(s_gxPhoto, dir);
+	Matrix3D transform;
+	transform.Look_At_Dir(Vector3(s_gxPhoto.x, s_gxPhoto.y, s_gxPhoto.z), Vector3(dir[0], dir[1], dir[2]), 0.0f);
+	m_3DCamera->Set_View_Plane(s_gxPhoto.lens, -1);
+	setCameraTransform(transform);
+#endif
+}
+
+//-------------------------------------------------------------------------------------------------
 // TheSuperHackers @tweak The far clip plane is now generally aligned with the actual terrain
 // draw size. This is most useful for low camera angles.
 //-------------------------------------------------------------------------------------------------
 void W3DView::updateCameraClipPlanes(const Matrix3D &transform)
 {
 	Real farZ;
+
+#if RTS_ZEROHOUR
+	if (s_gxPhotoUp && this == TheTacticalView && TheTerrainRenderObject && TheTerrainRenderObject->getMap())
+	{
+		// photo mode: the whole map from wherever the camera is, and the ground right under it
+		const Region2D region = TheTerrainRenderObject->getMap()->getDrawRegion2D();
+		farZ = GXPhotoRule::farthest(s_gxPhoto, region.lo.x, region.lo.y, region.hi.x, region.hi.y, TheTerrainRenderObject->getMinHeight());
+		m_3DCamera->Set_Clip_Planes(GXPhotoRule::nearPlane(s_gxPhoto.z - TheTerrainLogic->getGroundHeight(s_gxPhoto.x, s_gxPhoto.y)), farZ + 200.0f);
+		return;
+	}
+#endif
 
 	if (TheGlobalData->m_drawEntireTerrain)
 	{
@@ -1168,6 +1304,16 @@ void W3DView::set3DCameraLookAt(const Coord3D &pos, const Coord3D &dir, Real rol
 //-------------------------------------------------------------------------------------------------
 void W3DView::reset()
 {
+#if RTS_ZEROHOUR
+	if (s_gxPhotoUp && this == TheTacticalView)
+	{
+		// the match ended in photo mode (InGameUI::reset ends the mode itself)
+		s_gxPhotoUp = FALSE;
+		TheWritableGlobalData->m_drawEntireTerrain = s_gxPhotoEntire;
+		m_3DCamera->Set_View_Plane(s_gxPhotoLens, -1);
+		setHeight(s_gxPhotoHeight);
+	}
+#endif
 	View::reset();
 
 	// Just in case...
@@ -1507,6 +1653,10 @@ static void drawablePostDraw( Drawable *draw, void *userData )
 #if ENABLE_CONFIGURABLE_SHROUD
 	if (!gxShroudDrawn())
 		ss = OBJECTSHROUD_CLEAR;
+#endif
+#if RTS_ZEROHOUR
+	if (gxPhotoOn())
+		return;		// no health bars, names or factory pictures in a photo
 #endif
 	if (ss > OBJECTSHROUD_PARTIAL_CLEAR)
 		return;
@@ -2278,6 +2428,8 @@ void W3DView::update()
 		updateCameraAreaConstraints();
 	}
 
+	const Bool gxPhoto = gxPhotoFrame();	// GeneralsX: photo mode; first, as the player's camera comes back the frame it ends
+
 	// (gth) C&C3 if m_isCameraSlaved then force the camera to update each frame
 	// GeneralsX: The pan motion blur (calcDeltaScroll) measures how far the DRAWN camera moved since
 	// the last draw: the scripted camera steps once per logic frame now, so the step's own start no longer tells it.
@@ -2303,6 +2455,8 @@ void W3DView::update()
 				TheGameLogic ? (unsigned)TheGameLogic->getFrame() : 0u, blended ? 1 : 0, (double)TheDisplay->getLogicPhase(), at.X, at.Y);
 		}
 	}
+	if (gxPhoto)
+		gxPhotoAim();
 	// only when the drawn look-at moved: the blur keeps the last movement while the camera stands, as it always did, and an
 	// END_PAN normalises it (a zero vector there drew NaNs)
 	// the first draw of a game starts the history where the camera is, not at the last game's position, and so does
@@ -2355,7 +2509,12 @@ void W3DView::getAxisAlignedViewRegion(Region3D &axisAlignedRegion)
 	//   \     /
 	//    4---3
 	Coord3D box[ 4 ];
-	if( getScreenCornerWorldPointsAtZ( &box[ 0 ], &box[ 1 ], &box[ 2 ], &box[ 3 ], 0.0f ) == PlaneClass::INSIDE_SEGMENT )
+#if RTS_ZEROHOUR
+	const Bool gxWholeMap = s_gxPhotoUp && this == TheTacticalView;	// photo mode looks up and level too: aircraft over a small patch of ground
+#else
+	const Bool gxWholeMap = FALSE;
+#endif
+	if( !gxWholeMap && getScreenCornerWorldPointsAtZ( &box[ 0 ], &box[ 1 ], &box[ 2 ], &box[ 3 ], 0.0f ) == PlaneClass::INSIDE_SEGMENT )
 	{
 		//
 		// take those 4 corners projected into the world and create an axis aligned bounding

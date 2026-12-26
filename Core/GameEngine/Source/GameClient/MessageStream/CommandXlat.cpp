@@ -4256,6 +4256,13 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		case GameMessage::MSG_META_TAKE_SCREENSHOT:
 		{
 			gxRecorderMark();
+#if RTS_ZEROHOUR
+			if (gxPhotoTakesShot(SCREENSHOT_JPEG))	// photo mode takes it once its help text is off the picture
+			{
+				disp = DESTROY_MESSAGE;
+				break;
+			}
+#endif
 			if (TheDisplay)
 				TheDisplay->takeScreenShot(SCREENSHOT_JPEG, TheGlobalData->m_jpegQuality);
 			disp = DESTROY_MESSAGE;
@@ -4265,6 +4272,13 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		case GameMessage::MSG_META_TAKE_SCREENSHOT_PNG:
 		{
 			gxRecorderMark();
+#if RTS_ZEROHOUR
+			if (gxPhotoTakesShot(SCREENSHOT_PNG))
+			{
+				disp = DESTROY_MESSAGE;
+				break;
+			}
+#endif
 			if (TheDisplay)
 				TheDisplay->takeScreenShot(SCREENSHOT_PNG);
 			disp = DESTROY_MESSAGE;

@@ -5294,11 +5294,13 @@ Int gxGirlForTooltip()
 /// For the tooltip card: her explaining head into a square at x, y.
 void gxGirlDrawForTooltip( Int x, Int y, Int size )
 {
-	Rect r;
-	r.x = x;
-	r.y = y;
-	r.w = r.h = size;
-	girlDraw( GXGirl::F_EXPLAIN, r, TRUE );
+	Image *pic = girlPicture( GXGirl::F_EXPLAIN );
+	if (pic == nullptr || TheDisplay == nullptr || size <= 0)
+		return;
+	Region2D uv;
+	GXGirl::explainBox( uv.lo.x, uv.lo.y, uv.hi.x, uv.hi.y );
+	pic->setUV( &uv );
+	TheDisplay->drawImage( pic, x, y, x + size, y + size, 0xFFFFFFFF );
 }
 
 /// Her line as the screen's text, in quotes. The file is UTF-8; a letter the font's text cannot hold becomes '?'.

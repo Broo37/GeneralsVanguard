@@ -202,6 +202,15 @@ inline Girl girlOf( const char *baseSide )
 	return G_NONE;
 }
 
+/// The part of her explaining picture the tooltip card shows: her head with the raised finger beside it.
+inline void explainBox( float &u0, float &v0, float &u1, float &v1 )
+{
+	u0 = 0.20f;
+	v0 = 0.035f;
+	u1 = 0.72f;
+	v1 = 0.555f;
+}
+
 /// The picture of a girl's face in the user's Textures folder: "GXGirl_usa_happy.tga". `out` holds 32 characters.
 inline void fileName( Girl girl, Face face, char *out )
 {

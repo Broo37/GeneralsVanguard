@@ -80,7 +80,7 @@ static Bool roll( Object &unit, Coord3D &at, PathfindLayerEnum &layer, Real dx, 
 	const Coord3D next = { at.x + dx, at.y + dy, at.z };
 	PathfindLayerEnum nextLayer = layer;
 	PathfindCell *from = TheAI->pathfinder()->getCell( layer, &at );
-	if (cellOf( unit, from, next, layer, nextLayer ) == nullptr)
+	if (cellOf( unit, from, at, next, layer, nextLayer ) == nullptr)
 		return FALSE;
 	Bool middleIn = FALSE, middleThere = FALSE;
 	const Int there = blocked( unit, next, nextLayer, middleThere );

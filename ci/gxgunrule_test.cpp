@@ -75,10 +75,13 @@ int main()
 		for (int i = 0; i < 120; ++i) step( h, n );
 		const Place a = placeOf( h, hip, aim, 1, 1.4f );
 		CHECK( about( a.ahead, 17, 0.01f ) && about( a.left, 0, 0.01f ) && about( a.up, -10, 0.01f ) && about( a.yaw, 0 ) );
-		// a reload takes it down and away from the eye
-		n.empty = true;
+		// a reload lets it dip; the next bottle comes from out of the picture
+		n.down = DIP;
 		for (int i = 0; i < 60; ++i) step( h, n );
-		CHECK( h.aim < 0.01f && placeOf( h, hip, aim, 1, 1 ).up < -20 );
+		CHECK( h.aim > 0.99f && placeOf( h, hip, aim, 1, 1 ).up < -11 && placeOf( h, hip, aim, 1, 1 ).up > -14 );
+		n.down = 1;
+		for (int i = 0; i < 60; ++i) step( h, n );
+		CHECK( h.aim < 0.01f && placeOf( h, hip, aim, 1, 1 ).up < -30 );
 	}
 	// a shot: back, nose up, fire for a moment, then as before; fast shots do not add up for ever
 	{

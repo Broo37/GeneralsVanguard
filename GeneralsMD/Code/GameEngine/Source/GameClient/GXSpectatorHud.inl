@@ -433,6 +433,19 @@ static Bool soloMap()
 		&& (TheCampaignManager == nullptr || TheCampaignManager->getCurrentCampaign() == nullptr);
 }
 
+/// This game may wear the player look (playerLookGame).
+static Bool playerLookHere()
+{
+	return playerLookGame( TheGameLogic->isInMultiplayerGame() || TheGameLogic->isInSkirmishGame(), soloMap(), s_set.playerSoloMaps );
+}
+
+/// The player in a lobby seat. A solo map seats nobody: with the player look on there, the local player takes the first seat.
+static Player *playerInSeat( Int slot )
+{
+	Player *p = ThePlayerList->getPlayerFromSlotIndex( slot );
+	return (p == nullptr && slot == 0 && s_set.playerSoloMaps && soloMap()) ? ThePlayerList->getLocalPlayer() : p;
+}
+
 /// HOST CHEATS (Common/GXHostCheats.h): a chip on a board's top edge, its right end at `right`, in every match the lobby
 /// turned them on - so nobody reads the board of a cheat match as an ordinary one. Display only.
 static void drawHostCheatsChip( Int right, Int y )
@@ -919,16 +932,6 @@ static Status followedStatus()
 	return STATUS_ALIVE;
 }
 
-/// The player look in a solo map (playerLookGame): one player, no lobby, and a mission's scripts.
-static Bool soloLook() { return s_mode == MODE_PLAYER && TheGameLogic->isInSinglePlayerGame(); }
-
-/// The player in a lobby slot. A solo map has no lobby (TheGameInfo is null), so nobody holds a slot there: the local player
-/// takes slot 0's row, his own alone - never one of the mission's scripted sides.
-static Player *slotPlayer( Int slot )
-{
-	return (slot == 0 && soloLook()) ? ThePlayerList->getLocalPlayer() : ThePlayerList->getPlayerFromSlotIndex( slot );
-}
-
 /// Dead / Left and WHEN, kept every frame before the windows paint, whether or not any panel is drawn - so a status that
 /// changes while the HUD is hidden (F10, F11, the quit menu) still gets the frame it happened on.
 /// All of it public: retail's Diplomacy shows Alive / Dead / Gone, and EVA announces a defeat as it happens.
@@ -940,7 +943,7 @@ static void sampleStatuses()
 	const UnsignedInt frame = TheGameLogic->getFrame();
 	for (Int slot = 0; slot < MAX_SLOTS; ++slot)
 	{
-		Player *p = slotPlayer( slot );
+		Player *p = playerInSeat( slot );
 		if (p == nullptr || p->isPlayerObserver())
 			continue;
 		const GameSlot *gs = TheGameInfo ? TheGameInfo->getConstSlot( slot ) : nullptr;
@@ -994,7 +997,7 @@ static void gatherRows()
 	Int teams[MAX_SLOTS];
 	for (Int slot = 0; slot < MAX_SLOTS; ++slot)
 	{
-		Player *p = slotPlayer( slot );
+		Player *p = playerInSeat( slot );
 		if (p == nullptr || p->isPlayerObserver())
 			continue;
 		const GameSlot *gs = TheGameInfo ? TheGameInfo->getConstSlot( slot ) : nullptr;
@@ -4395,9 +4398,7 @@ static void drawOwnStrip( const Row &me )
 		else
 		{
 			const Int xp = me.xp, nx = me.xpNext;
-			// A solo map may bring its own ranks (map.ini) and a script may cap them: no "/ next" there, a target could be wrong.
-			DisplayString *v = soloLook() ? number( "ps.xpsolo", 0, 16, TRUE, xp )
-				: txt( "ps.xp", 0, 16, TRUE, xpKey( xp, nx ), [xp, nx]() { return xpText( xp, nx ); } );
+			DisplayString *v = txt( "ps.xp", 0, 16, TRUE, xpKey( xp, nx ), [xp, nx]() { return xpText( xp, nx ); } );
 			put( v, vx, vy, white() );
 			drawRank( "ps.rk", 0, vx + tw( v ) + S( 8 ), row.y + (row.h - S( 13 )) / 2, S( 13 ), me.rank, 11, TRUE );
 		}
@@ -4980,13 +4981,6 @@ static void updateScale()
 	}
 }
 
-/// decideMode's versusGame, from this game.
-static Bool playerGame()
-{
-	return playerLookGame( TheGameLogic->isInMultiplayerGame() || TheGameLogic->isInSkirmishGame(), s_set.soloMaps,
-		TheGameLogic->isInSinglePlayerGame(), soloMap() );		// not InGameUI::isSoloMapFromSkirmish: a loaded save has forgotten it
-}
-
 /// The mode for this frame (decideMode), once the test stages due by now are in. Called before the windows paint and
 /// again after; the second call finds nothing new.
 static void decide()
@@ -4996,7 +4990,7 @@ static void decide()
 	const Bool feed = gxViewerMaySeeFeed();
 	Player *local = ThePlayerList ? ThePlayerList->getLocalPlayer() : nullptr;
 	const Bool observer = local != nullptr && local->isPlayerObserver();
-	const Bool versus = playerGame();
+	const Bool versus = playerLookHere();
 	const Bool fits = playerBarFits();
 	s_mode = decideMode( s_set.generalsx, feed, local != nullptr, observer, versus, fits );
 	if (s_forceLook >= 0 && decideMode( TRUE, feed, local != nullptr, observer, versus, fits ) == MODE_PLAYER)
@@ -6302,10 +6296,11 @@ static Bool drawPlayerMode()
 	drawTrayFrames();
 	if (TheInGameUI->isQuitMenuVisible())
 		return TRUE;
-	if (soloLook())
+
+	if (soloMap())
 	{
 		s_inputLive = TRUE;
-		return TRUE;		// one player: no players bar to open, and Tab stays Diplomacy (onPlayerKey)
+		return TRUE;		// nobody else to list: no PLAYERS bar, and messages and timers keep their retail place
 	}
 
 	const Row *me = ownRow();
@@ -6358,7 +6353,7 @@ static GameMessageDisposition onPlayerKey( Int key, Int mods, Bool down, Bool re
 {
 	// A mission map has neither the board nor the PLAYERS bar to open: Tab stays retail's. The objective list is
 	// there, and missions are what it is for.
-	const Bool solo = soloLook();
+	const Bool solo = soloMap();
 	const Chord &b = s_pchords[PA_BOARD];
 	if (!solo && s_set.playerTabBoard && b.valid && key == b.key && down && !repeat && mods == b.mods)		// repeats and the up: ownedKeyDrained
 	{
@@ -6876,7 +6871,7 @@ static void act( const Hit &h )
 			s_set.playerPowerBar = keep.playerPowerBar;
 			s_set.playerPicture = keep.playerPicture;
 			s_set.playerTheme = keep.playerTheme;
-			s_set.soloMaps = keep.soloMaps;
+			s_set.playerSoloMaps = keep.playerSoloMaps;
 			for (Int i = 0; i < MAX_SLOTS; ++i)
 				s_hidden[i] = FALSE;
 			saveSettings();
@@ -6978,7 +6973,7 @@ static Bool spectatorInput()
 	if (!s_loaded)
 		loadMatchState();
 	Player *local = ThePlayerList ? ThePlayerList->getLocalPlayer() : nullptr;
-	return decideMode( s_set.generalsx, gxViewerMaySeeFeed(), local != nullptr, local != nullptr && local->isPlayerObserver(), playerGame(),
+	return decideMode( s_set.generalsx, gxViewerMaySeeFeed(), local != nullptr, local != nullptr && local->isPlayerObserver(), playerLookHere(),
 		playerBarFits() ) == MODE_SPECTATOR;
 }
 
@@ -7527,7 +7522,7 @@ GameMessageDisposition BoardGate::translateGameMessage( const GameMessage *msg )
 /// it opens the briefing): retail's runs.
 static Bool communicatorToggle()
 {
-	if (s_mode != MODE_PLAYER || !s_set.playerTabBoard || soloLook() || s_overlayHiddenNow || !inMatch())
+	if (s_mode != MODE_PLAYER || !s_set.playerTabBoard || soloMap() || s_overlayHiddenNow || !inMatch())
 		return FALSE;
 	s_pBoardForced = !s_pBoardForced;
 	return TRUE;

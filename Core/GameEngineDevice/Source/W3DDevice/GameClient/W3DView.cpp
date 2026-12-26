@@ -1056,11 +1056,90 @@ static void gxPhotoLook()
 }
 #endif
 
+#if RTS_ZEROHOUR
+#include "Common/GameEngine.h"
+#include "Common/MessageStream.h"
+#include "GameClient/KeyDefs.h"
+#include "GameLogic/GameLogic.h"
+static void xxKey(Int key, Bool down, Int extra = 0)
+{
+	GameMessage *m = TheMessageStream->appendMessage(down ? GameMessage::MSG_RAW_KEY_DOWN : GameMessage::MSG_RAW_KEY_UP);
+	m->appendIntegerArgument(key);
+	m->appendIntegerArgument((down ? KEY_STATE_DOWN : KEY_STATE_UP) | extra);
+}
+static void xxWheel(Real spin)
+{
+	GameMessage *m = TheMessageStream->appendMessage(GameMessage::MSG_RAW_MOUSE_WHEEL);
+	ICoord2D at; at.x = 100; at.y = 100;
+	m->appendPixelArgument(at);
+	m->appendRealArgument(spin);
+	m->appendIntegerArgument(0);
+}
+static void xxSay(const char *what, CameraClass *cam)
+{
+	const Vector3 e = cam->Get_Position();
+	const Vector3 d = -cam->Get_Transform().Get_Z_Vector();
+	fprintf(stderr, "[PROBE] %-22s on %d paused %d frame %u eye %.1f %.1f %.1f dir %.3f %.3f %.3f fov %.3f height %d whole %d menu %d mouse %d gold %d active %d fg %d\n",
+		what, gxPhotoOn() ? 1 : 0, TheGameLogic->isGamePaused() ? 1 : 0, TheGameLogic->getFrame(), e.X, e.Y, e.Z, d.X, d.Y, d.Z,
+		cam->Get_Horizontal_FOV(), TheTacticalView->getHeight(), TheGlobalData->m_drawEntireTerrain ? 1 : 0,
+		TheInGameUI->isQuitMenuVisible() ? 1 : 0, TheMouse->getVisibility() ? 1 : 0, 0, TheGameEngine->isActive() ? 1 : 0,
+#ifdef _WIN32
+		::GetForegroundWindow() == ApplicationHWnd ? 1 : 0);
+#else
+		0);
+#endif
+	fflush(stderr);
+}
+static void xxProbe(CameraClass *cam)
+{
+	static double t0 = -1.0;
+	static Int step = 0;
+	if (!TheGameLogic->isInGame() || TheGameLogic->isInShellGame() || TheGameLogic->isLoadingMap())
+		return;
+	if (t0 < 0.0)
+		t0 = gxPhotoNow();
+	const double t = gxPhotoNow() - t0;
+	TheGameEngine->setIsActive(TRUE);
+	const Int ctrl = KEY_STATE_LCONTROL;
+	struct S { double at; Int what; };
+	static const S s[] = { {2,0},{2.5,1},{3.0,2},{3.5,3},{4.5,4},{5.5,5},{6.0,6},{7.0,7},{7.5,8},{8.5,9},{9.0,10},{10.0,11},{10.5,12},{11.5,13},{12.0,14},{13.0,15},{13.5,16},{14.5,17},{15.0,18},{16.0,19},{16.5,20},{17.5,21},{18.5,22} };
+	if (step >= (Int)(sizeof(s) / sizeof(s[0])) || t < s[step].at)
+		return;
+	switch (s[step++].what)
+	{
+		case 0: xxSay("before", cam); xxKey(KEY_F12, TRUE); xxKey(KEY_F12, FALSE); break;
+		case 1: xxKey(KEY_P, TRUE, ctrl); xxKey(KEY_P, FALSE, ctrl); break;
+		case 2: xxSay("entered", cam); break;
+		case 3: xxKey(KEY_F12, TRUE); xxKey(KEY_F12, FALSE); break;
+		case 4: xxSay("picture 1", cam); xxKey(KEY_S, TRUE); break;
+		case 5: xxKey(KEY_S, FALSE); xxSay("flew back 1 s", cam); break;
+		case 6: xxKey(KEY_Q, TRUE); break;
+		case 7: xxKey(KEY_Q, FALSE); xxSay("down 1 s", cam); break;
+		case 8: GXPhotoRule::turn(s_gxPhoto, 60, -(s_gxPhoto.tilt < -0.15f ? (-0.15f - s_gxPhoto.tilt) / 0.0025f : 0.0f), s_gxPhotoLens); break;
+		case 9: xxSay("nearly level", cam); xxKey(KEY_F12, TRUE); xxKey(KEY_F12, FALSE); break;
+		case 10: xxWheel(3.0f); break;
+		case 11: xxSay("wheel 3", cam); xxKey(KEY_F12, TRUE); xxKey(KEY_F12, FALSE); break;
+		case 12: xxKey(KEY_SPACE, TRUE); xxKey(KEY_SPACE, FALSE); break;
+		case 13: xxSay("battle runs", cam); xxKey(KEY_SPACE, TRUE); xxKey(KEY_SPACE, FALSE); break;
+		case 14: xxSay("battle stands", cam); s_gxPhoto.z += 900; GXPhotoRule::turn(s_gxPhoto, 0, 220, s_gxPhotoLens); xxWheel(-4.0f); break;
+		case 15: xxSay("high up", cam); xxKey(KEY_F12, TRUE); xxKey(KEY_F12, FALSE); break;
+		case 16: xxKey(KEY_H, TRUE); xxKey(KEY_H, FALSE); break;
+		case 17: xxSay("help shown", cam); xxKey(KEY_ESC, TRUE); xxKey(KEY_ESC, TRUE, KEY_STATE_AUTOREPEAT); xxKey(KEY_ESC, FALSE); break;
+		case 18: xxSay("left", cam); break;
+		case 19: xxSay("left 1 s", cam); xxKey(KEY_F12, TRUE); xxKey(KEY_F12, FALSE); break;
+		case 20: xxKey(KEY_ESC, TRUE); xxKey(KEY_ESC, FALSE); break;
+		case 21: xxSay("esc in the game", cam); xxKey(KEY_P, TRUE, ctrl); xxKey(KEY_P, FALSE, ctrl); break;
+		case 22: xxSay("key with menu open", cam); fprintf(stderr, "[PROBE] done\n"); fflush(stderr); break;
+	}
+}
+#endif
+
 Bool W3DView::gxPhotoFrame()
 {
 #if RTS_ZEROHOUR
 	if (this != TheTacticalView)
 		return FALSE;
+	xxProbe(m_3DCamera);
 	const Bool on = gxPhotoStep();
 	if (on && !s_gxPhotoUp)
 	{

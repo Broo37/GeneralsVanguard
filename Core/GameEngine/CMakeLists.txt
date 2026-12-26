@@ -186,6 +186,8 @@ set(GAMEENGINE_SRC
 #    Include/GameClient/FontDesc.h
     Include/GameClient/FXList.h
     Include/GameClient/GXBattlefieldLooks.h
+    Include/GameClient/RemasterCameraShake.h
+    Include/GameClient/RemasterNewFire.h
     Include/GameClient/RemasterBattleScars.h
     Include/GameClient/Gadget.h
     Include/GameClient/GadgetCheckBox.h

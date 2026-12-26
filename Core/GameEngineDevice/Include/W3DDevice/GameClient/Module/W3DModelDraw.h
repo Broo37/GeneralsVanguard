@@ -60,6 +60,7 @@ class Thing;
 class RenderObjClass;
 class Shadow;
 class TerrainTracksRenderObjClass;
+class W3DRemasterRagdoll;
 class HAnimClass;
 enum GameLODLevel CPP_11(: Int);
 //-------------------------------------------------------------------------------------------------
@@ -548,6 +549,12 @@ private:
 	UnsignedInt										m_subObjectHideGeneration;				///< moved by every other writer of the sub-object hidden bits
 	Bool													m_applyingProjectileClip;					///< the clip update's own re-apply does not count as another writer
 	void noteSubObjectHideChange() { if (!m_applyingProjectileClip) ++m_subObjectHideGeneration; }
+
+	// GeneralsX: battlefield looks (W3DRemasterRagdoll.cpp): killed infantry fall limp. Drawing only: the pose of
+	// m_renderObject; never saved, and the simulation reads none of it.
+	W3DRemasterRagdoll*						m_remasterRagdoll = nullptr;
+	void remasterRagdollUpdate();
+	void remasterRagdollDrop();
 
 #endif
 	void adjustAnimation(const ModelConditionInfo* prevState, Real prevAnimFraction);

@@ -849,6 +849,12 @@ void ModelConditionInfo::validateCachedBones(RenderObjClass* robj, Real scale) c
 		hlod = (HLodClass*)robj;
 		curAnim = hlod->Peek_Animation_And_Info(frame, numFrames, mode, mult);
 	}
+#if RTS_ZEROHOUR
+	// GeneralsX: battlefield looks (ragdolls): the pristine bones never see a limp body's pose
+	const Bool remasterPoseSuspended = (hlod != nullptr && hlod->Remaster_Has_Pose());
+	if (remasterPoseSuspended)
+		hlod->Remaster_Suspend_Pose(true);
+#endif
 
 	// if we have any animations in this state, always choose the first, since the animations
 	// vary on a per-client basis.
@@ -911,6 +917,10 @@ void ModelConditionInfo::validateCachedBones(RenderObjClass* robj, Real scale) c
 		robj->Set_Animation(curAnim, frame, mode);
 		hlod->Set_Animation_Frame_Rate_Multiplier(mult);
 	}
+#if RTS_ZEROHOUR
+	if (remasterPoseSuspended)
+		hlod->Remaster_Suspend_Pose(false);
+#endif
 
 	if (tossRobj)
 	{
@@ -2437,6 +2447,10 @@ void W3DModelDraw::doDrawModule(const Matrix3D* transformMtx)
 		m_gxPlacedPhase = TheDisplay->getLogicPhase();	// GeneralsX: render interpolation (gxNeedsPoseCarry)
 	}
 
+#if RTS_ZEROHOUR
+	remasterRagdollUpdate();	// GeneralsX: battlefield looks: after the transform is set, before the particles read the bones
+#endif
+
 	handleClientTurretPositioning();
 	recalcBonesForClientParticleSystems();
 
@@ -3245,6 +3259,8 @@ void W3DModelDraw::nukeCurrentRender(Matrix3D* xform)
 	// GeneralsX: Every render object swap comes through here. The clip update's key holds the
 	// render object's address, and a new object can reuse the old one's.
 	noteSubObjectHideChange();
+
+	remasterRagdollDrop();	// GeneralsX: battlefield looks: a new model means the stock animation again
 
 #endif
 #line 3175	// GeneralsX: __LINE__ keeps its retail value below this Zero Hour block

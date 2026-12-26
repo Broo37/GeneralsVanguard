@@ -203,6 +203,7 @@ public:
 	ParticlePriorityType getPriority();
 
 	UnsignedInt getPersonality() { return m_personality; };
+	UnsignedInt getLifetimeLeft() const { return m_lifetimeLeft; }	// GeneralsX: battlefield looks: read by the drawing only
 	void setPersonality(UnsignedInt p) { m_personality = p; };
 
 protected:

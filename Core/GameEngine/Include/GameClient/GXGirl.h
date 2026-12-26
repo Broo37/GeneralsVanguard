@@ -56,7 +56,7 @@ enum Moment
 };
 
 enum Design { D_SPEECH, D_NOTE, D_BUDDY };
-enum Face { F_CALM, F_HAPPY, F_WORRIED, F_PANIC, F_ANGRY, F_COUNT };
+enum Face { F_CALM, F_HAPPY, F_WORRIED, F_PANIC, F_ANGRY, F_EXPLAIN, F_COUNT };	// F_EXPLAIN: the tooltip card (GXTooltipSay.h)
 enum Tone { T_RED, T_AMBER, T_GREEN };
 enum Girl { G_NONE = -1, G_USA, G_CHINA, G_GLA, G_COUNT };
 
@@ -170,7 +170,7 @@ inline const char *girlName( Girl girl )
 
 inline const char *faceName( Face face )
 {
-	static const char *const names[F_COUNT] = { "calm", "happy", "worried", "panic", "angry" };
+	static const char *const names[F_COUNT] = { "calm", "happy", "worried", "panic", "angry", "explain" };
 	return names[face >= 0 && face < F_COUNT ? face : 0];
 }
 

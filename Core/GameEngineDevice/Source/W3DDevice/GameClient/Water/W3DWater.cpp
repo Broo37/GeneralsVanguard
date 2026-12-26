@@ -322,8 +322,20 @@ static Bool skyDrawIsDeferred(RenderObjClass *r)
 #define SKY_BLACK_DEG		3.0f
 #define SKY_BLACK_SIDES	32
 #define SKY_PHOTO_LOWER_DEG	14.0f	// photo mode and a unit's eyes: so much lower than eye level
+// PROBE: which far thing is black? A second for each: 0 all, 1 no water, 2 no sky box, 3 no cap
+static Int s_probe = 0;
+static void probeStep()
+{
+	static DWORD from = 0;
+	if (!gxPhotoOn()) { from = 0; s_probe = 0; return; }
+	if (from == 0) from = timeGetTime();
+	const Int now = (Int)((timeGetTime() - from) / 1000) % 4;
+	if (now != s_probe) fprintf(stderr, "[SKYPROBE] %d\n", now);
+	s_probe = now;
+}
 static void skyBelowHorizonBlack(const Vector3 &eye, Real radius)
 {
+	if (s_probe == 3) return;
 	const Real drop = radius * tanf(DEG_TO_RADF(SKY_BLACK_DEG));
 	DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DX8, dynamic_fvf_type, 2 * SKY_BLACK_SIDES + 1);
 	DynamicIBAccessClass ib_access(BUFFER_TYPE_DYNAMIC_DX8, 9 * SKY_BLACK_SIDES);
@@ -1777,7 +1789,9 @@ void WaterRenderObjClass::Render(RenderInfoClass & rinfo)
 		return;
 	}
 
-	switch(m_waterType)
+	probeStep();
+	fflush(stderr);
+	switch(s_probe == 1 ? -1 : (Int)m_waterType)
 	{
 		case WATER_TYPE_0_TRANSLUCENT:
 		case WATER_TYPE_3_GRIDMESH:
@@ -2088,7 +2102,16 @@ void WaterRenderObjClass::Render(RenderInfoClass & rinfo)
 				skyVp.min_z = 1.0f;
 				skyVp.max_z = 1.0f;
 				Renderer::Set_Viewport(skyVp);
+				static Int told = 0;
+				if (gxPhotoOn() && ++told % 100 == 1)
+				{
+					AABoxClass box; m_skyBox->Get_Obj_Space_Bounding_Box(box);
+					fprintf(stderr, "[SKYPROBE] type %d eye %.0f %.0f %.0f sky z %.0f radius %.0f near %.1f far %.0f skyFar %.0f widened %d box z %.0f +- %.0f x +- %.0f scale %.2f script %d\n", (int)m_waterType,
+						rinfo.Camera.Get_Position().X, rinfo.Camera.Get_Position().Y, rinfo.Camera.Get_Position().Z, pos.Z, m_skyBox->Get_Bounding_Sphere().Radius,
+						zNear, zFar, skyFar, (int)widened, box.Center.Z, box.Extent.Z, box.Extent.X, TheGlobalData->m_skyBoxScale, (int)scriptSky);
+				}
 				m_skyBox->Set_Position(pos);
+				if (s_probe != 2)
 				m_skyBox->Render(rinfo);
 				TheDX8MeshRenderer.Flush();
 				skyBelowHorizonBlack(pos, m_skyBox->Get_Bounding_Sphere().Radius);	// inside the far plane and the far depth

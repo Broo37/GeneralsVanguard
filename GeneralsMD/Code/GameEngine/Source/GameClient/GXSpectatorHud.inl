@@ -3214,7 +3214,8 @@ static GXSpectatorHud::GeneralPoint s_gen;	///< the General's button pulse state
 static Rect s_radarHome = { 0, 0, 0, 0 };	///< the radar window's own rect (parent-relative), as the bar laid it out
 static Rect s_radarSet = { 0, 0, 0, 0 };		///< what we resized it to; w == 0 = untouched
 
-enum PAction { PA_BOARD, PA_BAR, PA_COUNT };		// no Diplomacy key: the board mutes
+enum PAction { PA_BOARD, PA_BAR, PA_OBJ, PA_COUNT };		// no Diplomacy key: the board mutes; PA_OBJ: the objective list
+static char s_objKeyText[32] = "";		///< the objective list's key as the list names it ("Alt+O"); empty = none in force
 static Chord s_pchords[PA_COUNT];
 static Bool s_pOwned[PA_COUNT];			///< this key's DOWN was ours: its up and repeats are ours too, whatever the modifiers
 static Int s_forceLook = -1;					///< GX_PLAYERUI_SHOW: -1 the switch decides, 0 legacy, 1 player mode (tests only)
@@ -3638,8 +3639,9 @@ static Bool generalChordTaken( Int k, Int m )
 /// which is tested the same way.
 static void loadPlayerChords()
 {
-	static const char *const keys[PA_COUNT] = { "GXPlayBoardKey", "GXPlayBarKey" };
-	static const char *const defaults[PA_COUNT] = { "KEY_TAB", "ALT+KEY_P" };
+	static const char *const keys[PA_COUNT] = { "GXPlayBoardKey", "GXPlayBarKey", "GXPlayObjectivesKey" };
+	static const char *const defaults[PA_COUNT] = { "KEY_TAB", "ALT+KEY_P", "ALT+KEY_O" };
+	s_objKeyText[0] = 0;
 	UserPreferences prefs;
 	const Bool have = prefs.load( "CommandButtonHotKeys.ini" );
 	for (Int i = 0; i < PA_COUNT; ++i)
@@ -3683,6 +3685,26 @@ static void loadPlayerChords()
 			c.mods = m;
 			c.valid = TRUE;
 			fprintf( stderr, "[GXPUI] key %s = %s\n", keys[i], text.c_str() );		// once per match: which chord is in force
+			if (i == PA_OBJ)
+			{
+				// "ALT+KEY_O" as the list names it: "Alt+O"
+				std::string shown;
+				Bool start = TRUE;
+				for (size_t at = 0; at < text.size(); ++at)
+				{
+					if (text.compare( at, 4, "KEY_" ) == 0)
+					{
+						at += 3;
+						start = TRUE;
+						continue;
+					}
+					const char ch = text[at];
+					const Bool letter = std::isalpha( (unsigned char)ch ) != 0;
+					shown += (char)(letter && !start ? std::tolower( (unsigned char)ch ) : ch == '_' ? '+' : ch);
+					start = !letter;
+				}
+				snprintf( s_objKeyText, sizeof( s_objKeyText ), "%s", shown.c_str() );
+			}
 		}
 	}
 }
@@ -5169,6 +5191,377 @@ static void drawGirlCards()
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// Objective list (GameClient/GXObjectives.h): a mission tells its objectives, hints and radio messages as captions that
+// are gone after a few seconds. They are kept here for the match and shown in a list on the left: a small tab that
+// opens (a click, or its key) into the objectives, the radio messages and the hints, the side's girl on top. A click
+// on a line takes the camera to the place the map pointed at when the line was told. Read only: it orders nothing.
+// GXHud.ini "Objectives = 0" switches it off. Not kept in a saved game.
+// ---------------------------------------------------------------------------------------------------------------------
+static GXObjectives::Log s_obj;
+static Bool s_objInit = FALSE;
+static Int s_objOn = -1;						///< -1 = the file is not read yet for this match
+static Bool s_objOpen = FALSE;
+static UnsignedInt s_objFrame = 0;
+static Rect s_objTab = { 0, 0, 0, 0 }, s_objBody = { 0, 0, 0, 0 };
+static Rect s_objRow[GXObjectives::MAX];
+static Int s_objRowEntry[GXObjectives::MAX];
+static Int s_objRowCount = 0;
+static UnsignedInt s_objDrawnMs = 0;
+static Bool s_objPress = FALSE, s_objRight = FALSE;	///< a button that went down on the list: its drags and its up are ours
+
+static void objReset()
+{
+	GXObjectives::reset( s_obj );
+	s_objInit = TRUE;
+	s_objOn = -1;
+	s_objOpen = FALSE;
+	s_objFrame = 0;
+	s_objRowCount = 0;
+	s_objTab.w = s_objBody.w = 0;
+	s_objPress = s_objRight = FALSE;
+}
+
+/// A match whose clock is behind the last one seen is a new match (as the girls tell it).
+static void objFrameSeen( UnsignedInt frame )
+{
+	if (!s_objInit || frame + 5 * LOGICFRAMES_PER_SECOND < s_objFrame)
+		objReset();
+	if (frame > s_objFrame)
+		s_objFrame = frame;
+}
+
+static Bool objOn()
+{
+	if (s_objOn < 0)
+	{
+		s_objOn = gxHudSetting( "Objectives", 1 ) != 0 ? 1 : 0;
+		fprintf( stderr, "[GXOBJ] objective list %d\n", s_objOn );
+	}
+	return s_objOn == 1;
+}
+
+/// A caption was shown (InGameUI::militarySubtitle), on the HUD's side.
+static void objCaption( const UnicodeString &text, UnsignedInt frame )
+{
+	objFrameSeen( frame );
+	const Int at = GXObjectives::add( s_obj, text.str(), frame, LOGICFRAMES_PER_SECOND );
+	if (at >= 0)
+		GXRecorder::note( "obj.caption", "line=%d kind=%d done=%d spot=%d open=%d of=%d", at, (Int)s_obj.e[at].kind, s_obj.e[at].done ? 1 : 0,
+			s_obj.e[at].hasSpot ? 1 : 0, GXObjectives::openCount( s_obj ), s_obj.count );
+}
+
+/// The map pointed at a place: a radar event of a script, a scripted camera move.
+static void objSpot( Real x, Real y, UnsignedInt frame )
+{
+	objFrameSeen( frame );
+	GXObjectives::spot( s_obj, x, y, frame, LOGICFRAMES_PER_SECOND );
+}
+
+static void objToggle()
+{
+	s_objOpen = !s_objOpen;
+	if (s_objOpen)
+		s_obj.fresh = false;
+	GXRecorder::note( "obj.list", "open=%d lines=%d", s_objOpen ? 1 : 0, s_obj.count );
+}
+
+/// A triangle of `size` pixels: pointing right (folded) or down (open).
+static void objTriangle( Int x, Int y, Int size, Bool down, Color c )
+{
+	for (Int i = 0; i < size; ++i)
+	{
+		const Int half = i < size / 2 ? i : size - 1 - i;
+		if (down)
+			fill( x + i, y + size / 4, 1, half + 1, c );
+		else
+			fill( x + size / 4, y + i, half + 1, 1, c );
+	}
+}
+
+static void objDiamond( Int x, Int y, Int size, Color c )
+{
+	for (Int i = 0; i < size; ++i)
+	{
+		const Int half = i < size / 2 ? i : size - 1 - i;
+		fill( x + size / 2 - half, y + i, 2 * half + 1, 1, c );
+	}
+}
+
+/// A text that wraps at `wrap` pixels; *h gets its height.
+template <typename F>
+static DisplayString *objText( const char *id, Int sub, Int px, Bool bold, long long key, Int wrap, Int *h, F make )
+{
+	DisplayString *ds = txt( id, sub, px, bold, key, make );
+	*h = th( px );
+	if (ds != nullptr)
+	{
+		ds->setWordWrap( wrap );
+		Int w = 0, high = 0;
+		ds->getSize( &w, &high );
+		if (high > *h)
+			*h = high;
+	}
+	return ds;
+}
+
+static void drawObjectives()
+{
+	s_objRowCount = 0;
+	if (!inMatch() || TheGameLogic == nullptr || TheDisplay == nullptr || TheInGameUI == nullptr || !girlHasCommander())
+		return;
+	objFrameSeen( TheGameLogic->getFrame() );
+	if (s_obj.count == 0 || !objOn() || girlFilm() || TheInGameUI->isQuitMenuVisible())
+	{
+		s_objTab.w = s_objBody.w = 0;
+		return;
+	}
+	const Int sh = TheDisplay->getHeight();
+	const Int pad = S( 10.0f ), wide = S( 330.0f );
+	const Int open = GXObjectives::openCount( s_obj );
+	const Int missions = GXObjectives::countOf( s_obj, GXObjectives::K_MISSION );
+	const Int notes = s_obj.count - missions;
+
+	// the tab: always there once the mission has told something
+	const Rect tab = { S( 8.0f ), S( 128.0f ), wide, S( 30.0f ) };
+	fill( tab, GameMakeColor( 10, 22, 44, mouseIn( tab ) ? 244 : 216 ) );
+	fill( tab.x, tab.y, S( 3.0f ), tab.h, amber() );
+	box( tab, steelDim() );
+	objTriangle( tab.x + pad, tab.y + (tab.h - S( 12.0f )) / 2, S( 12.0f ), s_objOpen, label() );
+	DisplayString *title = fixed( "obj.title", 14, TRUE, L"OBJECTIVES" );
+	put( title, tab.x + pad + S( 20.0f ), tab.y + (tab.h - th( 14 )) / 2, white() );
+	if (s_obj.fresh && !s_objOpen)		// something new came in since the list was last open
+		fill( tab.x + pad + S( 28.0f ) + tw( title ), tab.y + (tab.h - S( 8.0f )) / 2, S( 8.0f ), S( 8.0f ), amber() );
+	DisplayString *sum = txt( "obj.sum", 0, 12, FALSE, (long long)missions * 1000000 + open * 1000 + notes, [missions, open, notes]() {
+		UnicodeString u;
+		if (missions > 0)
+			u.format( L"%d open  \x00B7  %d notes", open, notes );
+		else
+			u.format( L"%d notes", notes );
+		return u;
+	} );
+	putR( sum, tab.x + tab.w - pad, tab.y + (tab.h - th( 12 )) / 2, label() );
+	s_objTab = tab;
+	s_objBody.w = 0;
+	s_objDrawnMs = timeGetTime();
+	if (!s_objOpen)
+		return;
+	s_obj.fresh = false;
+
+	// what the open list holds, measured first: her line, then each section's newest lines while they fit
+	enum { ROWS = 16 };
+	struct Line
+	{
+		Int entry;				///< index in the list, or -1 for a section's name
+		DisplayString *text;
+		Int h;
+	};
+	Line line[ROWS];
+	Int lines = 0;
+	const Int icon = S( 28.0f ), timeW = S( 50.0f );
+	const Int textW = wide - pad - icon - timeW - pad;
+	const Int limit = (Int)(sh * 0.60f);
+	Int y = tab.y + tab.h;
+
+	const Bool girl = girlSettings().on && girlPicture( GXGirl::F_CALM ) != nullptr;
+	const Int face = S( 46.0f );
+	DisplayString *her = nullptr;
+	Int herH = 0;
+	if (girl)
+	{
+		const GXGirl::Girl who = girlWho();
+		her = objText( "obj.her", 0, 13, FALSE, (long long)who * 1000000 + missions * 1000 + open, wide - 3 * pad - face, &herH, [who, open, missions]() {
+			char said[96];
+			GXObjectives::herLine( said, sizeof( said ), who == GXGirl::G_CHINA ? "General" : who == GXGirl::G_GLA ? "Boss" : "Commander", open, missions );
+			return girlWide( said );
+		} );
+		y += max( face, herH ) + 2 * pad;
+	}
+	static const GXObjectives::Kind kinds[3] = { GXObjectives::K_MISSION, GXObjectives::K_NOTE, GXObjectives::K_HINT };
+	static const wchar_t *const names[3] = { L"MISSION", L"TRANSMISSIONS", L"HINTS" };
+	static const char *const nameIds[3] = { "obj.sec.mission", "obj.sec.notes", "obj.sec.hints" };
+	static const Int most[3] = { 5, 4, 3 };
+	const Int gap = S( 8.0f ), nameH = th( 11 ) + S( 8.0f );
+	Int slot = 0;
+	for (Int k = 0; k < 3; ++k)
+	{
+		Int shown = 0;
+		for (Int n = 0; n < most[k] && lines < ROWS - 1; ++n)
+		{
+			const Int at = GXObjectives::pick( s_obj, kinds[k], n );
+			if (at < 0)
+				break;
+			const GXObjectives::Entry e = s_obj.e[at];
+			Int h = 0;
+			DisplayString *text = objText( "obj.line", slot, 14, e.kind == GXObjectives::K_MISSION && !e.done, (long long)e.id, textW, &h,
+				[e]() { return UnicodeString( e.text ); } );
+			const Int need = h + gap + (shown == 0 ? nameH : 0);
+			if (y + need > limit && lines > 0)
+				break;
+			if (shown == 0)
+			{
+				line[lines].entry = -1;
+				line[lines].text = fixed( nameIds[k], 11, TRUE, names[k] );
+				line[lines].h = nameH;
+				++lines;
+			}
+			line[lines].entry = at;
+			line[lines].text = text;
+			line[lines].h = h + gap;
+			++lines;
+			++slot;
+			++shown;
+			y += need;
+		}
+	}
+	const Bool anyPlace = [&]() { for (Int i = 0; i < s_obj.count; ++i) if (s_obj.e[i].hasSpot) return TRUE; return FALSE; }();
+	Int footH = 0;
+	DisplayString *foot = objText( "obj.foot", 0, 11, FALSE, (anyPlace ? 2 : 0) + (s_objKeyText[0] != 0 ? 1 : 0), wide - 2 * pad, &footH, [anyPlace]() {
+		UnicodeString u, key;
+		if (s_objKeyText[0] != 0)
+			key.format( L"%hs opens and closes.", s_objKeyText );
+		else
+			key = UnicodeString( L"Click the tab to close." );
+		u.format( L"%ls%ls", anyPlace ? L"Click a line with a time in blue: the camera goes where the map pointed. " : L"", key.str() );
+		return u;
+	} );
+	y += footH + 2 * pad;
+
+	Rect body = { tab.x, tab.y + tab.h, wide, y - (tab.y + tab.h) };
+	fill( body, GameMakeColor( 8, 18, 38, 226 ) );
+	box( body, steelDim() );
+	s_objBody = body;
+	y = body.y;
+	if (girl)
+	{
+		const Rect head = { body.x + pad, y + pad, face, face };
+		girlDraw( GXGirl::F_CALM, head, TRUE );
+		box( head, steelDim() );
+		put( her, head.x + face + pad, y + pad + max( 0, (face - herH) / 2 ), white() );
+		y += max( face, herH ) + 2 * pad;
+	}
+	Bool firstOpen = TRUE;
+	slot = 0;
+	for (Int i = 0; i < lines; ++i)
+	{
+		if (line[i].entry < 0)
+		{
+			put( line[i].text, body.x + pad, y + S( 4.0f ), steel() );
+			y += line[i].h;
+			continue;
+		}
+		const GXObjectives::Entry e = s_obj.e[line[i].entry];
+		const Rect row = { body.x + 1, y - gap / 2, body.w - 2, line[i].h };
+		const Bool current = e.kind == GXObjectives::K_MISSION && !e.done && firstOpen;
+		const Bool hot = e.hasSpot && mouseIn( row );
+		if (hot)
+			fill( row, GameMakeColor( 44, 84, 140, 214 ) );
+		else if (current)
+			fill( row, GameMakeColor( 22, 46, 84, 200 ) );
+		if (current)
+			firstOpen = FALSE;
+		const Int ix = body.x + pad, iy = y + (th( 14 ) - S( 12.0f )) / 2, mark = S( 12.0f );
+		if (e.kind == GXObjectives::K_MISSION && e.done)
+		{
+			TheDisplay->drawLine( ix, iy + mark / 2, ix + mark / 3, iy + mark - 1, (Real)S( 2.0f ), green() );
+			TheDisplay->drawLine( ix + mark / 3, iy + mark - 1, ix + mark, iy, (Real)S( 2.0f ), green() );
+		}
+		else if (e.kind == GXObjectives::K_MISSION)
+			objDiamond( ix, iy, mark + 1, e.secondary ? label() : amber() );
+		else if (e.kind == GXObjectives::K_HINT)
+			put( fixed( "obj.hintmark", 14, TRUE, L"?" ), ix + S( 2.0f ), y, amber() );
+		else
+		{
+			const Rect dot = { ix + S( 1.0f ), iy + S( 1.0f ), mark - S( 2.0f ), mark - S( 2.0f ) };
+			box( dot, steel() );
+		}
+		put( line[i].text, body.x + pad + icon, y, e.done ? dim() : e.kind == GXObjectives::K_MISSION ? white() : label() );
+		DisplayString *when = hot ? fixed( "obj.show", 11, TRUE, L"show" )
+			: txt( "obj.time", slot, 11, FALSE, (long long)e.frame, [e]() { return clockText( e.frame ); } );
+		putR( when, body.x + body.w - pad, y + S( 2.0f ), e.hasSpot ? accent() : dim() );
+		if (e.hasSpot && s_objRowCount < GXObjectives::MAX)
+		{
+			s_objRow[s_objRowCount] = row;
+			s_objRowEntry[s_objRowCount] = line[i].entry;
+			++s_objRowCount;
+		}
+		++slot;
+		y += line[i].h;
+	}
+	put( foot, body.x + pad, y + pad / 2, dim() );
+}
+
+/// A click that began and ended on the list: the tab opens or folds it, a line with a place moves the camera there
+/// and marks the place on the radar.
+static void objClick( Int x, Int y )
+{
+	if (s_objTab.contains( x, y ))
+	{
+		objToggle();
+		return;
+	}
+	for (Int i = 0; i < s_objRowCount; ++i)
+	{
+		const Int at = s_objRowEntry[i];
+		if (!s_objRow[i].contains( x, y ) || at < 0 || at >= s_obj.count || !s_obj.e[at].hasSpot || TheTacticalView == nullptr)
+			continue;
+		Coord3D pos;
+		pos.x = s_obj.e[at].x;
+		pos.y = s_obj.e[at].y;
+		pos.z = 0.0f;
+		TheTacticalView->lookAt( &pos );
+		if (TheRadar != nullptr)
+			TheRadar->createEvent( &pos, RADAR_EVENT_INFORMATION );
+		GXRecorder::note( "obj.jump", "line=%d x=%.0f y=%.0f", at, pos.x, pos.y );
+		return;
+	}
+}
+
+/// The mouse on the list. A button that goes down on it is the list's until it comes up, so the battlefield under
+/// it gets no selection box and no order. TRUE = the message is ours (*out says what to do with it).
+static Bool objMouse( const GameMessage *msg, GameMessageDisposition *out )
+{
+	const GameMessage::Type t = msg->getType();
+	const Bool leftDown = t == GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_DOWN || t == GameMessage::MSG_RAW_MOUSE_LEFT_DOUBLE_CLICK;
+	const Bool rightDown = t == GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_DOWN || t == GameMessage::MSG_RAW_MOUSE_RIGHT_DOUBLE_CLICK;
+	if (!leftDown && !rightDown && t != GameMessage::MSG_RAW_MOUSE_LEFT_DRAG && t != GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_UP
+			&& t != GameMessage::MSG_RAW_MOUSE_RIGHT_DRAG && t != GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_UP)
+		return FALSE;
+	if (msg->getArgumentCount() < 1 || msg->getArgumentDataType( 0 ) != ARGUMENTDATATYPE_PIXEL)
+		return FALSE;
+	const ICoord2D at = msg->getArgument( 0 )->pixel;
+	const Bool live = s_objTab.w > 0 && (UnsignedInt)timeGetTime() - s_objDrawnMs < 300 && !modalUp();
+	const Bool inside = live && (s_objTab.contains( at.x, at.y ) || (s_objOpen && s_objBody.w > 0 && s_objBody.contains( at.x, at.y )));
+	*out = DESTROY_MESSAGE;
+	if (leftDown)
+	{
+		s_objPress = inside;
+		return inside;
+	}
+	if (rightDown)
+	{
+		s_objRight = inside;
+		return inside;
+	}
+	if (t == GameMessage::MSG_RAW_MOUSE_LEFT_DRAG)
+		return s_objPress;
+	if (t == GameMessage::MSG_RAW_MOUSE_RIGHT_DRAG)
+		return s_objRight;
+	if (t == GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_UP)
+	{
+		if (!s_objPress)
+			return FALSE;
+		s_objPress = FALSE;
+		if (inside)
+			objClick( at.x, at.y );
+		return TRUE;
+	}
+	if (!s_objRight)
+		return FALSE;
+	s_objRight = FALSE;
+	return TRUE;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Attack alerts (GameClient/GXAttackAlert.h): every fight over the player's things is a front. A new front is told
 // also while the game's own alert is in its ten quiet seconds; a front that is out of view gets an arrow on the
 // screen's edge. "Attacks = Off" in GXStrikes.ini switches it off.
@@ -5484,6 +5877,7 @@ static Bool drawPlayerMode()
 	drawStrikeWarning();		// before everything: it shows with the bar hidden too
 	drawAttackAlerts();
 	drawGirlCards();
+	drawObjectives();
 	fitAttackMark();
 	GameWindow *bar = barWindow();
 	if (s_boardHeld && IsInGameChatActive())
@@ -5568,7 +5962,14 @@ static GameMessageDisposition onPlayerKey( Int key, Int mods, Bool down, Bool re
 		const Chord &c = s_pchords[a];
 		if (!c.valid || key != c.key || !down || repeat || mods != c.mods)
 			continue;
-		s_dock.panel[PANEL_PLAYERS].open = !s_dock.panel[PANEL_PLAYERS].open;
+		if (a == PA_OBJ)
+		{
+			if (s_obj.count == 0 || !objOn())
+				continue;		// no list to open: the key is not ours
+			objToggle();
+		}
+		else
+			s_dock.panel[PANEL_PLAYERS].open = !s_dock.panel[PANEL_PLAYERS].open;
 		s_pOwned[a] = TRUE;
 		return DESTROY_MESSAGE;
 	}
@@ -6333,6 +6734,11 @@ GameMessageDisposition Translator::translateGameMessage( const GameMessage *msg 
 		if (ownedKeyDrained( msg->getArgument( 0 )->integer, msg->getType() == GameMessage::MSG_RAW_KEY_DOWN,
 			(msg->getArgument( 1 )->integer & KEY_STATE_AUTOREPEAT) != 0 ))
 			return DESTROY_MESSAGE;
+	{
+		GameMessageDisposition mine = KEEP_MESSAGE;		// the objective list, whatever the look: it draws with the bar hidden too
+		if (objMouse( msg, &mine ))
+			return mine;
+	}
 	if (msg->getType() == GameMessage::MSG_RAW_MOUSE_RIGHT_DOUBLE_CLICK && spectatorInput())
 		return rightPressInstead( msg );
 	if (!s_inputLive && spectatorInput() && !(TheInGameUI != nullptr && TheInGameUI->isQuitMenuVisible()))
@@ -6895,6 +7301,53 @@ static void gxGirlMoment( Int moment )
 	GXSpecHud::girlTell( (GXGirl::Moment)moment );
 }
 
+/// A mission caption was shown (InGameUI::militarySubtitle): the objective list keeps it. As gxGirlMoment: client
+/// state only, deferred to the HUD's side.
+void InGameUI::gxNoteCaption( const UnicodeString &text )
+{
+	if (TheGameLogic == nullptr || text.isEmpty())
+		return;
+	const UnsignedInt frame = TheGameLogic->getFrame();
+	GXRenderSplit &split = GXRenderSplit::get();
+	if (split.simSide())
+	{
+		split.defer( GXRenderSplit::Banner, frame, [copy = gxDetachedCopy( text ), frame]() { GXSpecHud::objCaption( copy, frame ); } );
+		return;
+	}
+	GXSpecHud::objCaption( text, frame );
+}
+
+/// A map script pointed at a place (a radar event, a camera move): the objective list's "where" for the caption
+/// told around then.
+void InGameUI::gxNoteMapSpot( const Coord3D *pos )
+{
+	if (TheGameLogic == nullptr || pos == nullptr)
+		return;
+	const UnsignedInt frame = TheGameLogic->getFrame();
+	const Real x = pos->x, y = pos->y;
+	GXRenderSplit &split = GXRenderSplit::get();
+	if (split.simSide())
+	{
+		split.defer( GXRenderSplit::Banner, frame, [x, y, frame]() { GXSpecHud::objSpot( x, y, frame ); } );
+		return;
+	}
+	GXSpecHud::objSpot( x, y, frame );
+}
+
+/// The mission is won: what is left on the list is done.
+static void gxObjectivesWon()
+{
+	if (TheGameLogic == nullptr)
+		return;
+	GXRenderSplit &split = GXRenderSplit::get();
+	if (split.simSide())
+	{
+		split.defer( GXRenderSplit::Banner, TheGameLogic->getFrame(), []() { GXObjectives::won( GXSpecHud::s_obj ); } );
+		return;
+	}
+	GXObjectives::won( GXSpecHud::s_obj );
+}
+
 /// EVA is about to say this message (Eva::playMessage): she comments it.
 void InGameUI::gxNoteEva( Int evaMessage )
 {
@@ -6917,6 +7370,7 @@ void InGameUI::gxNoteUpgradeDone( void )
 void InGameUI::gxNoteVictory( void )
 {
 	gxGirlMoment( GXGirl::M_VICTORY );
+	gxObjectivesWon();
 }
 
 /// The game's own idle-worker list changed (InGameUI::addIdleWorker and its kin): she keeps since when each one stands.

@@ -37,8 +37,7 @@ static Bool blocks( Object &unit, PathfindCell *cell )
 		if (!other->isKindOf( KINDOF_INFANTRY ))
 			return TRUE;
 	}
-	return !TheAI->pathfinder()->validMovementPosition( unit.getCrusherLevel() > 0,
-		unit.getAIUpdateInterface()->getLocomotorSet().getValidSurfaces(), cell );
+	return !passes( unit, cell );
 }
 
 /// How many cells under the tank are in its way at this spot, and whether its middle one is.
@@ -50,10 +49,26 @@ static Int blocked( Object &unit, const Coord3D &at, PathfindLayerEnum layer, Bo
 	const Real half = middle ? 0.0f : 0.5f;
 	const Int cx = REAL_TO_INT_FLOOR( at.x / PATHFIND_CELL_SIZE_F + half ), cy = REAL_TO_INT_FLOOR( at.y / PATHFIND_CELL_SIZE_F + half );
 	Pathfinder *paths = TheAI->pathfinder();
+	// where a bridge begins its cells carry the tank too, and a wide one may hang over the side a little
+	PathfindLayerEnum other = layer != LAYER_GROUND ? LAYER_GROUND : LAYER_INVALID;
+	for (Int x = cx + low; x <= cx + high && other == LAYER_INVALID; ++x)
+		for (Int y = cy + low; y <= cy + high && other == LAYER_INVALID; ++y)
+		{
+			const PathfindCell *cell = paths->getCell( layer, x, y );
+			other = cell != nullptr ? cell->getConnectLayer() : LAYER_INVALID;
+		}
+	const Bool bridge = other != LAYER_INVALID;
 	Int n = 0;
 	for (Int x = cx + low; x <= cx + high; ++x)
 		for (Int y = cy + low; y <= cy + high; ++y)
-			n += blocks( unit, paths->getCell( layer, x, y ) ) ? 1 : 0;
+		{
+			if (bridge && (x < cx - 1 || x > cx + 1 || y < cy - 1 || y > cy + 1))
+				continue;
+			if (!blocks( unit, paths->getCell( layer, x, y ) ))
+				continue;
+			PathfindCell *joined = bridge ? paths->getCell( other, x, y ) : nullptr;
+			n += joined != nullptr && joined->getLayer() == other && !blocks( unit, joined ) ? 0 : 1;
+		}
 	middleBlocked = blocks( unit, paths->getCell( layer, &at ) );
 	return n;
 }
@@ -65,7 +80,7 @@ static Bool roll( Object &unit, Coord3D &at, PathfindLayerEnum &layer, Real dx, 
 	const Coord3D next = { at.x + dx, at.y + dy, at.z };
 	PathfindLayerEnum nextLayer = layer;
 	PathfindCell *from = TheAI->pathfinder()->getCell( layer, &at );
-	if (cellOf( from, next, layer, nextLayer ) == nullptr)
+	if (cellOf( unit, from, next, layer, nextLayer ) == nullptr)
 		return FALSE;
 	Bool middleIn = FALSE, middleThere = FALSE;
 	const Int there = blocked( unit, next, nextLayer, middleThere );

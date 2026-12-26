@@ -552,7 +552,7 @@ namespace GXTooltipDraw
 		if( girlSetting() )
 		{
 			const std::wstring line = GXTooltipSay::lineOf( (GXGirl::Girl)GXSpecHud::gxGirlForTooltip(), k.stats, k.best, kind == CARD_KIND_BUILDING );
-			k.sayHead = k.unit * 3;
+			k.sayHead = k.unit * 4;
 			if( !line.empty() && wrap - k.sayHead - pad * 5 > k.unit * 8 )
 			{
 				k.say = newString( font, wrap - k.sayHead - pad * 5, line );

@@ -682,11 +682,50 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 		}
 
 	}
+	// GeneralsX @feature The tooltip of a unit or a building you can build is a card (GXTooltipDraw.h: header, GND / AIR
+	// badges, a bar per number against the best of the open menu). Decided here; the description's draw paints it over
+	// the whole box, so the name and the cost boxes are hidden for it. "TooltipCard = 0" in GXHud.ini keeps the old look.
+	Bool gxCard = FALSE;
+	Int gxCardKind = GXTooltipDraw::CARD_KIND_NONE;
+	Int gxBuildTenths = 0;
+	Color gxStrip = GameMakeColor( 40, 60, 90, 255 );
+	GXTooltipCard::Best gxBest;
+	if( commandButton && commandButton->getThingTemplate() && player
+			&& ( commandButton->getCommandType() == GUI_COMMAND_UNIT_BUILD || commandButton->getCommandType() == GUI_COMMAND_DOZER_CONSTRUCT )
+			&& GXTooltipDraw::cardSetting()
+			&& GXTooltipCard::statsOf( std::wstring( descrip.str(), (size_t)descrip.getLength() ) ).card() )
+	{
+		const ThingTemplate *gxThing = commandButton->getThingTemplate();
+		gxCard = TRUE;
+		gxCardKind = gxThing->isKindOf( KINDOF_STRUCTURE ) ? GXTooltipDraw::CARD_KIND_BUILDING
+				: gxThing->isKindOf( KINDOF_INFANTRY ) ? GXTooltipDraw::CARD_KIND_INFANTRY
+				: gxThing->isKindOf( KINDOF_AIRCRAFT ) ? GXTooltipDraw::CARD_KIND_AIRCRAFT
+				: gxThing->isKindOf( KINDOF_VEHICLE ) ? GXTooltipDraw::CARD_KIND_VEHICLE : GXTooltipDraw::CARD_KIND_NONE;
+		gxBuildTenths = gxThing->calcTimeToBuild( player ) * 10 / LOGICFRAMES_PER_SECOND;
+		UnsignedByte gxRed, gxGreen, gxBlue, gxAlpha;
+		GameGetColorComponents( player->getPlayerColor(), &gxRed, &gxGreen, &gxBlue, &gxAlpha );
+		gxStrip = GameMakeColor( (UnsignedByte)( gxRed * 55 / 100 ), (UnsignedByte)( gxGreen * 55 / 100 ), (UnsignedByte)( gxBlue * 55 / 100 ), 255 );
+		// the best of each number among the things this menu builds: what the bars are measured against
+		for( Int i = 0; i < MAX_COMMANDS_PER_SET; ++i )
+		{
+			GameWindow *other = m_commandWindows[ i ];
+			if( !other || other->winIsHidden() || !BitIsSet( other->winGetStyle(), GWS_PUSH_BUTTON ) )
+				continue;
+			const CommandButton *otherButton = (const CommandButton *)GadgetButtonGetData( other );
+			if( !otherButton || !otherButton->getThingTemplate() || otherButton->getDescriptionLabel().isEmpty()
+					|| ( otherButton->getCommandType() != GUI_COMMAND_UNIT_BUILD && otherButton->getCommandType() != GUI_COMMAND_DOZER_CONSTRUCT ) )
+				continue;
+			const UnicodeString otherText = TheGameText->fetch( otherButton->getDescriptionLabel() );
+			gxBest.add( GXTooltipCard::statsOf( std::wstring( otherText.str(), (size_t)otherText.getLength() ) ) );
+		}
+	}
+
 	GameWindow *win = TheWindowManager->winGetWindowFromId(m_buildToolTipLayout->getFirstWindow(), TheNameKeyGenerator->nameToKey("ControlBarPopupDescription.wnd:StaticTextName"));
 	if(win)
 	{
 		TheControlBar->overrideTooltipGadgetFont(win);
 		GadgetStaticTextSetText(win, name);
+		win->winHide( gxCard );
 	}
 
 	win = TheWindowManager->winGetWindowFromId(m_buildToolTipLayout->getFirstWindow(), TheNameKeyGenerator->nameToKey("ControlBarPopupDescription.wnd:StaticTextCost"));
@@ -702,6 +741,8 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 		{
 			win->winHide( TRUE );
 		}
+		if( gxCard )
+			win->winHide( TRUE );
 	}
 
 	win = TheWindowManager->winGetWindowFromId(m_buildToolTipLayout->getFirstWindow(), TheNameKeyGenerator->nameToKey("ControlBarPopupDescription.wnd:StaticTextDescription"));
@@ -721,6 +762,7 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 
 		DisplayString *tempDString = TheDisplayStringManager->newDisplayString();
 		win->winGetSize(&size.x, &size.y);
+		const Int gxWrap = size.x - 10;
 		tempDString->setFont(tooltipFont);
 		tempDString->setWordWrap(size.x - 10);
 		tempDString->setText(descrip);
@@ -733,6 +775,10 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
  			return;
 
  		parent->winGetSize(&size.x, &size.y);
+		if( gxCard && tooltipFont )
+			diffSize = GXTooltipDraw::prepareCard( name, descrip, gxBest, gxCardKind, costToBuild, gxBuildTenths, gxStrip, tooltipFont, gxWrap ) - size.y;
+		else
+			GXTooltipDraw::releaseCard();
  		if(size.y + diffSize < 102) {
 			diffSize = 102 - size.y;
 		}

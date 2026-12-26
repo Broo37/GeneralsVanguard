@@ -2473,6 +2473,7 @@ void gxFogBuildingGone( const Object *building )
 
 // THROWAWAY PROBE, never merged
 #include "GameLogic/TerrainLogic.h"
+#include "GameLogic/Module/BodyModule.h"
 static const char *s_pName[4] = { "tank", "heli", "chinook", "open-route tank" };
 static ObjectID s_pUnit[4]; static ObjectID s_pFoe;
 static Coord3D s_pFront[4]; static Int s_pLegs[4]; static Bool s_pHit[4];
@@ -2560,6 +2561,7 @@ static void gxPatrolProbe()
 			if( o->getControllingPlayer() == me && o->isKindOf( KINDOF_STRUCTURE ) ) { home = o; break; }
 		if( home == nullptr ) { fprintf( stderr, "[PROBE] no home\n" ); return; }
 		c = *home->getPosition(); c.x += 150;
+		if( getenv( "XX_BASE" ) ) { float x = 0, y = 0; sscanf( getenv( "XX_BASE" ), "%f,%f", &x, &y ); c.x = x; c.y = y; }
 		const char *t[4] = { "AmericaTankCrusader", "AmericaVehicleComanche", "AmericaVehicleChinook", "AmericaTankCrusader" };
 		for( Int i = 0; i < 4; ++i )
 		{
@@ -2587,7 +2589,7 @@ static void gxPatrolProbe()
 			if( me->getRelationship( ThePlayerList->getNthPlayer( i )->getDefaultTeam() ) == ENEMIES )
 			{
 				Coord3D at = p[1]; at.x += 50; at.y -= 50;
-				if( Object *o = pNew( "GLAInfantryRebel", ThePlayerList->getNthPlayer( i ), at ) ) s_pFoe = o->getID();
+				if( Object *o = pNew( getenv( "XX_FOE" ) ? getenv( "XX_FOE" ) : "GLAInfantryRebel", ThePlayerList->getNthPlayer( i ), at ) ) s_pFoe = o->getID();
 				break;
 			}
 		fprintf( stderr, "[PROBE] n=700 an enemy rebel beside the second point\n" );
@@ -2595,6 +2597,16 @@ static void gxPatrolProbe()
 	if( n > 700 && s_pFoe != INVALID_ID )
 	{
 		const Object *o = TheGameLogic->findObjectByID( s_pFoe );
+		static Real s_pHealth = 0;
+		if( o != nullptr && o->getBodyModule()->getHealth() != s_pHealth )
+		{
+			s_pHealth = o->getBodyModule()->getHealth();
+			const DamageInfo *d = o->getBodyModule()->getLastDamageInfo();
+			const Object *by = d ? TheGameLogic->findObjectByID( d->in.m_sourceID ) : nullptr;
+			const char *who = "somebody else";
+			for( Int i = 0; i < 4; ++i ) if( by && by->getID() == s_pUnit[i] ) who = s_pName[i];
+			fprintf( stderr, "[PROBE] n=%d the enemy at (%.0f,%.0f) has %.0f health, last hit by %s (%s)\n", n, o->getPosition()->x, o->getPosition()->y, s_pHealth, who, by ? by->getTemplate()->getName().str() : "-" );
+		}
 		if( o == nullptr || o->isEffectivelyDead() ) { fprintf( stderr, "[PROBE] n=%d the rebel is dead\n", n ); s_pFoe = INVALID_ID; }
 	}
 	if( n == 60 || n == 690 || n == 1400 ) pStatus( n, "status" );

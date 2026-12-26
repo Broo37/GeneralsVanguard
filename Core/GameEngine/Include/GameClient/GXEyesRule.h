@@ -61,7 +61,11 @@ inline void sit( GXPhotoRule::Pose &p, float x, float y, float z, float back )
 	p.z = z - f[2] * back + back * RISE_BACK;
 }
 
-/// How high the eye is over the unit's feet: a soldier's under the top of the head, on anything else just over the roof.
-inline float eyeHeight( float tall, bool soldier ) { return soldier ? tall * 0.85f : tall + 3.0f; }
+/// How high the eye is over the unit's feet: a soldier's under the top of the head, a pilot's in the middle (over the rotor
+/// the aircraft would hang under the picture's edge from behind), on anything else just over the roof.
+inline float eyeHeight( float tall, bool soldier, bool aircraft )
+{
+	return soldier ? tall * 0.85f : aircraft ? tall * 0.5f : tall + 3.0f;
+}
 
 }  // namespace GXEyesRule

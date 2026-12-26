@@ -317,7 +317,8 @@ Bool gxEyesSeat( Coord3D *eye, Real *heading, Bool *other )
 	const Vector3 feet = drawn.Get_Translation();
 	eye->x = feet.X;
 	eye->y = feet.Y;
-	eye->z = feet.Z + GXEyesRule::eyeHeight( obj->getGeometryInfo().getMaxHeightAbovePosition(), obj->isKindOf( KINDOF_INFANTRY ) );
+	eye->z = feet.Z + GXEyesRule::eyeHeight( obj->getGeometryInfo().getMaxHeightAbovePosition(), obj->isKindOf( KINDOF_INFANTRY ),
+		obj->isKindOf( KINDOF_AIRCRAFT ) );
 	*heading = drawn.Get_Z_Rotation();
 	*other = obj->getID() != s_seen;
 	if (*other)

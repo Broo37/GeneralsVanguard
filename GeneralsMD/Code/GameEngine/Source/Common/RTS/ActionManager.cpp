@@ -2580,9 +2580,14 @@ static void gxPatrolProbe()
 			if( const AIUpdateInterface *ai = pAI( i ) )
 				fprintf( stderr, "[PROBE] %s: a click closes it at first %d second %d third %d\n", s_pName[i], (int)ai->gxClosesPatrol( p[0] ), (int)ai->gxClosesPatrol( p[1] ), (int)ai->gxClosesPatrol( p[2] ) );
 		pSend( 0, 2, GameMessage::MSG_ADD_WAYPOINT, p[0], TRUE );
+		if( getenv( "XX_CTRL" ) ) pSend( 3, 3, GameMessage::MSG_DO_ATTACKMOVETO, p[2], FALSE ); else
 		pSend( 3, 3, GameMessage::MSG_ADD_WAYPOINT, p[0], FALSE );
 	}
 	if( n > 30 ) pTrack( n );
+	if( n > 30 && n % 90 == 0 )
+		for( Int i = 0; i < 4; i += 3 )
+			if( const Object *o = TheGameLogic->findObjectByID( s_pUnit[i] ) )
+				fprintf( stderr, "[PROBE] n=%d %s at (%.0f,%.0f) moving %d\n", n, s_pName[i], o->getPosition()->x, o->getPosition()->y, (int)( pAI( i ) && pAI( i )->isMoving() ) );
 	if( n == 700 )
 	{
 		for( Int i = 0; i < ThePlayerList->getPlayerCount(); ++i )

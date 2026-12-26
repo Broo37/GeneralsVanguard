@@ -21,7 +21,7 @@ constexpr float SPEED_UP_AIR = 1.2f;
 constexpr float GRAVITY = 133.3f;
 constexpr float JUMP_HEIGHT = 6.5f;
 constexpr float STEP_UP = 3.0f;						///< higher is a wall
-constexpr float CLIMB = 9.0f;							///< what a jump gets over
+constexpr float CLIMB = 10.5f;							///< what a jump gets over: fences and sandbag walls are 10 high in the INI
 constexpr float FLATTEST_WALL = 0.65f;		///< the ground's normal, up: steeper is no way up
 constexpr int CLIMB_STEPS = 40;
 

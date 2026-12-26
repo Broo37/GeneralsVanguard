@@ -3,6 +3,7 @@
 #include "GameLogic/GXDriveRule.h"
 
 #include <cstdio>
+#include <initializer_list>
 
 using namespace GXDriveRule;
 using namespace GXFootRule;

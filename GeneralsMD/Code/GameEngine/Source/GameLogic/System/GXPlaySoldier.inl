@@ -57,7 +57,41 @@ static Bool isFree( const Object &unit, PathfindCell *cell )
 	return TheAI->pathfinder()->validMovementPosition( false, unit.getAIUpdateInterface()->getLocomotorSet().getValidSurfaces(), cell );
 }
 
-/// One step on the ground or on a bridge; from one to the other only where the path grid joins them.
+/// The ground's or the bridge's cell there. getCell answers with the ground's past the end of a bridge: that one is none of the bridge's.
+static PathfindCell *cellOn( PathfindLayerEnum layer, const Coord3D &at )
+{
+	PathfindCell *cell = TheAI->pathfinder()->getCell( layer, &at );
+	return cell == nullptr || (cell->getLayer() != layer && layer != LAYER_GROUND) ? nullptr : cell;
+}
+
+static Bool passes( const Object &unit, PathfindCell *cell )
+{
+	return cell != nullptr && TheAI->pathfinder()->validMovementPosition( unit.getCrusherLevel() > 0,
+		unit.getAIUpdateInterface()->getLocomotorSet().getValidSurfaces(), cell );
+}
+
+/// The cell at `next` and its layer: from the ground to a bridge or back only where the path grid joins them. nullptr = no way.
+static PathfindCell *cellOf( const Object &unit, PathfindCell *from, const Coord3D &next, PathfindLayerEnum layer, PathfindLayerEnum &nextLayer )
+{
+	PathfindCell *to = cellOn( layer, next );
+	nextLayer = layer;
+	PathfindLayerEnum other = from != nullptr ? from->getConnectLayer() : LAYER_INVALID;
+	if (other == LAYER_INVALID && to != nullptr)
+		other = to->getConnectLayer();
+	if (other == LAYER_INVALID || other == layer)
+		return to;
+	PathfindCell *joined = cellOn( other, next );
+	// the nearer one in height, but never the one with no way on while the other has it
+	const Bool here = passes( unit, to ), there = passes( unit, joined );
+	if (there && (!here || TheTerrainLogic->getLayerForDestination( &next ) == other))
+	{
+		nextLayer = other;
+		return joined;
+	}
+	return to;
+}
+
+/// One step on the ground or on a bridge.
 static Bool step( const Object &unit, Coord3D &at, PathfindLayerEnum &layer, Real dx, Real dy )
 {
 	if (dx == 0.0f && dy == 0.0f)
@@ -65,21 +99,9 @@ static Bool step( const Object &unit, Coord3D &at, PathfindLayerEnum &layer, Rea
 	Pathfinder *paths = TheAI->pathfinder();
 	Coord3D next = { at.x + dx, at.y + dy, at.z };
 	PathfindCell *from = paths->getCell( layer, &at );
-	PathfindCell *to = paths->getCell( layer, &next );
 	PathfindLayerEnum nextLayer = layer;
-	if (from != nullptr && (from->getConnectLayer() != LAYER_INVALID || (to != nullptr && to->getConnectLayer() != LAYER_INVALID)))
-	{
-		const PathfindLayerEnum closest = TheTerrainLogic->getLayerForDestination( &next );
-		if (closest != layer && (closest == LAYER_GROUND || closest == from->getConnectLayer() || (to != nullptr && closest == to->getConnectLayer())))
-		{
-			nextLayer = closest;
-			to = paths->getCell( nextLayer, &next );
-		}
-	}
+	PathfindCell *to = cellOf( unit, from, next, layer, nextLayer );
 	if (to == nullptr)
-		return FALSE;
-	// getCell answers with the ground's cell past the end of a bridge
-	if (to->getLayer() != nextLayer && nextLayer != LAYER_GROUND)
 		return FALSE;
 	// one that stands in a blocked cell already (out of a building's door) may walk on until it is out
 	if (from != to && isFree( unit, from ))

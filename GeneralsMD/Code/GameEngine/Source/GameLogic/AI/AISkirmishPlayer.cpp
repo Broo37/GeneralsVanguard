@@ -64,6 +64,8 @@ extern void gxLayoutFallbackFixture();	// AIPlayer.cpp, GX_LAYOUTFB_FIXTURE
 #include "GameLogic/Weapon.h"	// NO_MAX_SHOTS_LIMIT
 #include "Common/GameState.h"	// SC_INVALID_DATA
 #include "GameLogic/Module/PhysicsUpdate.h"
+#include "Common/Recorder.h"
+#include "GameClient/GXBattlefieldLooks.h"
 #if defined(GX_TEST_INSTRUMENTS)	// [GXTAA] events, test-instruments builds only
 #include <cstdarg>
 #include "GameLogic/GameLogic.h"	// TheGameLogic, read by the helper below
@@ -152,6 +154,9 @@ m_curRightFlankRightDefenseAngle(0),
 m_frameToCheckEnemy(0),
 m_frameEnemyReviewed(0),
 m_currentEnemy(nullptr),
+m_keepBusy(gxLooksSetting("BusierEnemyAI", 0) != 0),
+m_numKeepBusyCandidates(0),
+m_keepBusyIdleSince(0),
 m_gxRules(nullptr),
 m_gxStockCenterSet(FALSE)
 
@@ -700,6 +705,9 @@ Bool AISkirmishPlayer::isAGoodIdeaToBuildTeam( TeamPrototype *proto )
 			str.format("Team %s not chosen - %d already exist.", proto->getName().str(), proto->countTeamInstances());
 			TheScriptEngine->AppendDebugMessage(str, false);
 		}
+		if (m_keepBusy && m_numKeepBusyCandidates < (Int)ARRAY_SIZE(m_keepBusyCandidates)) {
+			m_keepBusyCandidates[m_numKeepBusyCandidates++] = proto;	// only its instance limit stops it
+		}
 		return false;	// Max already built.
 	}
 
@@ -739,7 +747,108 @@ Bool AISkirmishPlayer::selectTeamToReinforce( Int minPriority )
  */
 Bool AISkirmishPlayer::selectTeamToBuild()
 {
-	return AIPlayer::selectTeamToBuild();
+	// GeneralsX: BusierEnemyAI is one player's own setting, so a game with other people in it never uses it, nor does the
+	// replay of one. A replay of a skirmish needs the switch as it was when the skirmish was played.
+	const Int recorded = TheGameLogic->isInReplayGame() && TheRecorder != nullptr ? TheRecorder->getGameMode() : GAME_NONE;
+	if (!m_keepBusy || TheGameLogic->isInMultiplayerGame() || recorded == GAME_LAN || recorded == GAME_INTERNET)
+		return AIPlayer::selectTeamToBuild();
+	m_numKeepBusyCandidates = 0;
+	if (AIPlayer::selectTeamToBuild()) {
+		m_keepBusyIdleSince = 0;
+		return true;
+	}
+	return selectKeepBusyTeam();
+}
+
+// ------------------------------------------------------------------------------------------------
+// 0 Hour Remastered: skirmish AI keep-busy (GXHud.ini BusierEnemyAI, off unless set).
+//
+// The retail skirmish scripts release teams in "waves" that open on a time counter (_ESCALATION, +1 every 10 s on
+// Medium/Hard and every 20 s on Easy). Every wave team has a production limit (MaxInstances, usually 1), so once the
+// teams of the open wave exist the AI builds nothing until the next wave opens: Medium sat idle for 40+ seconds at a
+// time with its factories empty, Easy for minutes while its money piled up. When the AI has had nothing to build for a
+// while, this builds one more copy of the best team whose production condition is TRUE right now and that only failed
+// on its instance limit - the units the designers picked for this difficulty and this moment, nothing new.
+// No prices, build times or unit stats change, no cheats, no random numbers (the choice is deterministic).
+// Per difficulty: seconds of idling before it acts, extra copies allowed per team, money kept back for the base.
+// ------------------------------------------------------------------------------------------------
+Bool AISkirmishPlayer::selectKeepBusyTeam()
+{
+	const UnsignedInt now = TheGameLogic->getFrame();
+	// Something is still being built: not idle.
+	for ( DLINK_ITERATOR<TeamInQueue> iter = iterate_TeamBuildQueue(); !iter.done(); iter.advance())
+	{
+		m_keepBusyIdleSince = 0;
+		return false;
+	}
+	if (m_keepBusyIdleSince == 0) {
+		m_keepBusyIdleSince = now == 0 ? 1 : now;
+		return false;
+	}
+
+	Int idleSeconds;
+	Int extraInstances;
+	Int reserve;
+	switch (getAIDifficulty()) {
+		case DIFFICULTY_EASY:		idleSeconds = 25; extraInstances = 4; reserve = 500; break;
+		case DIFFICULTY_NORMAL:	idleSeconds = 8;  extraInstances = 2; reserve = 300; break;
+		default:								idleSeconds = 4;  extraInstances = 3; reserve = 300; break;
+	}
+	if (now < m_keepBusyIdleSince + idleSeconds*LOGICFRAMES_PER_SECOND) {
+		return false;
+	}
+
+	TeamPrototype *best = nullptr;
+	Int bestPri = 0;
+	Int bestCount = 0;
+	const Int money = m_player->getMoney()->countMoney();
+	for (Int c = 0; c < m_numKeepBusyCandidates; ++c)
+	{
+		TeamPrototype *proto = m_keepBusyCandidates[c];
+		const TeamTemplateInfo *info = proto->getTemplateInfo();
+		// Only ordinary army teams: dozers/workers/complimentary (priority <= 0) and alert, garrison, base expander and
+		// defender teams (priority >= 300) keep their limits.
+		if (info->m_productionPriority <= 0 || info->m_productionPriority >= 300) continue;
+		if (proto->getIsSingleton()) continue;
+		const Int count = proto->countTeamInstances();
+		if (count >= info->m_maxInstances + extraInstances) continue;
+		Bool queued = false;
+		for ( DLINK_ITERATOR<TeamInQueue> iter = iterate_TeamBuildQueue(); !iter.done(); iter.advance())
+		{
+			if (iter.cur()->m_team->getPrototype() == proto) queued = true;
+		}
+		if (queued) continue;
+		// The whole team must be affordable with money to spare for the base.
+		Int cost = 0;
+		Int units = 0;
+		for (Int i = 0; i < info->m_numUnitsInfo; ++i)
+		{
+			const ThingTemplate *thing = TheThingFactory->findTemplate( info->m_unitsInfo[i].unitThingName );
+			if (!thing) continue;
+			cost += thing->calcCostToBuild(m_player) * (info->m_unitsInfo[i].maxUnits + info->m_unitsInfo[i].minUnits) / 2;
+			units += info->m_unitsInfo[i].maxUnits;
+		}
+		if (units <= 0 || money < cost + reserve) continue;
+		Bool needMoney;
+		if (!isPossibleToBuildTeam(proto, true, needMoney)) continue;
+		if (best == nullptr || info->m_productionPriority > bestPri || (info->m_productionPriority == bestPri && count < bestCount)) {
+			best = proto;
+			bestPri = info->m_productionPriority;
+			bestCount = count;
+		}
+	}
+	if (best == nullptr) {
+		return false;
+	}
+
+	AsciiString str;
+	str.format("Team %s - keep-busy copy %d (AI idle %d s).", best->getName().str(), bestCount + 1, (Int)((now - m_keepBusyIdleSince) / LOGICFRAMES_PER_SECOND));
+	TheScriptEngine->AppendDebugMessage(str, false);
+	buildSpecificAITeam(best, false);
+	m_keepBusyIdleSince = 0;
+	m_readyToBuildTeam = false;
+	m_teamTimer = m_teamSeconds*LOGICFRAMES_PER_SECOND;
+	return true;
 }
 
 /**

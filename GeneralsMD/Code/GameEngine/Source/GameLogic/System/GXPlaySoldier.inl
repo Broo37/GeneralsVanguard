@@ -70,8 +70,9 @@ static Bool passes( const Object &unit, PathfindCell *cell )
 		unit.getAIUpdateInterface()->getLocomotorSet().getValidSurfaces(), cell );
 }
 
-/// The cell at `next` and its layer: from the ground to a bridge or back only where the path grid joins them. nullptr = no way.
-static PathfindCell *cellOf( const Object &unit, PathfindCell *from, const Coord3D &next, PathfindLayerEnum layer, PathfindLayerEnum &nextLayer )
+/// The cell at `next` and its layer: from the ground to a bridge or back only where the path grid joins them, which is one row of
+/// cells. So there it looks ahead: the one that goes on is taken. nullptr = no way.
+static PathfindCell *cellOf( const Object &unit, PathfindCell *from, const Coord3D &at, const Coord3D &next, PathfindLayerEnum layer, PathfindLayerEnum &nextLayer )
 {
 	PathfindCell *to = cellOn( layer, next );
 	nextLayer = layer;
@@ -81,14 +82,22 @@ static PathfindCell *cellOf( const Object &unit, PathfindCell *from, const Coord
 	if (other == LAYER_INVALID || other == layer)
 		return to;
 	PathfindCell *joined = cellOn( other, next );
-	// the nearer one in height, but never the one with no way on while the other has it
-	const Bool here = passes( unit, to ), there = passes( unit, joined );
-	if (there && (!here || TheTerrainLogic->getLayerForDestination( &next ) == other))
+	Bool here = passes( unit, to ), there = passes( unit, joined );
+	if (!there)
+		return to;
+	const Real dx = next.x - at.x, dy = next.y - at.y, length = sqrtf( dx * dx + dy * dy );
+	for (Int i = 1; i <= 2 && here == there && length > 0.0f; ++i)
 	{
-		nextLayer = other;
-		return joined;
+		const Real ahead = i * PATHFIND_CELL_SIZE_F / length;
+		const Coord3D further = { next.x + dx * ahead, next.y + dy * ahead, next.z };
+		here = passes( unit, cellOn( layer, further ) );
+		there = passes( unit, cellOn( other, further ) );
 	}
-	return to;
+	// both go on, or none: the nearer one in height
+	if (here == there ? TheTerrainLogic->getLayerForDestination( &next ) != other : here)
+		return to;
+	nextLayer = other;
+	return joined;
 }
 
 /// One step on the ground or on a bridge.
@@ -100,7 +109,7 @@ static Bool step( const Object &unit, Coord3D &at, PathfindLayerEnum &layer, Rea
 	Coord3D next = { at.x + dx, at.y + dy, at.z };
 	PathfindCell *from = paths->getCell( layer, &at );
 	PathfindLayerEnum nextLayer = layer;
-	PathfindCell *to = cellOf( unit, from, next, layer, nextLayer );
+	PathfindCell *to = cellOf( unit, from, at, next, layer, nextLayer );
 	if (to == nullptr)
 		return FALSE;
 	// one that stands in a blocked cell already (out of a building's door) may walk on until it is out

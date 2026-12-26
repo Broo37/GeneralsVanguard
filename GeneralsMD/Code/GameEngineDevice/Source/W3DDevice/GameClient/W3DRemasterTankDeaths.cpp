@@ -204,6 +204,8 @@ ParticleSystemID startSystem(const char* const* names, const Coord3D& pos, float
 		return INVALID_PARTICLE_SYSTEM_ID;
 	if (share >= 1.0f)
 		sys->setPriority(CRITICAL);
+	if (names == s_fireNames)
+		sys->scaleColors(1.0f, 0.55f, 0.15f);	// GeneralsX: Shockwave Chaos's fire pictures are pale; its own fires colour them too
 	sys->setPosition(&pos);
 	sys->setSaveable(FALSE);	// never in save games
 	return sys->getSystemID();

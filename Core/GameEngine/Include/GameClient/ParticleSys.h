@@ -687,6 +687,7 @@ public:
 	void setEmissionVolumeCylinderRadius( Real newRadius );
 	EmissionVolumeType getEmisionVolumeType() const { return m_emissionVolumeType; }
 	ParticlePriorityType getPriority() const { return m_priority; }
+	void setPriority( ParticlePriorityType priority ) { m_priority = priority; }	///< GeneralsX: only before the first particle: they are listed by it
 
 	// Access to wind motion
 	Real getWindAngle() { return m_windAngle; }

@@ -1090,6 +1090,7 @@ static void xxSay(const char *what, CameraClass *cam)
 #endif
 	fflush(stderr);
 }
+extern void gxSetSkyScriptOff(Bool off);
 static void xxProbe(CameraClass *cam)
 {
 	static double t0 = -1.0;
@@ -1102,11 +1103,21 @@ static void xxProbe(CameraClass *cam)
 	TheGameEngine->setIsActive(TRUE);
 	const Int ctrl = KEY_STATE_LCONTROL;
 	struct S { double at; Int what; };
-	static const S s[] = { {2,0},{2.5,1},{3.0,2},{3.5,3},{4.5,4},{5.5,5},{6.0,6},{7.0,7},{7.5,8},{8.5,9},{9.0,10},{10.0,11},{10.5,12},{11.5,13},{12.0,14},{13.0,15},{13.5,16},{14.5,17},{15.0,18},{16.0,19},{16.5,20},{17.5,21},{18.5,22} };
+	static const S s[] = { {2,1},{3.2,30},{4.0,31},{5.0,32},{6.0,33},{7.0,34},{8.0,35},{9.0,36},{10.0,37},{11.0,38},{12.0,39} };
 	if (step >= (Int)(sizeof(s) / sizeof(s[0])) || t < s[step].at)
 		return;
 	switch (s[step++].what)
 	{
+		case 30: xxSay("help", cam); TheDisplay->takeScreenShot(SCREENSHOT_JPEG, 90); break;
+		case 31: s_gxPhoto.tilt = 0.0f; xxKey(KEY_F12, TRUE); xxKey(KEY_F12, FALSE); break;
+		case 32: xxSay("level", cam); s_gxPhoto.tilt = 0.35f; xxKey(KEY_F12, TRUE); xxKey(KEY_F12, FALSE); break;
+		case 33: xxSay("up", cam); gxSetSkyScriptOff(FALSE); xxKey(KEY_F12, TRUE); xxKey(KEY_F12, FALSE); break;
+		case 34: s_gxPhoto.x = 600; s_gxPhoto.y = 2900; s_gxPhoto.z = 0; s_gxPhoto.tilt = 0.05f; s_gxPhoto.heading = 0.9f; xxKey(KEY_F12, TRUE); xxKey(KEY_F12, FALSE); break;
+		case 35: xxSay("low", cam); s_gxPhoto.z += 60; s_gxPhoto.tilt = -0.2f; xxKey(KEY_F12, TRUE); xxKey(KEY_F12, FALSE); break;
+		case 36: s_gxPhoto.x = 1600; s_gxPhoto.y = 1500; s_gxPhoto.z = 2500; s_gxPhoto.tilt = -1.2f; xxKey(KEY_F12, TRUE); xxKey(KEY_F12, FALSE); break;
+		case 37: xxSay("map", cam); s_gxPhoto.x = 3200; s_gxPhoto.y = 500; s_gxPhoto.z = 200; s_gxPhoto.tilt = -0.25f; s_gxPhoto.heading = 1.9f; xxKey(KEY_F12, TRUE); xxKey(KEY_F12, FALSE); break;
+		case 38: xxSay("base", cam); s_gxPhoto.z = 0; s_gxPhoto.tilt = 0.0f; xxKey(KEY_F12, TRUE); xxKey(KEY_F12, FALSE); break;
+		case 39: xxSay("end", cam); fprintf(stderr, "[PROBE] done\n"); fflush(stderr); break;
 		case 0: xxSay("before", cam); xxKey(KEY_F12, TRUE); xxKey(KEY_F12, FALSE); break;
 		case 1: xxKey(KEY_P, TRUE, ctrl); xxKey(KEY_P, FALSE, ctrl); break;
 		case 2: xxSay("entered", cam); break;

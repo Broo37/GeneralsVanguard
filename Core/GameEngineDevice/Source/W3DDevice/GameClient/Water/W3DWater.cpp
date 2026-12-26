@@ -1953,6 +1953,7 @@ void WaterRenderObjClass::Render(RenderInfoClass & rinfo)
 	}
 
 	const Bool scriptSky = TheGlobalData && TheGlobalData->m_drawSkyBox;
+	{ static Int n = 0; if (n++ % 200 == 0) fprintf(stderr, "[PROBE] sky box %d script %d off %d deferred %d env %d class %d\n", m_skyBox ? 1 : 0, scriptSky ? 1 : 0, s_scriptSkyOff ? 1 : 0, skyDrawIsDeferred(m_skyBox) ? 1 : 0, skyAlwaysOn() ? 1 : 0, m_skyBox ? (Int)m_skyBox->Class_ID() : -1); }
 	if (m_skyBox && TheGlobalData && (scriptSky || (skyAlwaysOn() && !s_scriptSkyOff && !skyDrawIsDeferred(m_skyBox))))
 	{
 		// Retail ships one sky set per time of day but the model defaults to the morning one: point every face at the

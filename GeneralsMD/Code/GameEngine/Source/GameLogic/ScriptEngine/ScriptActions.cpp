@@ -853,6 +853,7 @@ void ScriptActions::doMoveCameraTo(const AsciiString& waypoint, Real sec, Real c
 		if (way->getName() == waypoint) {
 			Coord3D destination = *way->getLocation();
 			TheScriptedCamera.moveCameraTo(&destination, sec*1000, cameraStutterSec*1000, true, easeIn*1000.0f, easeOut*1000.0f);
+			TheInGameUI->gxNoteMapSpot( &destination );	// GX: the objective list's "where"; client state only
 			break;
 		}
 	}
@@ -3033,6 +3034,7 @@ void ScriptActions::updatePlayerRelationTowardPlayer(const AsciiString& playerSr
 void ScriptActions::doRadarCreateEvent(Coord3D *pos, Int eventType)
 {
 	TheRadar->createEvent(pos, (RadarEventType)eventType);
+	TheInGameUI->gxNoteMapSpot( pos );	// GX: the objective list's "where"; client state only
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -3052,6 +3054,7 @@ void ScriptActions::doObjectRadarCreateEvent(const AsciiString& unitName, Int ev
 
 	// create event
 	TheRadar->createEvent(pos, (RadarEventType)eventType);
+	TheInGameUI->gxNoteMapSpot( pos );	// GX: the objective list
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -3073,6 +3076,7 @@ void ScriptActions::doTeamRadarCreateEvent(const AsciiString& teamName, Int even
 
 	// create event
 	TheRadar->createEvent(pos, (RadarEventType)eventType);
+	TheInGameUI->gxNoteMapSpot( pos );	// GX: the objective list
 }
 
 //-------------------------------------------------------------------------------------------------

@@ -94,6 +94,8 @@ set(GAMEENGINEDEVICE_SRC
     Include/W3DDevice/GameClient/W3DRemasterWindMath.h
     Include/W3DDevice/GameClient/W3DRemasterWrecks.h
     Include/W3DDevice/GameClient/W3DRemasterWrecksMath.h
+    Include/W3DDevice/GameClient/GXGunModels.h
+    Include/W3DDevice/GameClient/W3DSoldierGun.h
 #    Include/W3DDevice/GameClient/W3DSnow.h
     Include/W3DDevice/GameClient/W3DStatusCircle.h
 #    Include/W3DDevice/GameClient/W3DTerrainBackground.h
@@ -209,6 +211,7 @@ set(GAMEENGINEDEVICE_SRC
     Source/W3DDevice/GameClient/W3DRemasterWind.cpp
     Source/W3DDevice/GameClient/W3DRemasterWindDrift.cpp
     Source/W3DDevice/GameClient/W3DRemasterWrecks.cpp
+    Source/W3DDevice/GameClient/W3DSoldierGun.cpp
     Source/W3DDevice/GameClient/W3DRoadBuffer.cpp
     Source/W3DDevice/GameClient/W3DScene.cpp
 #    Source/W3DDevice/GameClient/W3DShaderManager.cpp

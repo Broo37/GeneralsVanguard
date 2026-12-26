@@ -1394,6 +1394,20 @@ GameWindow *CodeGuiButtonLike( GameWindow *tmpl, GameWindow *parent, const char 
 }
 
 //-------------------------------------------------------------------------------------------------
+GameWindow *CodeGuiHSliderLike( GameWindow *tmpl, GameWindow *parent, const char *idName,
+																Int x, Int y, Int width, Int height, Int minVal, Int maxVal )
+{
+	if( tmpl == nullptr || !BitIsSet( tmpl->winGetStyle(), GWS_HORZ_SLIDER ) )
+		return nullptr;
+	GameWindow *slider = CodeGuiHSlider( parent, x, y, width, height, idName, minVal, maxVal );
+	if( slider == nullptr )
+		return nullptr;
+	codeGuiAdoptLook( slider, tmpl );
+	codeGuiAdoptLook( GadgetSliderGetThumb( slider ), GadgetSliderGetThumb( tmpl ) );
+	return slider;
+}
+
+//-------------------------------------------------------------------------------------------------
 GameWindow *CodeGuiComboBoxLike( GameWindow *tmpl, GameWindow *parent, const char *idName,
 																 Int x, Int y, Int width, Int height, Int listLength )
 {

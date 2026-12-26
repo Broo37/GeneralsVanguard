@@ -74,6 +74,7 @@
 #include "GameClient/GXPhotoMode.h"
 #include "GameClient/GXPhotoRule.h"
 #include "GameClient/GXEyesRule.h"
+#include "W3DDevice/GameClient/W3DSoldierGun.h"
 #include "GameClient/Mouse.h"
 #endif
 #include "GameClient/Image.h"
@@ -1201,7 +1202,12 @@ static void gxPhotoLook()
 		return;
 	}
 	if (s_gxPhotoMouse && (at.x != s_gxPhotoMouseX || at.y != s_gxPhotoMouseY))
-		GXPhotoRule::turn(s_gxPhoto, (Real)(at.x - s_gxPhotoMouseX), (Real)(at.y - s_gxPhotoMouseY), gxEyesOn() ? GXEyesRule::LENS : s_gxPhotoLens);
+	{
+		Real right = (Real)(at.x - s_gxPhotoMouseX), down = (Real)(at.y - s_gxPhotoMouseY);
+		if (gxEyesOn())
+			gxEyesMouse(&right, &down);
+		GXPhotoRule::turn(s_gxPhoto, right, down, gxEyesOn() ? gxEyesLens(FALSE) : s_gxPhotoLens);
+	}
 	RECT client;
 	if (!::GetClientRect(ApplicationHWnd, &client))
 		return;
@@ -1254,7 +1260,7 @@ Bool W3DView::gxPhotoFrame()
 		s_gxPhoto.z = eye.Z;
 		GXPhotoRule::lookAlong(s_gxPhoto, ahead.X, ahead.Y, ahead.Z);
 		s_gxPhotoLens = m_3DCamera->Get_Horizontal_FOV();
-		s_gxPhoto.lens = gxEyesOn() ? GXEyesRule::LENS : s_gxPhotoLens;
+		s_gxPhoto.lens = gxEyesOn() ? gxEyesLens(FALSE) : s_gxPhotoLens;
 		s_gxPhotoHeight = getHeight();
 		s_gxPhotoEntire = TheGlobalData->m_drawEntireTerrain;
 		s_gxPhotoLast = gxPhotoNow();
@@ -1286,7 +1292,7 @@ Bool W3DView::gxPhotoFrame()
 		Real heading = 0.0f;
 		Bool other = FALSE;
 		const Real back = gxEyesBack(spin);
-		GXEyesRule::ease(s_gxPhoto.lens, gxEyesCloser() ? GXEyesRule::LENS_CLOSER : GXEyesRule::LENS, seconds);
+		GXEyesRule::ease(s_gxPhoto.lens, gxEyesLens(gxEyesCloser()), seconds);
 		if (gxEyesSeat(&eye, &heading, &other))		// else it is lost: the camera stays where it was
 		{
 			if (other)
@@ -3008,6 +3014,11 @@ void W3DView::draw()
 		Coord2D deltaScroll;
 		W3DShaderManager::filterPostRender(m_viewFilter, m_viewFilterMode, deltaScroll, doExtraRender);
 	}
+
+#if RTS_ZEROHOUR
+	if (s_gxPhotoUp && this == TheTacticalView)
+		W3DSoldierGun_Draw(*m_3DCamera);	// GeneralsX: the gun in the hands of the soldier the player looks out of
+#endif
 
 	W3DWorldSeam::pop();	// the world ends here; everything below is screen space at full resolution
 

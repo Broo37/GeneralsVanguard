@@ -231,6 +231,8 @@ WindowLayout *OptionsLayout = nullptr;
 
 static OptionPreferences *pref = nullptr;
 
+#include "GXFirstPersonPanel.inl"		// GeneralsX: the First Person page
+
 static void setDefaults()
 {
 	constexpr const Bool ModifyDisplaySettings = FALSE;
@@ -1497,6 +1499,7 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 	}
 
 
+	GXFirstPersonPanel::addButton();
 	TheWindowManager->winSetModal(parent);
 	ignoreSelected = FALSE;
 }
@@ -1665,6 +1668,8 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 			GameWindow *control = (GameWindow *)mData1;
 			Int controlID = control->winGetWindowId();
 
+			if (GXFirstPersonPanel::selected( control ))
+				break;
 			if( controlID == buttonBack )
 			{
 				// go back one screen

@@ -1,11 +1,14 @@
 // GXPhotoMode.inl
 // GeneralsX @feature Photo mode, see GXPhotoMode.h. Included by InGameUI.cpp (a new .cpp would have to be listed in
 // GameEngine/CMakeLists.txt, which is inside the SimID digest).
-// `PhotoMode = 0` in GXHud.ini switches the key off, `UnitEyes = 0` the other one, `PlaySoldier = 0` the E in a soldier's eyes.
+// `PhotoMode = 0` in GXHud.ini switches the key off. All of the unit's eyes is on the Options screen's First Person page.
 
 #include <vector>
 
 #include "GameClient/GXEyesRule.h"
+#include "GameClient/GXFirstPersonRule.h"
+#include "GameClient/GXGunView.h"
+#include "GameClient/GXSpectatorHud.h"		// reads and replaces GXHud.ini safely
 #include "GameLogic/GXFootRule.h"
 #include "GameLogic/GXPlaySoldier.h"
 #include "GameLogic/TerrainLogic.h"
@@ -31,6 +34,7 @@ static std::vector<ObjectID> s_group;	///< the units that were selected
 static size_t s_at = 0;
 static ObjectID s_seen = INVALID_ID;	///< the one gxEyesSeat told of last
 static Real s_back = 0.0f;
+static Bool s_closer = FALSE;				///< the right button, held or switched on
 static UnsignedInt s_goneFrom = 0;		///< when the unit was lost, 0 = it lives
 static UnsignedInt s_eyesFrom = 0, s_eyesDrawn = 0;
 
@@ -47,6 +51,8 @@ struct PlayOrder
 static PlayOrder s_playSent;
 
 enum { GONE_MS = 2000 };
+
+static Int setting( GXFirstPersonRule::Setting s ) { return gxFirstPerson( s ); }
 enum { HELP_MS = 9000, WORD_MS = 1500, CLEAN_FRAMES = 4 };		// 4: more than the pictures a swap chain keeps in turn
 
 static void say( const WideChar *words, UnsignedInt ms )
@@ -141,11 +147,8 @@ static void playStop()
 /// May the player walk the unit he looks out of?
 static Object *playable()
 {
-	static Int s_allowed = -1;
-	if (s_allowed < 0)
-		s_allowed = gxHudSetting( "PlaySoldier", 1 ) != 0 ? 1 : 0;
 	Object *obj = s_at < s_group.size() ? TheGameLogic->findObjectByID( s_group[s_at] ) : nullptr;
-	return (TheGameLogic->isInSinglePlayerGame() || TheGameLogic->isInSkirmishGame()) && s_allowed != 0
+	return (TheGameLogic->isInSinglePlayerGame() || TheGameLogic->isInSkirmishGame()) && setting( GXFirstPersonRule::PLAY ) != 0
 		&& obj != nullptr && obj->isLocallyControlled() && gxFootCan( obj, ThePlayerList->getLocalPlayer() ) ? obj : nullptr;
 }
 
@@ -167,7 +170,10 @@ static void playToggle()
 	s_playTick = 0;
 	s_playAt = 0;
 	memset( &s_playSent, 0, sizeof( s_playSent ) );
-	say( nullptr, HELP_MS );
+	if (setting( GXFirstPersonRule::HELP ) != 0)
+		say( nullptr, HELP_MS );
+	else
+		say( L"You play this soldier", WORD_MS );
 }
 
 static void leave( const char *why )
@@ -195,10 +201,15 @@ static void leave( const char *why )
 
 static const char *enter( Bool eyes )
 {
-	if (gxHudSetting( eyes ? "UnitEyes" : "PhotoMode", 1 ) == 0)
+	if (!eyes && gxHudSetting( "PhotoMode", 1 ) == 0)
 		return "off in GXHud.ini";
 	if (const char *no = whyNot())
 		return no;
+	if (eyes && setting( GXFirstPersonRule::ON ) == 0)
+	{
+		TheInGameUI->message( UnicodeString( L"First person is off: Options, First Person" ) );
+		return "off on the Options screen";
+	}
 	if (eyes)
 	{
 		s_group.clear();
@@ -230,12 +241,18 @@ static const char *enter( Bool eyes )
 	s_eyes = eyes;
 	s_seen = INVALID_ID;
 	s_back = 0.0f;
+	s_closer = FALSE;
 	s_goneFrom = 0;
 	s_eyesFrom = timeGetTime();
 	s_eyesDrawn = 0;
 	if (!eyes)
 		freeze( TRUE );
-	say( nullptr, HELP_MS );
+	if (!eyes || setting( GXFirstPersonRule::HELP ) != 0)
+		say( nullptr, HELP_MS );
+	else
+		s_wordsFor = 0;
+	if (eyes && setting( GXFirstPersonRule::PLAY_AT_ONCE ) != 0 && playable() != nullptr)
+		playToggle();
 	if (eyes)
 		fprintf( stderr, "[GXEYES] on, %d units\n", (int)s_group.size() );
 	else
@@ -332,11 +349,15 @@ GameMessageDisposition Translator::translateGameMessage( const GameMessage *msg 
 	{
 		const Bool ours = s_buttons[button];
 		s_buttons[button] = FALSE;
+		if (button == 2 && setting( GXFirstPersonRule::CLOSER_STAYS ) == 0)
+			s_closer = FALSE;
 		return ours ? DESTROY_MESSAGE : KEEP_MESSAGE;
 	}
 	if (down)
 	{
 		s_buttons[button] = s_on;
+		if (s_on && s_eyes && button == 2)
+			s_closer = setting( GXFirstPersonRule::CLOSER_STAYS ) == 0 || !s_closer;
 		if (s_on && s_eyes && button == 0 && s_play == INVALID_ID)
 			eyesNext( 1 );
 	}
@@ -406,7 +427,161 @@ Real gxEyesBack( Real spin )
 	return GXPhoto::s_back;
 }
 
-Bool gxEyesCloser() { return GXPhoto::s_buttons[2]; }
+Bool gxEyesCloser() { return GXPhoto::s_closer; }
+
+//-------------------------------------------------------------------------------------------------
+// The First Person page
+//-------------------------------------------------------------------------------------------------
+static Int s_gxFirstPerson[GXFirstPersonRule::COUNT];
+static Bool s_gxFirstPersonRead = FALSE;
+
+Int gxFirstPerson( Int setting )
+{
+	using namespace GXFirstPersonRule;
+	if (setting < 0 || setting >= COUNT)
+		return 0;
+	if (!s_gxFirstPersonRead)
+	{
+		s_gxFirstPersonRead = TheGlobalData != nullptr;
+		for (Int i = 0; i < COUNT; ++i)
+			s_gxFirstPerson[i] = inRange( i, gxHudSetting( ROWS[i].key, ROWS[i].normal ) );
+	}
+	return s_gxFirstPerson[setting];
+}
+
+/// Only the lines that change, the rest of the file stays as it is. A file that cannot be read is left alone.
+void gxFirstPersonSave( const Int *values )
+{
+	using namespace GXFirstPersonRule;
+	AsciiString path = TheGlobalData->getPath_UserData();
+	path.concat( "GXHud.ini" );
+	std::string text;
+	Int err = 0;
+	const Bool readable = GXSpectatorHud::readWholeFile( path.str(), text, &err ) != GXSpectatorHud::FILE_UNREADABLE;
+	std::string out = text;
+	for (Int i = 0; i < COUNT; ++i)
+	{
+		const Int value = inRange( i, values[i] );
+		if (value != gxFirstPerson( i ))
+			out = GXSpectatorHud::mergeSetting( out, ROWS[i].key, std::to_string( value ) );
+		s_gxFirstPerson[i] = value;
+	}
+	if (out == text)
+		return;
+	std::string tmp;
+	FILE *f = readable ? gxCreateTempFor( path.str(), tmp ) : nullptr;
+	Bool done = FALSE;
+	if (f != nullptr)
+	{
+		if (fwrite( out.data(), 1, out.size(), f ) == out.size())
+			done = gxCommitAndReplace( f, tmp.c_str(), path.str() );
+		else
+		{
+			fclose( f );
+			remove( tmp.c_str() );
+		}
+	}
+	fprintf( stderr, "[GXFIRST] settings %s\n", done ? "saved in GXHud.ini" : "not saved, they count until the game ends" );
+}
+
+/// The gun of the soldier the player looks out of, GXGunRule::NONE if it shows none.
+static GXGunRule::Kind gxGunOf( const Object *unit )
+{
+	const Weapon *weapon = unit != nullptr ? unit->getCurrentWeapon() : nullptr;
+	if (weapon == nullptr)
+		return GXGunRule::NONE;
+	const WeaponTemplate *t = weapon->getTemplate();
+	GXGunRule::Facts f;
+	const AsciiString name = t->getName();
+	f.soldier = unit->getTemplate()->getName().str();
+	f.weapon = name.str();
+	f.projectile = t->getProjectileTemplate() != nullptr ? t->getProjectileTemplate()->getName().str() : "";
+	f.laser = weapon->isLaser();
+	f.range = t->getUnmodifiedAttackRange();
+	f.clip = t->getClipSize();
+	switch (t->getDamageType())
+	{
+		case DAMAGE_FLAME:						f.harm = GXGunRule::HARM_FLAME; break;
+		case DAMAGE_POISON:						f.harm = GXGunRule::HARM_POISON; break;
+		case DAMAGE_INFANTRY_MISSILE:	f.harm = GXGunRule::HARM_MISSILE; break;
+		case DAMAGE_PARTICLE_BEAM:		f.harm = GXGunRule::HARM_BEAM; break;
+		case DAMAGE_STATUS:						f.harm = GXGunRule::HARM_NOTHING; break;
+		default:											f.harm = GXGunRule::HARM_OTHER; break;
+	}
+	return GXGunRule::kindOf( f );
+}
+
+/// The soldier whose hands the picture shows: in its own eyes, not from behind and not in a vehicle.
+static const Object *gxGunSoldier()
+{
+	using namespace GXPhoto;
+	if (!gxEyesOn() || s_back > 0.0f || setting( GXFirstPersonRule::GUN ) == 0)
+		return nullptr;
+	const Object *unit = eyesObject();
+	return unit != nullptr && unit->getID() == s_group[s_at] && unit->isKindOf( KINDOF_INFANTRY ) ? unit : nullptr;
+}
+
+Real gxEyesLens( Bool closer )
+{
+	const Real wide = GXFirstPersonRule::ROWS[GXFirstPersonRule::VIEW_WIDTH].normal == gxFirstPerson( GXFirstPersonRule::VIEW_WIDTH )
+		? GXEyesRule::LENS : DEG_TO_RADF( (Real)gxFirstPerson( GXFirstPersonRule::VIEW_WIDTH ) );
+	if (!closer)
+		return wide;
+	const GXGunRule::Kind gun = gxGunOf( gxGunSoldier() );
+	return gun != GXGunRule::NONE ? GXGunRule::closerLens( gun ) : GXEyesRule::LENS_CLOSER;
+}
+
+void gxEyesMouse( Real *right, Real *down )
+{
+	const Real speed = gxFirstPerson( GXFirstPersonRule::MOUSE_SPEED ) / 100.0f;
+	*right *= speed;
+	*down *= gxFirstPerson( GXFirstPersonRule::TURNED ) != 0 ? -speed : speed;
+}
+
+Bool gxGunWanted( GXGunView *view )
+{
+	using namespace GXPhoto;
+	const Object *unit = gxGunSoldier();
+	const GXGunRule::Kind gun = gxGunOf( unit );
+	if (gun == GXGunRule::NONE)
+		return FALSE;
+	const Weapon *weapon = unit->getCurrentWeapon();
+	const WeaponStatus status = weapon->getStatus();
+	const UnsignedInt now = TheGameLogic->getFrame(), next = weapon->getPossibleNextShotFrame();
+	const Real wait = next > now ? (next - now) * SECONDS_PER_LOGICFRAME_REAL : 0.0f;
+	const Bool ready = status == READY_TO_FIRE || status == PRE_ATTACK;
+
+	view->unit = unit->getID();
+	view->gun = gun;
+	view->aiming = s_closer;
+	view->scope = s_closer && gun == GXGunRule::SNIPER && setting( GXFirstPersonRule::SCOPE ) != 0;
+	// the hands go down for a reload one can see; between the short bursts of a rifle they stay
+	view->empty = (status == RELOADING_CLIP && wait > 0.35f && !(gun == GXGunRule::SNIPER || gun == GXGunRule::MINIGUN))
+		|| (!ready && wait > 0.35f && (gun == GXGunRule::LAUNCHER || gun == GXGunRule::BOTTLE));
+	view->loaded = ready;
+	view->toxic = weapon->getDamageType() == DAMAGE_POISON;
+	view->moves = setting( GXFirstPersonRule::GUN_MOVES ) != 0;
+	view->kicks = setting( GXFirstPersonRule::GUN_KICKS ) != 0;
+	view->size = setting( GXFirstPersonRule::GUN_SIZE ) / 100.0f;
+	view->shotFrame = unit->getLastShotFiredFrame();
+	view->frame = now;
+	view->still = TheGameLogic->isGamePaused();
+	Matrix3D drawn;
+	unit->getDrawable()->getDrawnBase( drawn );
+	const Vector3 feet = drawn.Get_Translation();
+	view->x = feet.X;
+	view->y = feet.Y;
+
+	const char *name = unit->getTemplate()->getName().str();
+	static const UnsignedByte LOOKS[3][2][3] = {
+		{ { 118, 116, 88 }, { 66, 64, 56 } },			// America: sleeves, gloves
+		{ { 96, 104, 68 }, { 84, 66, 48 } },			// China
+		{ { 172, 150, 112 }, { 178, 130, 96 } } };	// GLA: bare hands
+	const Int army = GXGunRule::has( name, "gla" ) ? 2 : GXGunRule::has( name, "china" ) ? 1 : 0;
+	memcpy( view->sleeve, LOOKS[army][0], 3 );
+	memcpy( view->hands, LOOKS[army][1], 3 );
+	return TRUE;
+}
 
 const Drawable *gxEyesHidden()
 {
@@ -443,7 +618,7 @@ void gxPlayAim( const Drawable *hit, const Coord3D &spot, Real heading )
 	order.keys |= held( KEY_S, KEY_DOWN ) ? GXFootRule::BACK : 0;
 	order.keys |= held( KEY_A, KEY_LEFT ) ? GXFootRule::LEFT : 0;
 	order.keys |= held( KEY_D, KEY_RIGHT ) ? GXFootRule::RIGHT : 0;
-	order.keys |= held( KEY_LSHIFT, KEY_RSHIFT ) ? GXFootRule::RUN : 0;
+	order.keys |= held( KEY_LSHIFT, KEY_RSHIFT ) != (setting( GXFirstPersonRule::ALWAYS_RUN ) != 0) ? GXFootRule::RUN : 0;
 	order.keys |= s_keys[KEY_SPACE] != 0 ? GXFootRule::JUMP : 0;
 
 	const Object *target = hit != nullptr ? hit->getObject() : nullptr;
@@ -575,7 +750,7 @@ static void gxPlayDraw( const AsciiString &fontName )
 	const Color colour = s_playAt == 1 ? GameMakeColor( 255, 60, 40, 255 ) : s_playAt == 2 ? GameMakeColor( 255, 190, 60, 255 )
 		: s_playAt == 3 ? GameMakeColor( 90, 230, 90, 255 ) : GameMakeColor( 255, 255, 255, 220 );
 	const Int x = screenW / 2, y = screenH / 2;
-	for (Int pass = 0; pass < 2; ++pass)
+	for (Int pass = setting( GXFirstPersonRule::CROSS ) != 0 ? 0 : 2; pass < 2; ++pass)
 	{
 		const Int o = pass == 0 ? 1 : 0;		// a dark edge under it, for a white wall
 		const Color c = pass == 0 ? GameMakeColor( 0, 0, 0, 150 ) : colour;
@@ -585,6 +760,8 @@ static void gxPlayDraw( const AsciiString &fontName )
 		TheDisplay->drawFillRect( x - thick / 2 - o, y + gap - o, thick + 2 * o, size + 2 * o, c );
 	}
 
+	if (setting( GXFirstPersonRule::HEALTH ) == 0)
+		return;
 	const Int points = screenH / 54 < 13 ? 13 : screenH / 54;
 	GameFont *font = TheFontLibrary->getFont( fontName, points, TRUE );
 	if (s_lines[2] == nullptr)

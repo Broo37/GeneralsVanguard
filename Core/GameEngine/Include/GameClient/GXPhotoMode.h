@@ -8,6 +8,7 @@
 
 class Drawable;
 class GameMessageTranslator;
+struct GXGunView;
 
 extern Bool gxPhotoOn();
 extern Bool gxPhotoStep();										///< once per drawn frame, before the camera: ends the mode when it must; is it on?
@@ -31,6 +32,15 @@ extern Bool gxPlayOn();
 extern Bool gxPlayAsks();											///< once per tick of the match: what is in the middle of the picture?
 extern void gxPlayAim( const Drawable *hit, const Coord3D &spot, Real heading );	///< the answer; sends the tick's order
 extern const Drawable *gxPlayOwn();						///< the played soldier, never what it points at itself
+
+// The First Person page of the Options screen (GXFirstPersonRule.h), GXHud.ini's lines behind it.
+extern Int gxFirstPerson( Int setting );
+extern void gxFirstPersonSave( const Int *values );		///< all of them; they count from the next picture on
+extern Real gxEyesLens( Bool closer );				///< radians across the picture
+extern void gxEyesMouse( Real *right, Real *down );	///< the mouse's speed and its up and down
+
+/// The gun in a soldier's hands (W3DSoldierGun.cpp draws it); FALSE = none to draw now.
+extern Bool gxGunWanted( GXGunView *view );
 
 extern Bool gxEyesKeyIs( Int key, Int state );			///< MetaEvent.cpp: the key of the unit's eyes
 extern Bool gxPhotoKeyIs( Int key, Int state );			///< MetaEvent.cpp: the photo mode key itself

@@ -305,6 +305,9 @@ GameWindow *CodeGuiPanelLike( GameWindow *tmpl, GameWindow *parent, const char *
 /// GeneralsX: CodeGuiCheckboxLike under a parent of the caller's choosing (a popup), `height` tall, no transition mirror.
 GameWindow *CodeGuiCheckboxLikeUnder( GameWindow *tmpl, GameWindow *parent, const char *idName,
 																			Int x, Int y, Int width, Int height, const WideChar *label, const WideChar *tooltip );
+/// GeneralsX: a slider wearing an authored slider's art.
+GameWindow *CodeGuiHSliderLike( GameWindow *tmpl, GameWindow *parent, const char *idName,
+																Int x, Int y, Int width, Int height, Int minVal, Int maxVal );
 /// A pick-only drop-down wearing an authored combo box's art (box, arrow, edit field, list); the list holds
 /// `listLength` rows, not the parser's 10. nullptr if tmpl is null or is not a combo box.
 GameWindow *CodeGuiComboBoxLike( GameWindow *tmpl, GameWindow *parent, const char *idName,

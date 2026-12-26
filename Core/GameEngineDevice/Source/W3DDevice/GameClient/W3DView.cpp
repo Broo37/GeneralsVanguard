@@ -1056,11 +1056,228 @@ static void gxPhotoLook()
 }
 #endif
 
+#if RTS_ZEROHOUR
+// THROWAWAY PROBE, never merged: plays the steps of the text file XX_SCRIPT ("seconds command arguments" on each line)
+#include "Common/GameEngine.h"
+#include "Common/MessageStream.h"
+#include "Common/PlayerList.h"
+#include "Common/Player.h"
+#include "Common/Team.h"
+#include "Common/ThingFactory.h"
+#include "Common/SpecialPower.h"
+#include "Common/Upgrade.h"
+#include "GameClient/KeyDefs.h"
+#include "GameClient/ControlBar.h"
+#include "GameLogic/GameLogic.h"
+#include "GameLogic/Object.h"
+#include "GameLogic/Module/BehaviorModule.h"
+#include "GameLogic/Module/ProductionUpdate.h"
+#include "GameLogic/Module/SpecialPowerModule.h"
+#include "GameLogic/Module/AIUpdate.h"
+#include <vector>
+#include <string>
+static Int s_xxMods = 0;
+static ICoord2D s_xxAt = { 1200, 700 };
+static std::vector<ObjectID> s_xxMade;
+static void xxKey(Int key, Bool down)
+{
+	GameMessage *m = TheMessageStream->appendMessage(down ? GameMessage::MSG_RAW_KEY_DOWN : GameMessage::MSG_RAW_KEY_UP);
+	m->appendIntegerArgument(key);
+	m->appendIntegerArgument((down ? KEY_STATE_DOWN : KEY_STATE_UP) | s_xxMods);
+}
+static void xxPut(Int x, Int y)
+{
+	s_xxAt.x = x; s_xxAt.y = y;
+	const_cast<MouseIO *>(TheMouse->getMouseStatus())->pos = s_xxAt;
+	GameMessage *m = TheMessageStream->appendMessage(GameMessage::MSG_RAW_MOUSE_POSITION);
+	m->appendPixelArgument(s_xxAt);
+	m->appendIntegerArgument(s_xxMods);
+}
+static void xxButton(GameMessage::Type type)
+{
+	GameMessage *m = TheMessageStream->appendMessage(type);
+	m->appendPixelArgument(s_xxAt);
+	m->appendIntegerArgument(s_xxMods);
+	m->appendIntegerArgument(timeGetTime());
+}
+static Bool xxPixel(float x, float y, ICoord2D *out)
+{
+	Coord3D w; w.x = x; w.y = y; w.z = TheTerrainLogic->getGroundHeight(x, y);
+	return TheTacticalView->worldToScreen(&w, out);
+}
+static void xxList()
+{
+	Player *me = ThePlayerList->getLocalPlayer();
+	for (Object *o = TheGameLogic->getFirstObject(); o; o = o->getNextObject())
+	{
+		if (o->getControllingPlayer() != me || !o->isKindOf(KINDOF_STRUCTURE))
+			continue;
+		ProductionUpdateInterface *pu = o->getProductionUpdateInterface();
+		std::string powers;
+		for (BehaviorModule **b = o->getBehaviorModules(); *b; ++b)
+			if (SpecialPowerModuleInterface *sp = (*b)->getSpecialPower())
+				if (sp->getSpecialPowerTemplate())
+				{
+					char s[200];
+					snprintf(s, sizeof(s), " %s(public %d ready %d left %d)", sp->getSpecialPowerTemplate()->getName().str(), sp->getSpecialPowerTemplate()->hasPublicTimer() ? 1 : 0,
+						sp->isReady() ? 1 : 0, (Int)(sp->getReadyFrame() - TheGameLogic->getFrame()));
+					powers += s;
+				}
+		if (pu == nullptr && powers.empty())
+			continue;
+		fprintf(stderr, "[PROBE] own %d %s at %.0f %.0f making %d%s\n", (Int)o->getID(), o->getTemplate()->getName().str(), o->getPosition()->x, o->getPosition()->y,
+			pu ? (Int)pu->getProductionCount() : -1, powers.c_str());
+	}
+}
+static void xxQueue(Int id, Int nth, Int count)
+{
+	Object *o = TheGameLogic->findObjectByID((ObjectID)id);
+	ProductionUpdateInterface *pu = o ? o->getProductionUpdateInterface() : nullptr;
+	const CommandSet *set = o ? TheControlBar->findCommandSet(o->getCommandSetString()) : nullptr;
+	if (pu == nullptr || set == nullptr) { fprintf(stderr, "[PROBE] no factory %d\n", id); return; }
+	Int seen = 0;
+	for (Int i = 0; i < MAX_COMMANDS_PER_SET; ++i)
+	{
+		const CommandButton *b = set->getCommandButton(i);
+		if (b == nullptr)
+			continue;
+		if (b->getCommandType() == GUI_COMMAND_UNIT_BUILD && b->getThingTemplate() && pu->canQueueCreateUnit(b->getThingTemplate()) == CANMAKE_OK && seen++ == nth)
+		{
+			Int done = 0;
+			for (Int k = 0; k < count; ++k)
+				if (pu->queueCreateUnit(b->getThingTemplate(), pu->requestUniqueUnitID()))
+					++done;
+			fprintf(stderr, "[PROBE] %d queues %d of %s\n", id, done, b->getThingTemplate()->getName().str());
+			return;
+		}
+	}
+	fprintf(stderr, "[PROBE] %d can make %d kinds now\n", id, seen);
+}
+static void xxUpgrade(Int id)
+{
+	Object *o = TheGameLogic->findObjectByID((ObjectID)id);
+	ProductionUpdateInterface *pu = o ? o->getProductionUpdateInterface() : nullptr;
+	const CommandSet *set = o ? TheControlBar->findCommandSet(o->getCommandSetString()) : nullptr;
+	for (Int i = 0; pu && set && i < MAX_COMMANDS_PER_SET; ++i)
+	{
+		const CommandButton *b = set->getCommandButton(i);
+		if (b && b->getUpgradeTemplate() && pu->canQueueUpgrade(b->getUpgradeTemplate()) == CANMAKE_OK && pu->queueUpgrade(b->getUpgradeTemplate()))
+		{
+			fprintf(stderr, "[PROBE] %d researches %s\n", id, b->getUpgradeTemplate()->getUpgradeName().str());
+			return;
+		}
+	}
+	fprintf(stderr, "[PROBE] %d has nothing to research\n", id);
+}
+static void xxDo(const std::string &line)
+{
+	char c[32] = "", s[128] = "";
+	float a = 0, b = 0, d = 0, e = 0;
+	sscanf(line.c_str(), "%31s", c);
+	const char *rest = line.c_str() + strlen(c);
+	const std::string cmd(c);
+	if (cmd == "say") fprintf(stderr, "[PROBE] %s\n", rest);
+	else if (cmd == "look") { sscanf(rest, "%f %f", &a, &b); Coord3D w; w.x = a; w.y = b; w.z = 0; TheTacticalView->lookAt(&w); }
+	else if (cmd == "height") { sscanf(rest, "%f", &a); TheTacticalView->setHeightAboveGround(a); }
+	else if (cmd == "zoom") { sscanf(rest, "%f", &a); TheTacticalView->setZoom(a); }
+	else if (cmd == "key") { sscanf(rest, "%f", &a); xxKey((Int)a, TRUE); xxKey((Int)a, FALSE); }
+	else if (cmd == "keydown") { sscanf(rest, "%f", &a); xxKey((Int)a, TRUE); }
+	else if (cmd == "keyup") { sscanf(rest, "%f", &a); xxKey((Int)a, FALSE); }
+	else if (cmd == "mods") { sscanf(rest, "%f", &a); s_xxMods = (Int)a; }
+	else if (cmd == "move") { sscanf(rest, "%f %f", &a, &b); xxPut((Int)a, (Int)b); }
+	else if (cmd == "over") { sscanf(rest, "%f %f", &a, &b); ICoord2D at; if (xxPixel(a, b, &at)) xxPut(at.x, at.y); else fprintf(stderr, "[PROBE] off the screen: %s\n", line.c_str()); }
+	else if (cmd == "ldown") xxButton(GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_DOWN);
+	else if (cmd == "lup") xxButton(GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_UP);
+	else if (cmd == "ldrag") { GameMessage *m = TheMessageStream->appendMessage(GameMessage::MSG_RAW_MOUSE_LEFT_DRAG); m->appendPixelArgument(s_xxAt); ICoord2D z = { 5, 5 }; m->appendPixelArgument(z); m->appendIntegerArgument(s_xxMods); }
+	else if (cmd == "rdown") xxButton(GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_DOWN);
+	else if (cmd == "rup") xxButton(GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_UP);
+	else if (cmd == "shot") { fprintf(stderr, "[PROBE] shot %s\n", rest); TheDisplay->takeScreenShot(SCREENSHOT_JPEG, 92); }
+	else if (cmd == "list") xxList();
+	else if (cmd == "queue") { sscanf(rest, "%f %f %f", &a, &b, &d); xxQueue((Int)a, (Int)b, (Int)d); }
+	else if (cmd == "upgrade") { sscanf(rest, "%f", &a); xxUpgrade((Int)a); }
+	else if (cmd == "recharge")
+	{
+		sscanf(rest, "%f", &a);
+		Object *o = TheGameLogic->findObjectByID((ObjectID)(Int)a);
+		for (BehaviorModule **m = o ? o->getBehaviorModules() : nullptr; m && *m; ++m)
+			if (SpecialPowerModuleInterface *sp = (*m)->getSpecialPower())
+				sp->startPowerRecharge();
+	}
+	else if (cmd == "make")
+	{
+		sscanf(rest, "%127s %f %f %f", s, &a, &b, &d);
+		const ThingTemplate *tt = TheThingFactory->findTemplate(s);
+		if (tt == nullptr) { fprintf(stderr, "[PROBE] no template %s\n", s); return; }
+		Object *o = TheThingFactory->newObject(tt, ThePlayerList->getLocalPlayer()->getDefaultTeam());
+		Coord3D w; w.x = a; w.y = b; w.z = TheTerrainLogic->getGroundHeight(a, b);
+		o->setPosition(&w);
+		o->setOrientation(d);
+		s_xxMade.push_back(o->getID());
+	}
+	else if (cmd == "select")
+	{
+		sscanf(rest, "%f %f", &a, &b);		// the made ones, first to last
+		TheInGameUI->deselectAllDrawables();
+		GameMessage *m = TheMessageStream->appendMessage(GameMessage::MSG_CREATE_SELECTED_GROUP);
+		m->appendBooleanArgument(TRUE);
+		for (Int i = (Int)a; i <= (Int)b && i < (Int)s_xxMade.size(); ++i)
+			if (Object *o = TheGameLogic->findObjectByID(s_xxMade[i]))
+			{
+				m->appendObjectIDArgument(o->getID());
+				TheInGameUI->selectDrawable(o->getDrawable());
+			}
+	}
+	else if (cmd == "status")
+	{
+		fprintf(stderr, "[PROBE] frame %u selected %d waypoint mode %d command %s\n", TheGameLogic->getFrame(), TheInGameUI->getSelectCount(), TheInGameUI->isInWaypointMode() ? 1 : 0,
+			TheInGameUI->getGUICommand() ? TheInGameUI->getGUICommand()->getName().str() : "-");
+		for (size_t i = 0; i < s_xxMade.size(); ++i)
+			if (const Object *o = TheGameLogic->findObjectByID(s_xxMade[i]))
+			{
+				const AIUpdateInterface *ai = o->getAIUpdateInterface();
+				fprintf(stderr, "[PROBE]   made %d %s at %.0f %.0f patrol %d route %d idle %d\n", (Int)i, o->getTemplate()->getName().str(), o->getPosition()->x, o->getPosition()->y,
+					ai && ai->gxOnPatrol() ? 1 : 0, ai && ai->gxHasRoute() ? 1 : 0, ai && ai->isIdle() ? 1 : 0);
+			}
+	}
+	else if (cmd == "done") fprintf(stderr, "[PROBE] done\n");
+	else fprintf(stderr, "[PROBE] what is '%s'?\n", line.c_str());
+	fflush(stderr);
+}
+static void xxProbe()
+{
+	struct Step { double at; std::string line; };
+	static std::vector<Step> steps;
+	static size_t next = 0;
+	static double t0 = -1.0;
+	if (!TheGameLogic->isInGame() || TheGameLogic->isInShellGame() || TheGameLogic->isLoadingMap())
+		return;
+	if (t0 < 0.0)
+	{
+		t0 = gxPhotoNow();
+		const char *path = getenv("XX_SCRIPT");
+		FILE *f = path ? fopen(path, "r") : nullptr;
+		char l[256];
+		while (f && fgets(l, sizeof(l), f))
+		{
+			double at = 0; int used = 0;
+			l[strcspn(l, "\r\n")] = 0;
+			if (sscanf(l, "%lf %n", &at, &used) == 1 && used > 0) { Step s; s.at = at; s.line = l + used; steps.push_back(s); }
+		}
+		if (f) fclose(f);
+		fprintf(stderr, "[PROBE] %d steps\n", (Int)steps.size());
+	}
+	TheGameEngine->setIsActive(TRUE);
+	while (next < steps.size() && gxPhotoNow() - t0 >= steps[next].at)
+		xxDo(steps[next++].line);
+}
+#endif
+
 Bool W3DView::gxPhotoFrame()
 {
 #if RTS_ZEROHOUR
 	if (this != TheTacticalView)
 		return FALSE;
+	xxProbe();
 	const Bool on = gxPhotoStep();
 	if (on && !s_gxPhotoUp)
 	{

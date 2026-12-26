@@ -260,7 +260,9 @@ void runFx(Wreck& w, UnsignedInt frame)
 			sys = startSystem(s_sparkNames, w.pos, w.sparks);
 			if (sys != nullptr)
 			{
-				sys->scaleColors(1.0f, 0.55f, 0.18f);	// GeneralsX: Shockwave Chaos's picture for it (EXFire01.tga) is grey
+				float r = 1, g = 1, b = 1;	// PROBE
+				if (const char *e = getenv("XX_EMBER")) sscanf(e, "%f %f %f", &r, &g, &b);
+				sys->scaleColors(r, g, b);	// GeneralsX: Shockwave Chaos's picture for it (EXFire01.tga) is grey
 				sys->setLifetimeRange(7.0f, 11.0f);
 				sys->setSizeMultiplier(1.6f);
 			}

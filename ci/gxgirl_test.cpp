@@ -351,7 +351,7 @@ static void her_tips()
 	CHECK( tell( st, defaults(), M_OWN_SUPER_READY, 310 * FPS, FPS, false ) == D_NOTE );
 	CHECK( tell( st, defaults(), M_VICTORY, 320 * FPS, FPS, false ) == D_BUDDY );
 	CHECK( st.buddy.until == ( 320 + VICTORY_SECONDS ) * FPS );
-	CHECK( VICTORY_SECONDS > BUDDY_SECONDS );
+	static_assert( VICTORY_SECONDS > BUDDY_SECONDS, "the victory stays longer" );
 
 	// the match's length for the card
 	char clock[16];

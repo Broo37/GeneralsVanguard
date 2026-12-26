@@ -1938,8 +1938,331 @@ void W3DView::stepView()
 }
 
 //DECLARE_PERF_TIMER(W3DView_updateView)
+// STEP PLAYER - THROWAWAY, NEVER MERGE: plays the text file named in the environment variable XX_STEPS.
+// Written into W3DView.cpp by add_step_player.py; the commands are listed in the skill's SKILL.md.
+#if RTS_ZEROHOUR
+#include "Common/GameEngine.h"
+#include "Common/MessageStream.h"
+#include "Common/PlayerList.h"
+#include "Common/Player.h"
+#include "Common/Team.h"
+#include "Common/ThingFactory.h"
+#include "Common/ThingTemplate.h"
+#include "Common/SpecialPower.h"
+#include "Common/Upgrade.h"
+#include "GameClient/ControlBar.h"
+#include "GameClient/InGameUI.h"
+#include "GameClient/KeyDefs.h"
+#include "GameClient/Keyboard.h"
+#include "GameClient/Mouse.h"
+#include "GameLogic/GameLogic.h"
+#include "GameLogic/Object.h"
+#include "GameLogic/Module/AIUpdate.h"
+#include "GameLogic/Module/BehaviorModule.h"
+#include "GameLogic/Module/ProductionUpdate.h"
+#include "GameLogic/Module/SpecialPowerModule.h"
+#include <algorithm>
+#include <string>
+#include <vector>
+
+namespace XXSteps
+{
+
+struct Step { double at; std::string line; };
+static Int s_mods = 0;
+static ICoord2D s_mouse = { 0, 0 };
+static std::vector<ObjectID> s_made;
+
+// isAlt(), isCtrl() and isShift() read the keyboard, not the message
+struct Keys : public Keyboard
+{
+	static void setMods(Int mods) { TheKeyboard->*(&Keys::m_modifiers) = (UnsignedShort)mods; }
+};
+
+struct Name { const char *name; Int value; };
+static const Name MODS[] = { { "ctrl", KEY_STATE_LCONTROL }, { "alt", KEY_STATE_LALT }, { "shift", KEY_STATE_LSHIFT } };
+static const Name MODKEYS[] = { { "ctrl", KEY_LCTRL }, { "alt", KEY_LALT }, { "shift", KEY_LSHIFT } };
+static const Name KEYS[] = {
+	{ "a", KEY_A }, { "b", KEY_B }, { "c", KEY_C }, { "d", KEY_D }, { "e", KEY_E }, { "f", KEY_F }, { "g", KEY_G }, { "h", KEY_H }, { "i", KEY_I },
+	{ "j", KEY_J }, { "k", KEY_K }, { "l", KEY_L }, { "m", KEY_M }, { "n", KEY_N }, { "o", KEY_O }, { "p", KEY_P }, { "q", KEY_Q }, { "r", KEY_R },
+	{ "s", KEY_S }, { "t", KEY_T }, { "u", KEY_U }, { "v", KEY_V }, { "w", KEY_W }, { "x", KEY_X }, { "y", KEY_Y }, { "z", KEY_Z },
+	{ "0", KEY_0 }, { "1", KEY_1 }, { "2", KEY_2 }, { "3", KEY_3 }, { "4", KEY_4 }, { "5", KEY_5 }, { "6", KEY_6 }, { "7", KEY_7 }, { "8", KEY_8 }, { "9", KEY_9 },
+	{ "f1", KEY_F1 }, { "f2", KEY_F2 }, { "f3", KEY_F3 }, { "f4", KEY_F4 }, { "f5", KEY_F5 }, { "f6", KEY_F6 }, { "f7", KEY_F7 }, { "f8", KEY_F8 },
+	{ "f9", KEY_F9 }, { "f10", KEY_F10 }, { "f11", KEY_F11 }, { "f12", KEY_F12 }, { "space", KEY_SPACE }, { "esc", KEY_ESC }, { "enter", KEY_ENTER },
+	{ "tab", KEY_TAB }, { "del", KEY_DEL }, { "home", KEY_HOME }, { "end", KEY_END }, { "pgup", KEY_PGUP }, { "pgdn", KEY_PGDN },
+	{ "up", KEY_UP }, { "down", KEY_DOWN }, { "left", KEY_LEFT }, { "right", KEY_RIGHT },
+};
+
+template <size_t N> static Int find(const Name (&list)[N], const std::string &name)
+{
+	for (const Name &n : list)
+		if (name == n.name)
+			return n.value;
+	return -1;
+}
+
+static void sendKey(Int key, Bool down)
+{
+	GameMessage *m = TheMessageStream->appendMessage(down ? GameMessage::MSG_RAW_KEY_DOWN : GameMessage::MSG_RAW_KEY_UP);
+	m->appendIntegerArgument(key);
+	m->appendIntegerArgument((down ? KEY_STATE_DOWN : KEY_STATE_UP) | s_mods);
+}
+
+static void hold(const std::string &mod, Bool down)
+{
+	const Int bit = find(MODS, mod);
+	if (bit < 0) { fprintf(stderr, "[STEPS] no such modifier: %s\n", mod.c_str()); return; }
+	s_mods = down ? (s_mods | bit) : (s_mods & ~bit);
+	Keys::setMods(s_mods);
+	sendKey(find(MODKEYS, mod), down);
+}
+
+static void putMouse(Int x, Int y)
+{
+	s_mouse.x = x;
+	s_mouse.y = y;
+	const_cast<MouseIO *>(TheMouse->getMouseStatus())->pos = s_mouse;
+	GameMessage *m = TheMessageStream->appendMessage(GameMessage::MSG_RAW_MOUSE_POSITION);
+	m->appendPixelArgument(s_mouse);
+	m->appendIntegerArgument(s_mods);
+}
+
+static void sendButton(const std::string &button, Bool down)
+{
+	const Bool right = button == "right";
+	GameMessage *m = TheMessageStream->appendMessage(right ? (down ? GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_DOWN : GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_UP)
+		: (down ? GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_DOWN : GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_UP));
+	m->appendPixelArgument(s_mouse);
+	m->appendIntegerArgument(s_mods);
+	m->appendIntegerArgument(timeGetTime());
+}
+
+static Coord3D onGround(float x, float y)
+{
+	Coord3D w;
+	w.x = x;
+	w.y = y;
+	w.z = TheTerrainLogic->getGroundHeight(x, y);
+	return w;
+}
+
+static void listOwn(const std::string &what)
+{
+	for (Object *o = TheGameLogic->getFirstObject(); o; o = o->getNextObject())
+	{
+		if (o->getControllingPlayer() != ThePlayerList->getLocalPlayer() || o->isKindOf(KINDOF_STRUCTURE) != (what != "units"))
+			continue;
+		ProductionUpdateInterface *pu = o->getProductionUpdateInterface();
+		std::string powers;
+		for (BehaviorModule **b = o->getBehaviorModules(); *b; ++b)
+			if (SpecialPowerModuleInterface *sp = (*b)->getSpecialPower())
+				if (sp->getSpecialPowerTemplate())
+				{
+					powers += " ";
+					powers += sp->getSpecialPowerTemplate()->getName().str();
+					powers += sp->isReady() ? "(ready)" : "(charging)";
+				}
+		if (what == "factories" && pu == nullptr && powers.empty())
+			continue;
+		fprintf(stderr, "[STEPS] own %d %s at %.0f %.0f making %d%s\n", (Int)o->getID(), o->getTemplate()->getName().str(), o->getPosition()->x, o->getPosition()->y,
+			pu ? (Int)pu->getProductionCount() : 0, powers.c_str());
+	}
+}
+
+static void queueUnits(Int id, Int nth, Int count)
+{
+	Object *o = TheGameLogic->findObjectByID((ObjectID)id);
+	ProductionUpdateInterface *pu = o ? o->getProductionUpdateInterface() : nullptr;
+	const CommandSet *set = o ? TheControlBar->findCommandSet(o->getCommandSetString()) : nullptr;
+	Int seen = 0;
+	for (Int i = 0; pu && set && i < MAX_COMMANDS_PER_SET; ++i)
+	{
+		const CommandButton *b = set->getCommandButton(i);
+		if (b == nullptr || b->getCommandType() != GUI_COMMAND_UNIT_BUILD || !b->getThingTemplate() || pu->canQueueCreateUnit(b->getThingTemplate()) != CANMAKE_OK || seen++ != nth)
+			continue;
+		Int done = 0;
+		for (Int k = 0; k < count; ++k)
+			if (pu->queueCreateUnit(b->getThingTemplate(), pu->requestUniqueUnitID()))
+				++done;
+		fprintf(stderr, "[STEPS] %d queues %d of %s\n", id, done, b->getThingTemplate()->getName().str());
+		return;
+	}
+	fprintf(stderr, "[STEPS] FAILED: %d can make %d kinds now, no number %d\n", id, seen, nth);
+}
+
+static void status()
+{
+	fprintf(stderr, "[STEPS] frame %u paused %d selected %d command %s mouse %d %d\n", TheGameLogic->getFrame(), TheGameLogic->isGamePaused() ? 1 : 0,
+		TheInGameUI->getSelectCount(), TheInGameUI->getGUICommand() ? TheInGameUI->getGUICommand()->getName().str() : "-", s_mouse.x, s_mouse.y);
+	for (size_t i = 0; i < s_made.size(); ++i)
+	{
+		const Object *o = TheGameLogic->findObjectByID(s_made[i]);
+		if (o == nullptr || o->isEffectivelyDead()) { fprintf(stderr, "[STEPS]   made %d: gone\n", (Int)i); continue; }
+		const AIUpdateInterface *ai = o->getAIUpdateInterface();
+		fprintf(stderr, "[STEPS]   made %d %s at %.0f %.0f idle %d moving %d\n", (Int)i, o->getTemplate()->getName().str(), o->getPosition()->x, o->getPosition()->y,
+			ai && ai->isIdle() ? 1 : 0, ai && ai->isMoving() ? 1 : 0);
+	}
+}
+
+static void play(const std::string &line)
+{
+	char c[32] = "", s[128] = "";
+	float a = 0, b = 0, d = 0;
+	Int n = -1;
+	sscanf(line.c_str(), "%31s %127s", c, s);
+	const std::string cmd(c), word(s);
+	const char *rest = line.c_str() + strlen(c);
+	if (cmd == "say") fprintf(stderr, "[STEPS]%s\n", rest);
+	else if (cmd == "look") { sscanf(rest, "%f %f", &a, &b); const Coord3D w = onGround(a, b); TheTacticalView->lookAt(&w); }
+	else if (cmd == "height") { sscanf(rest, "%f", &a); TheTacticalView->setHeightAboveGround(a); }
+	else if (cmd == "hold") hold(word, TRUE);
+	else if (cmd == "release") hold(word, FALSE);
+	else if (cmd == "keydown" || cmd == "keyup") { const Int k = find(KEYS, word); if (k < 0) fprintf(stderr, "[STEPS] no such key: %s\n", s); else sendKey(k, cmd == "keydown"); }
+	else if (cmd == "mouse") { sscanf(rest, "%f %f", &a, &b); putMouse((Int)a, (Int)b); }
+	else if (cmd == "over")
+	{
+		sscanf(rest, "%f %f", &a, &b);
+		const Coord3D w = onGround(a, b);
+		ICoord2D at;
+		if (TheTacticalView->worldToScreen(&w, &at)) putMouse(at.x, at.y);
+		else fprintf(stderr, "[STEPS] FAILED: %.0f %.0f is not on the screen\n", a, b);
+	}
+	else if (cmd == "press" || cmd == "letgo") sendButton(word, cmd == "press");
+	else if (cmd == "shot") { fprintf(stderr, "[STEPS] shot%s\n", rest); TheDisplay->takeScreenShot(SCREENSHOT_JPEG, 92); }
+	else if (cmd == "list") listOwn(word);
+	else if (cmd == "queue")
+	{
+		const char *from = rest;
+		while (*from == ' ') ++from;
+		const Bool made = *from == 'm';		// m0 = the first thing "make" put there
+		sscanf(made ? from + 1 : from, "%f %f %f", &a, &b, &d);
+		if (made) a = a >= 0.0f && (size_t)a < s_made.size() ? (Real)s_made[(size_t)a] : 0.0f;
+		queueUnits((Int)a, (Int)b, (Int)d);
+	}
+	else if (cmd == "recharge")
+	{
+		sscanf(rest, "%f", &a);
+		const Object *o = TheGameLogic->findObjectByID((ObjectID)(Int)a);
+		for (BehaviorModule **m = o ? o->getBehaviorModules() : nullptr; m && *m; ++m)
+			if (SpecialPowerModuleInterface *sp = (*m)->getSpecialPower())
+				sp->startPowerRecharge();
+	}
+	else if (cmd == "make")
+	{
+		sscanf(rest, "%127s %f %f %d", s, &a, &b, &n);		// the last one: a player's number, for an enemy
+		const ThingTemplate *t = TheThingFactory->findTemplate(s);
+		Player *owner = n < 0 ? ThePlayerList->getLocalPlayer() : ThePlayerList->getNthPlayer(n);
+		if (t == nullptr || owner == nullptr) { fprintf(stderr, "[STEPS] FAILED: cannot make %s\n", s); return; }
+		Object *o = TheThingFactory->newObject(t, owner->getDefaultTeam());
+		const Coord3D w = onGround(a, b);
+		o->setPosition(&w);
+		s_made.push_back(o->getID());
+	}
+	else if (cmd == "players")
+		for (Int i = 0; i < ThePlayerList->getPlayerCount(); ++i)
+		{
+			Player *p = ThePlayerList->getNthPlayer(i);
+			fprintf(stderr, "[STEPS] player %d side %s %s\n", i, p->getSide().str(), p == ThePlayerList->getLocalPlayer() ? "(you)"
+				: ThePlayerList->getLocalPlayer()->getRelationship(p->getDefaultTeam()) == ENEMIES ? "(enemy)" : "");
+		}
+	else if (cmd == "select")
+	{
+		sscanf(rest, "%f %f", &a, &b);
+		TheInGameUI->deselectAllDrawables();
+		GameMessage *m = TheMessageStream->appendMessage(GameMessage::MSG_CREATE_SELECTED_GROUP);
+		m->appendBooleanArgument(TRUE);
+		for (Int i = (Int)a; i <= (Int)b && i < (Int)s_made.size(); ++i)
+			if (Object *o = TheGameLogic->findObjectByID(s_made[i]))
+			{
+				m->appendObjectIDArgument(o->getID());
+				TheInGameUI->selectDrawable(o->getDrawable());
+			}
+	}
+	else if (cmd == "status") status();
+	else if (cmd == "done") fprintf(stderr, "[STEPS] done\n");
+	else fprintf(stderr, "[STEPS] FAILED: no such command: %s\n", line.c_str());
+	fflush(stderr);
+}
+
+/// "key Ctrl+G" and "click right 3110 740" are several steps, a moment apart, as a hand would do them.
+static void add(std::vector<Step> &steps, double at, const std::string &line)
+{
+	char c[32] = "", s[128] = "";
+	Int used = 0;
+	sscanf(line.c_str(), "%31s %127s %n", c, s, &used);
+	const std::string cmd(c);
+	std::string word(s);
+	for (char &ch : word)
+		if (cmd != "make" && cmd != "say" && cmd != "shot" && ch >= 'A' && ch <= 'Z')
+			ch = (char)(ch - 'A' + 'a');
+	if (cmd == "key")
+	{
+		std::vector<std::string> mods;
+		for (size_t plus = word.find('+'); plus != std::string::npos && plus + 1 < word.size(); plus = word.find('+'))
+		{
+			mods.push_back(word.substr(0, plus));
+			word = word.substr(plus + 1);
+		}
+		for (const std::string &m : mods) steps.push_back({ at, "hold " + m });
+		steps.push_back({ at + 0.05, "keydown " + word });
+		steps.push_back({ at + 0.10, "keyup " + word });
+		for (const std::string &m : mods) steps.push_back({ at + 0.15, "release " + m });
+	}
+	else if (cmd == "click" || cmd == "clickpx")
+	{
+		steps.push_back({ at, (cmd == "click" ? "over " : "mouse ") + line.substr(used) });
+		steps.push_back({ at + 0.10, "press " + word });
+		steps.push_back({ at + 0.15, "letgo " + word });
+	}
+	else if (cmd == "hold" || cmd == "release" || cmd == "keydown" || cmd == "keyup" || cmd == "list" || cmd == "press" || cmd == "letgo")
+		steps.push_back({ at, cmd + " " + word });
+	else
+		steps.push_back({ at, line });
+}
+
+static void everyFrame()
+{
+	static std::vector<Step> steps;
+	static size_t next = 0;
+	static std::chrono::steady_clock::time_point begun;
+	static Bool read = FALSE;
+	if (!TheGameLogic->isInGame() || TheGameLogic->isInShellGame() || TheGameLogic->isLoadingMap())
+		return;
+	if (!read)
+	{
+		read = TRUE;
+		begun = std::chrono::steady_clock::now();
+		const char *path = getenv("XX_STEPS");
+		FILE *f = path ? fopen(path, "r") : nullptr;
+		char l[256];
+		while (f && fgets(l, sizeof(l), f))
+		{
+			double at = 0;
+			Int used = 0;
+			l[strcspn(l, "#\r\n")] = 0;
+			if (sscanf(l, "%lf %n", &at, &used) == 1 && used > 0 && l[used] != 0)
+				add(steps, at, l + used);
+		}
+		if (f) fclose(f);
+		std::stable_sort(steps.begin(), steps.end(), [](const Step &x, const Step &y) { return x.at < y.at; });
+		fprintf(stderr, "[STEPS] %d steps from %s\n", (Int)steps.size(), path ? path : "(XX_STEPS is not set)");
+		putMouse(TheDisplay->getWidth() / 2, TheDisplay->getHeight() / 2);		// in the corner it would scroll the map away
+	}
+	TheGameEngine->setIsActive(TRUE);		// the window is never in front
+	const double now = std::chrono::duration<double>(std::chrono::steady_clock::now() - begun).count();
+	while (next < steps.size() && now >= steps[next].at)
+		play(steps[next++].line);
+}
+
+}  // namespace XXSteps
+#endif
+
 void W3DView::update()
 {
+#if RTS_ZEROHOUR
+	if (this == TheTacticalView)
+		XXSteps::everyFrame();
+#endif
 	//USE_PERF_TIMER(W3DView_updateView)
 	Bool didScriptedMovement = false;
 	m_drawWalkValid = FALSE; // any early return below leaves no draw walk for draw() to reuse

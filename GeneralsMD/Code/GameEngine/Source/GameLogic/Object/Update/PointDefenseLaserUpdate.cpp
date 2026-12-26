@@ -269,7 +269,11 @@ Object* PointDefenseLaserUpdate::scanClosestTarget()
 		// GeneralsX: a missile another laser already shot down stays in the world until its death is over: this laser fired
 		// at it again while a live one flew past. Found and fixed by Stubbjax (TheSuperHackers/GeneralsGameCode PR 3820).
 		if( other->isEffectivelyDead() )
+		{
+			if( other->isAnyKindOf( data->m_primaryTargetKindOf ) && getObject()->getRelationship( other ) == ENEMIES )
+				fprintf( stderr, "[PDLPROBE] frame %u laser %u skips dead %s %u\n", TheGameLogic->getFrame(), getObject()->getID(), other->getTemplate()->getName().str(), other->getID() );
 			continue;
+		}
 
 		if( other->isAnyKindOf( data->m_primaryTargetKindOf ) )
 		{

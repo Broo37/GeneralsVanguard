@@ -3835,6 +3835,7 @@ StateReturnType AIAttackMoveToState::update()
 			forceRepath();
 			return STATE_CONTINUE;
 		};
+		if (gxPatrols && m_retryCount>1) m_retryCount = 1;	// a point out of reach costs a round 3 seconds, not 15
 		if (m_retryCount<1) return gxLegIsOver( ret );
 		/* check for close enough. */
 		Real distSqr = sqr(owner->getPosition()->x - m_pathGoalPosition.x) + sqr(owner->getPosition()->y-m_pathGoalPosition.y);

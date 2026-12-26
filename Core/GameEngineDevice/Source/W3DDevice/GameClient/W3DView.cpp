@@ -2027,6 +2027,22 @@ static void play(const std::string &line)
 	else if (cmd == "eva") { sscanf(rest, "%f", &a); if (TheEva && a >= 0 && a < EVA_COUNT) TheEva->setShouldPlay((EvaMessage)(Int)a); }
 	else if (cmd == "money") { sscanf(rest, "%f", &a); ThePlayerList->getLocalPlayer()->getMoney()->deposit((UnsignedInt)a, FALSE, FALSE);
 		fprintf(stderr, "[STEPS] money now %u\n", ThePlayerList->getLocalPlayer()->getMoney()->countMoney()); }
+	else if (cmd == "upgrade")		// give the local player a finished upgrade by name
+	{
+		sscanf(rest, "%127s", s);
+		const UpgradeTemplate *u = TheUpgradeCenter->findUpgrade(s);
+		if (u == nullptr) fprintf(stderr, "[STEPS] FAILED: no upgrade %s\n", s);
+		else { ThePlayerList->getLocalPlayer()->addUpgrade(u, UPGRADE_STATUS_COMPLETE); fprintf(stderr, "[STEPS] upgrade %s given\n", s); }
+	}
+	else if (cmd == "salvage")		// the salvage level of every made unit
+		for (size_t i = 0; i < s_made.size(); ++i)
+		{
+			const Object *o = TheGameLogic->findObjectByID(s_made[i]);
+			if (o == nullptr) { fprintf(stderr, "[STEPS]   made %d: gone\n", (Int)i); continue; }
+			fprintf(stderr, "[STEPS]   made %d %s weapon one %d two %d armor one %d two %d\n", (Int)i, o->getTemplate()->getName().str(),
+				o->testWeaponSetFlag(WEAPONSET_CRATEUPGRADE_ONE) ? 1 : 0, o->testWeaponSetFlag(WEAPONSET_CRATEUPGRADE_TWO) ? 1 : 0,
+				o->testArmorSetFlag(ARMORSET_CRATE_UPGRADE_ONE) ? 1 : 0, o->testArmorSetFlag(ARMORSET_CRATE_UPGRADE_TWO) ? 1 : 0);
+		}
 	else if (cmd == "win") TheInGameUI->gxNoteVictory();
 	else if (cmd == "status") status();
 	else if (cmd == "done") fprintf(stderr, "[STEPS] done\n");

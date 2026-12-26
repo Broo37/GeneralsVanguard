@@ -1108,10 +1108,28 @@ static void xxProbe(CameraClass *cam)
 		return;
 	switch (s[step++].what)
 	{
-		case 30: xxSay("help", cam); TheDisplay->takeScreenShot(SCREENSHOT_JPEG, 90); break;
+		case 30:
+		{
+			SceneIterator *sit = W3DDisplay::m_3DScene->Create_Iterator();
+			for (sit->First(); !sit->Is_Done(); sit->Next())
+			{
+				RenderObjClass *r = sit->Current_Item();
+				const SphereClass &b = r->Get_Bounding_Sphere();
+				const AABoxClass &x = r->Get_Bounding_Box();
+				if (b.Radius > 700.0f || x.Center.Z + x.Extent.Z > 1000.0f)
+				{
+					const DrawableInfo *di = (const DrawableInfo *)r->Get_User_Data();
+					const Drawable *d = di ? di->m_drawable : nullptr;
+					fprintf(stderr, "[PROBE] big %s class %d thing %s radius %.0f box %.0f %.0f %.0f +- %.0f %.0f %.0f hidden %d\n", r->Get_Name(), r->Class_ID(),
+						d ? d->getTemplate()->getName().str() : "-", b.Radius, x.Center.X, x.Center.Y, x.Center.Z, x.Extent.X, x.Extent.Y, x.Extent.Z, r->Is_Hidden() ? 1 : 0);
+				}
+			}
+			W3DDisplay::m_3DScene->Destroy_Iterator(sit);
+		}
+			xxSay("help", cam); TheDisplay->takeScreenShot(SCREENSHOT_JPEG, 90); break;
 		case 31: s_gxPhoto.tilt = 0.0f; xxKey(KEY_F12, TRUE); xxKey(KEY_F12, FALSE); break;
 		case 32: xxSay("level", cam); s_gxPhoto.tilt = 0.35f; xxKey(KEY_F12, TRUE); xxKey(KEY_F12, FALSE); break;
-		case 33: xxSay("up", cam); gxSetSkyScriptOff(FALSE); xxKey(KEY_F12, TRUE); xxKey(KEY_F12, FALSE); break;
+		case 33: xxSay("up", cam); xxKey(KEY_F12, TRUE); xxKey(KEY_F12, FALSE); break;
 		case 34: s_gxPhoto.x = 600; s_gxPhoto.y = 2900; s_gxPhoto.z = 0; s_gxPhoto.tilt = 0.05f; s_gxPhoto.heading = 0.9f; xxKey(KEY_F12, TRUE); xxKey(KEY_F12, FALSE); break;
 		case 35: xxSay("low", cam); s_gxPhoto.z += 60; s_gxPhoto.tilt = -0.2f; xxKey(KEY_F12, TRUE); xxKey(KEY_F12, FALSE); break;
 		case 36: s_gxPhoto.x = 1600; s_gxPhoto.y = 1500; s_gxPhoto.z = 2500; s_gxPhoto.tilt = -1.2f; xxKey(KEY_F12, TRUE); xxKey(KEY_F12, FALSE); break;

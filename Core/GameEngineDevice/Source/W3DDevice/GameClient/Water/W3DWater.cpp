@@ -1956,10 +1956,6 @@ void WaterRenderObjClass::Render(RenderInfoClass & rinfo)
 	}
 
 	const Bool scriptSky = TheGlobalData && TheGlobalData->m_drawSkyBox;
-<<<<<<< HEAD
-	{ static Int n = 0; if (n++ % 200 == 0) fprintf(stderr, "[PROBE] sky box %d script %d off %d deferred %d env %d class %d\n", m_skyBox ? 1 : 0, scriptSky ? 1 : 0, s_scriptSkyOff ? 1 : 0, skyDrawIsDeferred(m_skyBox) ? 1 : 0, skyAlwaysOn() ? 1 : 0, m_skyBox ? (Int)m_skyBox->Class_ID() : -1); }
-	if (m_skyBox && TheGlobalData && (scriptSky || (skyAlwaysOn() && !s_scriptSkyOff && !skyDrawIsDeferred(m_skyBox))))
-=======
 #if RTS_ZEROHOUR
 	// photo mode looks up where the player's camera cannot: a map that switched its sky off for that camera gets one there
 	const Bool skyOff = s_scriptSkyOff && !gxPhotoOn();
@@ -1967,7 +1963,6 @@ void WaterRenderObjClass::Render(RenderInfoClass & rinfo)
 	const Bool skyOff = s_scriptSkyOff;
 #endif
 	if (m_skyBox && TheGlobalData && (scriptSky || (skyAlwaysOn() && !skyOff && !skyDrawIsDeferred(m_skyBox))))
->>>>>>> photo-mode
 	{
 		// Retail ships one sky set per time of day but the model defaults to the morning one: point every face at the
 		// map's own set. Stateless - the names come off the mesh, so a map override, a reset or a save load that left

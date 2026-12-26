@@ -5260,11 +5260,12 @@ static Image *girlPicture( GXGirl::Face face )
 {
 	static const GXGirl::Face closest[GXGirl::F_COUNT][GXGirl::F_COUNT] =
 	{
-		{ GXGirl::F_CALM, GXGirl::F_HAPPY, GXGirl::F_WORRIED, GXGirl::F_ANGRY, GXGirl::F_PANIC },
-		{ GXGirl::F_HAPPY, GXGirl::F_CALM, GXGirl::F_WORRIED, GXGirl::F_ANGRY, GXGirl::F_PANIC },
-		{ GXGirl::F_WORRIED, GXGirl::F_PANIC, GXGirl::F_ANGRY, GXGirl::F_CALM, GXGirl::F_HAPPY },
-		{ GXGirl::F_PANIC, GXGirl::F_WORRIED, GXGirl::F_ANGRY, GXGirl::F_CALM, GXGirl::F_HAPPY },
-		{ GXGirl::F_ANGRY, GXGirl::F_PANIC, GXGirl::F_WORRIED, GXGirl::F_CALM, GXGirl::F_HAPPY }
+		{ GXGirl::F_CALM, GXGirl::F_HAPPY, GXGirl::F_EXPLAIN, GXGirl::F_WORRIED, GXGirl::F_ANGRY, GXGirl::F_PANIC },
+		{ GXGirl::F_HAPPY, GXGirl::F_CALM, GXGirl::F_EXPLAIN, GXGirl::F_WORRIED, GXGirl::F_ANGRY, GXGirl::F_PANIC },
+		{ GXGirl::F_WORRIED, GXGirl::F_PANIC, GXGirl::F_ANGRY, GXGirl::F_CALM, GXGirl::F_HAPPY, GXGirl::F_EXPLAIN },
+		{ GXGirl::F_PANIC, GXGirl::F_WORRIED, GXGirl::F_ANGRY, GXGirl::F_CALM, GXGirl::F_HAPPY, GXGirl::F_EXPLAIN },
+		{ GXGirl::F_ANGRY, GXGirl::F_PANIC, GXGirl::F_WORRIED, GXGirl::F_CALM, GXGirl::F_HAPPY, GXGirl::F_EXPLAIN },
+		{ GXGirl::F_EXPLAIN, GXGirl::F_CALM, GXGirl::F_HAPPY, GXGirl::F_WORRIED, GXGirl::F_ANGRY, GXGirl::F_PANIC }
 	};
 	const GXGirl::Girl girl = girlWho();
 	if (face < 0 || face >= GXGirl::F_COUNT)
@@ -5289,6 +5290,26 @@ static Bool girlDraw( GXGirl::Face face, const Rect &r, Bool head )
 	pic->setUV( &uv );
 	TheDisplay->drawImage( pic, r.x, r.y, r.x + r.w, r.y + r.h, 0xFFFFFFFF );
 	return TRUE;
+}
+
+/// For the tooltip card (GameClient/GXTooltipDraw.h): whose girl may talk now, as a GXGirl::Girl, or -1.
+Int gxGirlForTooltip()
+{
+	if (!girlSettings().on || !girlHasCommander() || girlPicture( GXGirl::F_EXPLAIN ) == nullptr)
+		return GXGirl::G_NONE;
+	return girlWho();
+}
+
+/// For the tooltip card: her explaining head into a square at x, y.
+void gxGirlDrawForTooltip( Int x, Int y, Int size )
+{
+	Image *pic = girlPicture( GXGirl::F_EXPLAIN );
+	if (pic == nullptr || TheDisplay == nullptr || size <= 0)
+		return;
+	Region2D uv;
+	GXGirl::explainBox( uv.lo.x, uv.lo.y, uv.hi.x, uv.hi.y );
+	pic->setUV( &uv );
+	TheDisplay->drawImage( pic, x, y, x + size, y + size, 0xFFFFFFFF );
 }
 
 /// Her line as the screen's text, in quotes. The file is UTF-8; a letter the font's text cannot hold becomes '?'.

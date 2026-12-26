@@ -56,7 +56,7 @@ enum Moment
 };
 
 enum Design { D_SPEECH, D_NOTE, D_BUDDY };
-enum Face { F_CALM, F_HAPPY, F_WORRIED, F_PANIC, F_ANGRY, F_COUNT };
+enum Face { F_CALM, F_HAPPY, F_WORRIED, F_PANIC, F_ANGRY, F_EXPLAIN, F_COUNT };	// F_EXPLAIN: the tooltip card (GXTooltipSay.h)
 enum Tone { T_RED, T_AMBER, T_GREEN };
 enum Girl { G_NONE = -1, G_USA, G_CHINA, G_GLA, G_COUNT };
 
@@ -170,7 +170,7 @@ inline const char *girlName( Girl girl )
 
 inline const char *faceName( Face face )
 {
-	static const char *const names[F_COUNT] = { "calm", "happy", "worried", "panic", "angry" };
+	static const char *const names[F_COUNT] = { "calm", "happy", "worried", "panic", "angry", "explain" };
 	return names[face >= 0 && face < F_COUNT ? face : 0];
 }
 
@@ -200,6 +200,15 @@ inline Girl girlOf( const char *baseSide )
 	if( isWord( baseSide, "gla" ) )
 		return G_GLA;
 	return G_NONE;
+}
+
+/// The part of her explaining picture the tooltip card shows: her head with the raised finger beside it.
+inline void explainBox( float &u0, float &v0, float &u1, float &v1 )
+{
+	u0 = 0.20f;
+	v0 = 0.035f;
+	u1 = 0.72f;
+	v1 = 0.555f;
 }
 
 /// The picture of a girl's face in the user's Textures folder: "GXGirl_usa_happy.tga". `out` holds 32 characters.

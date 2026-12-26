@@ -24,7 +24,17 @@
 #include "GameClient/GameFont.h"
 #include "GameClient/GXTooltipCard.h"
 #include "GameClient/GXTooltipParts.h"
+#include "GameClient/GXTooltipSay.h"
 #include "GameClient/Image.h"
+
+#if RTS_ZEROHOUR
+// The faction girl (InGameUI.cpp, GXSpectatorHud.inl): whose girl may talk now (a GXGirl::Girl or -1), and her head.
+namespace GXSpecHud
+{
+	Int gxGirlForTooltip();
+	void gxGirlDrawForTooltip( Int x, Int y, Int size );
+}
+#endif
 
 namespace GXTooltipDraw
 {
@@ -358,6 +368,8 @@ namespace GXTooltipDraw
 		DisplayString *label[GXTooltipCard::STAT_COUNT] = {};
 		DisplayString *number[GXTooltipCard::STAT_COUNT] = {};
 		DisplayString *chip[2] = {};		// GND, AIR
+		DisplayString *say = nullptr;		// what the faction girl says about it
+		Int sayHead = 0;					// the side of her picture
 	};
 
 	inline Card &card()
@@ -386,6 +398,8 @@ namespace GXTooltipDraw
 		}
 		freeString( k.chip[0] );
 		freeString( k.chip[1] );
+		freeString( k.say );
+		k.sayHead = 0;
 		k.on = FALSE;
 		k.lower.clear();
 	}
@@ -396,10 +410,9 @@ namespace GXTooltipDraw
 		releaseCard();
 	}
 
-	/// "TooltipCard" in GXHud.ini of the user's settings folder: on unless it is there as 0. Read once.
-	inline Bool cardSetting()
+	/// A switch in GXHud.ini of the user's settings folder: on unless it is there as 0. Read once. `key` in small letters.
+	inline Bool hudSwitch( const char *key, Int &setting )
 	{
-		static Int setting = -1;
 		if( setting >= 0 )
 			return setting == 1;
 		setting = 1;
@@ -410,7 +423,6 @@ namespace GXTooltipDraw
 		FILE *f = fopen( path.str(), "r" );
 		if( !f )
 			return TRUE;
-		static const char key[] = "tooltipcard";
 		char line[256];
 		while( fgets( line, sizeof( line ), f ) )
 		{
@@ -433,8 +445,22 @@ namespace GXTooltipDraw
 				setting = v != 0 ? 1 : 0;
 		}
 		fclose( f );
-		fprintf( stderr, "[GXTIP] tooltip card %d\n", setting );
+		fprintf( stderr, "[GXTIP] %s %d\n", key, setting );
 		return setting == 1;
+	}
+
+	/// "TooltipCard": the card look of a unit's or building's tooltip.
+	inline Bool cardSetting()
+	{
+		static Int setting = -1;
+		return hudSwitch( "tooltipcard", setting );
+	}
+
+	/// "TooltipGirl": the faction girl's line on the card.
+	inline Bool girlSetting()
+	{
+		static Int setting = -1;
+		return hudSwitch( "tooltipgirl", setting );
 	}
 
 	inline Int textWidth( DisplayString *s )
@@ -454,6 +480,12 @@ namespace GXTooltipDraw
 	inline Int padding( const Card &k ) { return k.unit / 3 > 3 ? k.unit / 3 : 3; }
 	inline Int chipHeight( const Card &k ) { return k.unit * 5 / 4; }
 	inline Int barRow( const Card &k ) { return k.unit * 3 / 2; }
+	/// The height of her strip: her picture, or her words in their bubble when they are taller.
+	inline Int sayHeight( const Card &k )
+	{
+		const Int words = textHeight( k.say ) + padding( k ) * 2;
+		return words > k.sayHead ? words : k.sayHead;
+	}
 
 	/// Builds the card of one tooltip and returns the height its box needs. `wrap` is the width the description wraps at.
 	inline Int prepareCard( const UnicodeString &name, const UnicodeString &descrip, const GXTooltipCard::Best &best, Int kind,
@@ -515,8 +547,21 @@ namespace GXTooltipDraw
 		for( size_t i = 0; i < used; ++i )
 			rows += cache().rows[i].height;
 		const Int pad = padding( k );
+		Int sayRows = 0;
+#if RTS_ZEROHOUR
+		if( girlSetting() )
+		{
+			const std::wstring line = GXTooltipSay::lineOf( (GXGirl::Girl)GXSpecHud::gxGirlForTooltip(), k.stats, k.best, kind == CARD_KIND_BUILDING );
+			k.sayHead = k.unit * 4;
+			if( !line.empty() && wrap - k.sayHead - pad * 5 > k.unit * 8 )
+			{
+				k.say = newString( font, wrap - k.sayHead - pad * 5, line );
+				sayRows = pad * 2 + sayHeight( k );
+			}
+		}
+#endif
 		k.height = 2 + headerHeight( k ) + pad + ( k.stats.labelled ? chipHeight( k ) + pad : 0 ) + bars * barRow( k )
-				+ ( rows > 0 ? pad * 2 + rows : 0 ) + pad + 2;
+				+ ( rows > 0 ? pad * 2 + rows : 0 ) + sayRows + pad + 2;
 		k.on = TRUE;
 		return k.height;
 	}
@@ -682,6 +727,10 @@ namespace GXTooltipDraw
 			y += rowH;
 		}
 
+		// her strip keeps its place at the bottom; the text rows get what is left above it
+		const Int sayH = k.say ? sayHeight( k ) : 0;
+		const Int sayTop = clip.hi.y - 2 - pad - sayH;
+		const Int bottom = k.say ? sayTop - pad : clip.hi.y - 2;
 		size_t used = c.rows.size();
 		while( used > 0 && c.rows[used - 1].empty )
 			--used;
@@ -693,9 +742,25 @@ namespace GXTooltipDraw
 			Int total = 0;
 			for( size_t i = 0; i < used; ++i )
 				total += c.rows[i].height;
-			const Int room = clip.hi.y - 2 - y;
-			drawRows( used, left, y, k.wrap, clip, window->winGetEnabledTextColor(), window->winGetEnabledTextBorderColor(), total > room && room > 0 ? room : 0 );
+			const Int room = bottom - y;
+			IRegion2D rowClip = clip;
+			if( bottom > y )
+				rowClip.hi.y = bottom;
+			drawRows( used, left, y, k.wrap, rowClip, window->winGetEnabledTextColor(), window->winGetEnabledTextBorderColor(), total > room && room > 0 ? room : 0 );
 		}
+#if RTS_ZEROHOUR
+		if( k.say && sayTop > box.y + headerH )
+		{
+			TheDisplay->drawLine( left, sayTop - pad, right, sayTop - pad, 1.0f, GameMakeColor( 60, 72, 92, 255 ) );
+			GXSpecHud::gxGirlDrawForTooltip( left, sayTop + ( sayH - k.sayHead ) / 2, k.sayHead );
+			const Int bubbleLeft = left + k.sayHead + pad;
+			TheDisplay->drawFillRect( bubbleLeft, sayTop, right - bubbleLeft, sayH, GameMakeColor( 26, 34, 50, 255 ) );
+			TheDisplay->drawOpenRect( bubbleLeft, sayTop, right - bubbleLeft, sayH, 1.0f, GameMakeColor( 70, 110, 160, 255 ) );
+			IRegion2D region = clip;
+			k.say->setClipRegion( &region );
+			k.say->draw( bubbleLeft + pad * 2, sayTop + ( sayH - textHeight( k.say ) ) / 2, GameMakeColor( 232, 238, 246, 255 ), drop );
+		}
+#endif
 	}
 
 	/// Where a static text gadget's own text starts (as W3DGadgetStaticTextDraw places it), and its size.

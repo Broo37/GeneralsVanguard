@@ -1172,7 +1172,7 @@ static void xxUpgrade(Int id)
 static void xxDo(const std::string &line)
 {
 	char c[32] = "", s[128] = "";
-	float a = 0, b = 0, d = 0, e = 0;
+	float a = 0, b = 0, d = 0;
 	sscanf(line.c_str(), "%31s", c);
 	const char *rest = line.c_str() + strlen(c);
 	const std::string cmd(c);

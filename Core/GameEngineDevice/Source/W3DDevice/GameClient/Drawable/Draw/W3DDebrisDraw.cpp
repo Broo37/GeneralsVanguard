@@ -49,6 +49,10 @@
 #include "W3DDevice/GameClient/W3DScene.h"
 #include "W3DDevice/GameClient/W3DShadow.h"
 
+#if RTS_ZEROHOUR	// GeneralsX: battlefield looks
+#include "W3DDevice/GameClient/W3DRemasterTankDeaths.h"
+#endif
+
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 W3DDebrisDraw::W3DDebrisDraw(Thing *thing, const ModuleData* moduleData) : DrawModule(thing, moduleData)
@@ -227,6 +231,12 @@ void W3DDebrisDraw::doDrawModule(const Matrix3D* transformMtx)
 			m_renderObject->Set_ObjectScale(getDrawable()->getInstanceScale());
 		}
 		m_renderObject->Set_Transform(*transformMtx);
+#if RTS_ZEROHOUR
+		// GeneralsX: tank deaths: a piece that has come to rest lies flat on the ground instead of on its edge.
+		Matrix3D lying;
+		if (W3DRemasterTankDeaths_LieDebris(getDrawable(), m_renderObject, m_state == FINAL && (m_finalStop || isAnimationComplete(m_renderObject)), *transformMtx, lying))
+			m_renderObject->Set_Transform(lying);
+#endif
 
 		static const RenderObjClass::AnimMode TheAnimModes[STATECOUNT] =
 		{

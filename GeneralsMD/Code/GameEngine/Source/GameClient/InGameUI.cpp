@@ -28,6 +28,10 @@
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
 #include "PreRTS.h"
+
+#include <cstdarg>
+#include "GameClient/GXBattlefieldLooks.h"
+#include "GameClient/RemasterBattleScars.h"
 #include "GameClient/GXTextColor.h"
 #include "GameClient/GXSuperweaponAddPolicy.h"
 #include "GameClient/GXSuperweaponTimers.h"
@@ -9548,3 +9552,37 @@ void InGameUI::drawPlayerInfoList()
 #include "GXNetStatsHud.inl"
 // GeneralsX @feature The launcher benchmark's readout and results card, same reason; draws with the HUD kit above.
 #include "GXBenchmarkHud.inl"
+
+//-------------------------------------------------------------------------------------------------
+// GeneralsX: battlefield looks (GameClient/GXBattlefieldLooks.h)
+//-------------------------------------------------------------------------------------------------
+Int gxLooksSetting(const char *key, Int fallback)
+{
+	return gxHudSetting(key, fallback);
+}
+
+void gxLooksLog(const char *fmt, ...)
+{
+	char line[1024];
+	va_list args;
+	va_start(args, fmt);
+	vsnprintf(line, sizeof(line), fmt, args);
+	va_end(args);
+	fprintf(stderr, "[GXLOOKS] %s\n", line);
+}
+
+AsciiString gxLooksTestArg(const char *name)
+{
+	for (Int i = 1; i + 1 < __argc; ++i)
+		if (__argv != nullptr && stricmp(__argv[i], name) == 0)
+			return AsciiString(__argv[i + 1]);
+	return AsciiString::TheEmptyString;
+}
+
+bool RemasterBattleScars_On()
+{
+	static Int s_on = -1;
+	if (s_on < 0)
+		s_on = gxLooksSetting("BattleScars", 1) != 0 ? 1 : 0;
+	return s_on == 1;
+}

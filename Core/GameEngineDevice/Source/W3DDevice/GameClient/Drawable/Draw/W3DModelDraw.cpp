@@ -73,6 +73,10 @@
 #include "WW3D2/meshmdl.h"
 #include "Common/BitFlagsIO.h"
 
+#if RTS_ZEROHOUR	// GeneralsX: battlefield looks
+#include "W3DDevice/GameClient/W3DRemasterTankDeaths.h"
+#endif
+
 
 //-------------------------------------------------------------------------------------------------
 // GX-SIMID-BEGIN the simulation reads this - resources/gitinfo/simsourcedigest_watcher.cmake
@@ -2067,6 +2071,9 @@ void W3DModelDraw::onDrawableBoundToObject()
 //-------------------------------------------------------------------------------------------------
 W3DModelDraw::~W3DModelDraw()
 {
+#if RTS_ZEROHOUR
+	W3DRemasterTankDeaths_ModelDrawGone(getDrawable(), m_renderObject);	// GeneralsX: tank deaths
+#endif
 	if (m_trackRenderObject && TheTerrainTracksRenderObjClassSystem)
 	{
 		TheTerrainTracksRenderObjClassSystem->unbindTrack(m_trackRenderObject);

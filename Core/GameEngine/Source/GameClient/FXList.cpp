@@ -50,6 +50,7 @@
 #include "GameClient/Drawable.h"
 #include "GameClient/ParticleSys.h"
 #include "GameClient/GXNoShroud.h"
+#include "GameClient/RemasterBattleScars.h"
 #include "GameLogic/PartitionManager.h"
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -377,6 +378,36 @@ private:
 EMPTY_DTOR(LightPulseFXNugget)
 
 //-------------------------------------------------------------------------------------------------
+// GeneralsX: battle scars, from 0 Hour Remastered: an effect list with no scorch mark of its own that shakes the camera (big
+// explosions, vehicles blowing up) leaves a lasting mark, through the ordinary GameClient::addScorch call. Drawing only.
+// The new mark kinds are for Zero Hour's terrain drawing, so the original game never sends them.
+// Returns true when the mark went to the ground below the effect and the crater hook has been told.
+static bool remasterScarAutoMark(const FXList *list, const Coord3D *pos)
+{
+#if RTS_ZEROHOUR
+	const FXList::Looks &looks = list->m_looks;
+	if (pos == nullptr || looks.autoRadius <= 0.0f || TheGameClient == nullptr || !RemasterBattleScars_On())
+		return false;
+	if (looks.autoProjection > 0.0f)
+	{
+		if (!TheTerrainLogic)
+			return true;
+		Coord3D floor = *pos;
+		floor.z = TheTerrainLogic->getGroundHeight(pos->x, pos->y);
+		if (pos->z - floor.z > looks.autoProjection || TheTerrainLogic->isUnderwater(pos->x, pos->y)
+			|| TheTerrainLogic->getLayerForDestination(pos) != LAYER_GROUND)
+			return true;
+		TheGameClient->addScorch(&floor, looks.autoRadius, (Scorches)REMASTER_SCAR_AUTO_BLAST);
+		if (FXList::s_remasterBlastHook)
+			FXList::s_remasterBlastHook(looks.nameKey, looks.scorchRadius, looks.shake, &floor);
+		return true;
+	}
+	TheGameClient->addScorch(pos, looks.autoRadius, (Scorches)(looks.autoWreck ? REMASTER_SCAR_AUTO_WRECK : REMASTER_SCAR_AUTO_BLAST));
+#endif
+	return false;
+}
+
+//-------------------------------------------------------------------------------------------------
 class ViewShakeFXNugget : public FXNugget
 {
 	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE(ViewShakeFXNugget, "ViewShakeFXNugget")
@@ -409,6 +440,8 @@ public:
 
 		ViewShakeFXNugget* nugget = newInstance( ViewShakeFXNugget );
 		ini->initFromINI(nugget, myFieldParse);
+		FXList::Looks &looks = ((FXList*)instance)->m_looks;
+		looks.shake = max(looks.shake, min((Int)nugget->m_shake + 1, 5));	// SHAKE_SUBTLE is 0; both cinematic ones are 5
 		((FXList*)instance)->addFXNugget(nugget);
 	}
 
@@ -437,6 +470,8 @@ private:
 EMPTY_DTOR(ViewShakeFXNugget)
 
 //-------------------------------------------------------------------------------------------------
+static bool s_parseHasScorch = false;	///< the list being read has a scorch mark of its own
+
 class TerrainScorchFXNugget : public FXNugget
 {
 	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE(TerrainScorchFXNugget, "TerrainScorchFXNugget")
@@ -474,6 +509,9 @@ public:
 
 		TerrainScorchFXNugget* nugget = newInstance( TerrainScorchFXNugget );
 		ini->initFromINI(nugget, myFieldParse);
+		FXList::Looks &looks = ((FXList*)instance)->m_looks;
+		looks.scorchRadius = max(looks.scorchRadius, nugget->m_radius);
+		s_parseHasScorch = true;
 		((FXList*)instance)->addFXNugget(nugget);
 	}
 
@@ -783,6 +821,9 @@ static const FieldParse TheFXListFieldParse[] =
 };
 
 //-------------------------------------------------------------------------------------------------
+FXList::BlastHook FXList::s_remasterBlastHook = nullptr;
+FXList::BlastHook FXList::s_remasterShockwaveHook = nullptr;
+
 FXList::FXList()
 {
 }
@@ -818,6 +859,13 @@ void FXList::doFXPos(const Coord3D *primary, const Matrix3D* primaryMtx, const R
 	{
 		(*it)->doFXPos(primary, primaryMtx, primarySpeed, secondary, overrideRadius);
 	}
+
+	// GeneralsX: battlefield looks: scars, craters and shockwave rings. The hooks only note the blast; null = switched off.
+	const bool projected = remasterScarAutoMark(this, primary);
+	if (!projected && s_remasterBlastHook != nullptr && primary != nullptr)
+		s_remasterBlastHook(m_looks.nameKey, m_looks.scorchRadius, m_looks.shake, primary);
+	if (s_remasterShockwaveHook != nullptr && primary != nullptr)
+		s_remasterShockwaveHook(m_looks.nameKey, m_looks.scorchRadius, m_looks.shake, primary);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -840,6 +888,13 @@ void FXList::doFXObj(const Object* primary, const Object* secondary) const
 
 		// HERE THE PRIMARY IS THE GUY RECEIVING THE FX, AND SECONDARY MIGHT BE THE GUY DEALING IT
 		(*it)->doFXObj(primary, secondary);
+	}
+
+	if (primary != nullptr)	// GeneralsX: battlefield looks, as in doFXPos
+	{
+		remasterScarAutoMark(this, primary->getPosition());
+		if (s_remasterShockwaveHook != nullptr)
+			s_remasterShockwaveHook(m_looks.nameKey, m_looks.scorchRadius, m_looks.shake, primary->getPosition());
 	}
 }
 
@@ -903,6 +958,7 @@ const FXList *FXListStore::findFXList(const char* name) const
 {
 	// read the FXList name
 	const char *c = ini->getNextToken();
+	const AsciiString name(c);	// the token buffer is reused while the block is read
 	NameKeyType key = TheNameKeyGenerator->nameToKey(c);
 
 	// GeneralsX: Record what a map.ini is about to overwrite, so reset() can put it back (ArmorStore's
@@ -931,7 +987,26 @@ const FXList *FXListStore::findFXList(const char* name) const
 
 	FXList& fxl = TheFXListStore->m_fxmap[key];
 	fxl.clear();
+	fxl.m_looks = FXList::Looks();
+	fxl.m_looks.nameKey = (UnsignedInt)key;
+	s_parseHasScorch = false;
 	ini->initFromINI(&fxl, TheFXListFieldParse);
+
+	// GeneralsX: battle scars: what this list leaves on the ground (remasterScarAutoMark). The fuel air bombs' last flash
+	// is drawn above the ground, so their mark is projected down.
+	bool wreck = false;
+	fxl.m_looks.autoRadius = RemasterBattleScars::autoRadius(name.str(), fxl.m_looks.shake - 1, s_parseHasScorch, &wreck);
+	fxl.m_looks.autoWreck = wreck;
+	if (stricmp(name.str(), "FX_DaisyCutterFinalExplosion") == 0)
+	{
+		fxl.m_looks.autoRadius = 116.0f;
+		fxl.m_looks.autoProjection = 95.0f;
+	}
+	else if (stricmp(name.str(), "WeaponFX_MOAB_Blast") == 0 || stricmp(name.str(), "FX_MOABFinalExplosion") == 0)
+	{
+		fxl.m_looks.autoRadius = 43.0f;
+		fxl.m_looks.autoProjection = 40.0f;
+	}
 }
 
 //-------------------------------------------------------------------------------------------------

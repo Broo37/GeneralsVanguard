@@ -101,6 +101,11 @@
 #include "GameClient/GXWaterLive.h"	// GeneralsX: live water: the foam rescans changed ground (flushTerrainHeightChanges)
 #include "GameClient/GXWaterRA3.h"	// GeneralsX: RA3 water: the depth LUT's shape and the shore tiles' tint pass
 
+#if RTS_ZEROHOUR	// GeneralsX: battlefield looks
+#include "GameClient/RemasterBattleScars.h"
+#include "W3DDevice/GameClient/W3DRemasterBattleScars.h"
+#endif
+
 // GeneralsX: RA3 water: the shape key each depth LUT was last filled for (gxWaterRA3LutKey; 0 = retail),
 // per TEXTURE: HeightMap and FlatHeightMap each keep their own m_destAlphaTexture and adjustTerrainLOD swaps between them, so
 // one shared key let the idle one keep the other shape. A few slots, constant-initialised (a dynamic
@@ -214,6 +219,9 @@ Int BaseHeightMapRenderObjClass::freeMapResources()
 void BaseHeightMapRenderObjClass::drawScorches()
 {
 
+#if RTS_ZEROHOUR
+	W3DRemasterBattleScars_Draw(this);	// GeneralsX: battle scars replace the classic marks while they are on
+#endif
 	updateScorches();
 	if (m_curNumScorchIndices == 0) {
 		return;
@@ -2066,6 +2074,9 @@ void BaseHeightMapRenderObjClass::freeScorchBuffers()
 	REF_PTR_RELEASE(m_vertexScorch);
 	REF_PTR_RELEASE(m_indexScorch);
 	REF_PTR_RELEASE(m_scorchTexture);
+#if RTS_ZEROHOUR
+	W3DRemasterBattleScars_ReleaseResources();
+#endif
 }
 
 //=============================================================================
@@ -2253,6 +2264,9 @@ void BaseHeightMapRenderObjClass::clearAllScorches()
 	m_numStaticScorches=0;
 	m_scorchesInBuffer=0;
 #endif
+#if RTS_ZEROHOUR
+	W3DRemasterBattleScars_Clear();
+#endif
 }
 
 //=============================================================================
@@ -2275,6 +2289,11 @@ void BaseHeightMapRenderObjClass::addScorch(Vector3 location, Real radius, Scorc
 		});
 		return;
 	}
+#if RTS_ZEROHOUR
+	// GeneralsX: battle scars take the mark; their own kinds mean nothing to the classic list.
+	if (W3DRemasterBattleScars_AddScorch(this, location, radius, (Int)type) || (Int)type >= REMASTER_SCAR_FIRST)
+		return;
+#endif
 #ifdef DO_SCORCH
 	Int i;
 	Real limit = radius/4;
@@ -2647,6 +2666,9 @@ void BaseHeightMapRenderObjClass::staticLightingChanged()
 	m_scorchesInBuffer = 0; // If we just allocated the buffers, we got no scorches in the buffer.
 	m_curNumScorchVertices=0;
 	m_curNumScorchIndices=0;
+#if RTS_ZEROHOUR
+	W3DRemasterBattleScars_Invalidate();
+#endif
 	if (m_roadBuffer)
 		m_roadBuffer->updateLighting();
 

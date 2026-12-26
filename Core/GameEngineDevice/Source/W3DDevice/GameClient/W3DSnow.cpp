@@ -27,6 +27,10 @@
 #include "WW3D2/camera.h"
 #include "WW3D2/assetmgr.h"
 
+#if RTS_ZEROHOUR	// GeneralsX: battlefield looks
+#include "W3DDevice/GameClient/W3DRemasterSnow.h"
+#endif
+
 
 
 #define D3DFVF_POINTVERTEX (D3DFVF_XYZ)
@@ -60,6 +64,9 @@ void W3DSnowManager::init()
 void W3DSnowManager::ReleaseResources()
 {
 	REF_PTR_RELEASE(m_snowTexture);
+#if RTS_ZEROHOUR
+	W3DRemasterSnow_ReleaseResources();
+#endif
 
 	if (m_VertexBufferD3D)
 		m_VertexBufferD3D->Release();
@@ -162,6 +169,10 @@ void W3DSnowManager::update()
 
 	//find current time offset, adjusting for overflow
 	m_time=fmod(m_time,m_fullTimePeriod);
+#if RTS_ZEROHOUR
+	if (TheWeatherSetting->m_snowEnabled && W3DRemasterSnow_On())
+		W3DRemasterSnow_Update(FALSE);
+#endif
 }
 
 #define MAXIMUM_CAMERA_DISTANCE 100000	//maximum distance of camera position from world origin.
@@ -326,6 +337,11 @@ void W3DSnowManager::render(RenderInfoClass &rinfo)
 {
 	if (!TheWeatherSetting->m_snowEnabled || !m_isVisible)
 		return;
+
+#if RTS_ZEROHOUR
+	if (W3DRemasterSnow_Render(rinfo, TheWeatherSetting->m_snowTexture.str(), m_velocity))	// GeneralsX: FALSE when switched off
+		return;
+#endif
 
 	Int usePointSprites = DX8Wrapper::Get_Current_Caps()->Support_PointSprites() && TheWeatherSetting->m_usePointSprites;
 

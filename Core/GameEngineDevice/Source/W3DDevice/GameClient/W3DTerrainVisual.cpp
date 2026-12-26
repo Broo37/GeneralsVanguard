@@ -68,6 +68,11 @@
 #include "WW3D2/coltest.h"
 #include "WW3D2/assetmgr.h"
 
+#if RTS_ZEROHOUR	// GeneralsX: battlefield looks
+#include "W3DDevice/GameClient/W3DRemasterBattleScars.h"
+#include "W3DDevice/GameClient/W3DRemasterCraters.h"
+#endif
+
 
 
 class TestSeismicFilter : public SeismicSimulationFilterBase
@@ -728,6 +733,12 @@ Bool W3DTerrainVisual::load( AsciiString filename )
 	// add our terrain render object to the scene
 	if (W3DDisplay::m_3DScene != nullptr)
 		W3DDisplay::m_3DScene->Add_Render_Object( m_terrainRenderObject );
+
+#if RTS_ZEROHOUR
+	// GeneralsX: battlefield looks: their pictures are painted on worker threads during the rest of the loading.
+	W3DRemasterBattleScars_Prepare();
+	W3DRemasterCraters_Prepare();
+#endif
 
 #if defined(RTS_DEBUG)
 	// Icon drawing utility object for pathfinding.

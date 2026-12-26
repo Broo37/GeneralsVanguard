@@ -47,6 +47,10 @@
 #include "W3DDevice/GameClient/Module/W3DTankTruckDraw.h"
 #include "WW3D2/matinfo.h"
 
+#if RTS_ZEROHOUR	// GeneralsX: battlefield looks
+#include "W3DDevice/GameClient/W3DRemasterTankDeaths.h"
+#endif
+
 // TheSuperHackers @info Is disabled by default and therefore compatible with the Retail INI setups.
 #define SHOW_DEFAULT_TANK_DEBRIS (0)
 
@@ -128,6 +132,9 @@ W3DTankTruckDraw::~W3DTankTruckDraw()
 	tossWheelEmitters();
 	tossTreadEmitters();
 
+#if RTS_ZEROHOUR
+	W3DRemasterTankDeaths_DrawableGone(getDrawable(), getRenderObject());	// GeneralsX: tank deaths: its last moment, if noted
+#endif
 	for (Int i=0; i<MAX_TREADS_PER_TANK; i++)
 		if (m_treads[i].m_robj)
 			REF_PTR_RELEASE(m_treads[i].m_robj);
@@ -500,6 +507,23 @@ void W3DTankTruckDraw::doDrawModule(const Matrix3D* transformMtx)
 {
 
 	W3DModelDraw::doDrawModule(transformMtx);
+
+#if RTS_ZEROHOUR
+	// GeneralsX: tank deaths: note a dying tank the player can see.
+	if (getRenderObject() != nullptr && !getFullyObscuredByShroud() && !getDrawable()->isDrawableEffectivelyHidden() && W3DRemasterTankDeaths_On())
+	{
+		const Object *deadObj = getDrawable()->getObject();
+		if (deadObj != nullptr && deadObj->isEffectivelyDead())
+		{
+			Int turretBone = 0;
+			if (const ModelConditionInfo *state = getCurState())
+				turretBone = state->m_turrets[0].m_turretAngleBone;
+			if (turretBone <= 0)
+				turretBone = getRenderObject()->Get_Bone_Index("TURRET");
+			W3DRemasterTankDeaths_Watch(getDrawable(), getRenderObject(), turretBone);
+		}
+	}
+#endif
 
 	if (!TheGlobalData->m_showClientPhysics)
 		return;

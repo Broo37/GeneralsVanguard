@@ -156,6 +156,7 @@ extern void gxSetSkyScriptOff(Bool off);
 
 /// The GameClient singleton instance
 GameClient *TheGameClient = nullptr;
+UnsignedInt TheRemasterDrawableListVersion = 0;	// GeneralsX: see GameClient.h
 UnsignedInt GameClient::s_drawableChangeCount = 0;
 // GX-SIMID-END
 
@@ -674,6 +675,7 @@ void GameClient::registerDrawable( Drawable *draw )
 
 	// add the drawable to the master list
 	draw->prependToList( &m_drawableList );
+	++TheRemasterDrawableListVersion;
 	noteDrawableChange();
 
 }
@@ -4377,6 +4379,7 @@ void GameClient::destroyDrawable( Drawable *draw )
 
 	// remove from the master list
 	draw->removeFromList(&m_drawableList);
+	++TheRemasterDrawableListVersion;
 	noteDrawableChange();
 
 	//

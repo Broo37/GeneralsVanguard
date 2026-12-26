@@ -149,7 +149,8 @@ bool skippedModel(RenderObjClass* robj)
 	return false;
 }
 
-const char* const s_fireNames[] = { "FireTankSmall", "SmolderingFire", "TankFire", nullptr };
+// GeneralsX: the barricade fire first: FireTankSmall is the same fire with EXFire01.tga, which Shockwave Chaos ships in grey
+const char* const s_fireNames[] = { "FireBurningBarricade01", "FireTankSmall", "SmolderingFire", "TankFire", nullptr };
 const char* const s_smokeNames[] = { "SmokeBurningBarricade01", "SmolderingSmoke", "SmallLightSmokeColumn", nullptr };
 const char* const s_landFireNames[] = { "SmolderingFire", "FireTankSmall", nullptr };
 const char* const s_trailNames[] = { "SmallLightSmokeColumn", "SmolderingSmoke", nullptr };

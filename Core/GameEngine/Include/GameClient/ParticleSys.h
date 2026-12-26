@@ -688,6 +688,16 @@ public:
 	EmissionVolumeType getEmisionVolumeType() const { return m_emissionVolumeType; }
 	ParticlePriorityType getPriority() const { return m_priority; }
 	void setPriority( ParticlePriorityType priority ) { m_priority = priority; }	///< GeneralsX: only before the first particle: they are listed by it
+	/// GeneralsX: battlefield looks: every colour of this system times this one, for the particles made from now on
+	void scaleColors( Real red, Real green, Real blue )
+	{
+		for (Int key = 0; key < MAX_KEYFRAMES; ++key)
+		{
+			m_colorKey[key].color.red *= red;
+			m_colorKey[key].color.green *= green;
+			m_colorKey[key].color.blue *= blue;
+		}
+	}
 
 	// Access to wind motion
 	Real getWindAngle() { return m_windAngle; }

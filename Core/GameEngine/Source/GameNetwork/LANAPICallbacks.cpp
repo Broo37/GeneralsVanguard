@@ -49,6 +49,7 @@
 #include "GameClient/MessageBox.h"
 #include "GameLogic/GameLogic.h"
 #include "GameNetwork/FileTransfer.h"
+#include "GameNetwork/GXHostCamSeam.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameClient/GXAdminKey.h"	// GeneralsX: the match signing key, promoted at a real start
 #include "Common/GXHostCheats.h"	// GeneralsX: host cheats - the host signs with its own key
@@ -135,6 +136,9 @@ UnicodeString LANAPIInterface::getErrorStringFromReturnType( ReturnType ret )
 		// GeneralsX: The host took us out of a seat moments ago and says so (LobbyKickHolds), rather than a timeout.
 		case RET_KICKED:
 			return TheGameText->FETCH_OR_SUBSTITUTE("LAN:ErrorKicked", L"The host removed you from this game.");
+		// GeneralsX: The host's device switch (GXDeviceRule.h). The sentence follows from what WE are.
+		case RET_DEVICE_REFUSED:
+			return gxDeviceText(GXDeviceRule::refusal(GXDeviceRule::localPlatform()));
 		default:
 			return TheGameText->fetch("LAN:ErrorUnknown");
 	}
@@ -592,6 +596,42 @@ void LANAPI::OnGameStart()
 	}
 }
 
+Bool LANAPI::leaveIfSeatGone( const AsciiString &optionsBefore, Bool confirm )
+{
+	for (Int player = 1; player < MAX_SLOTS; ++player)
+	{
+		if (m_currentGame->getIP(player) == m_localIP)
+		{
+			m_seatMissingSince = 0;
+			return FALSE;
+		}
+	}
+	ParseGameOptionsString(m_currentGame, optionsBefore);
+	if (confirm)
+	{
+		const UnsignedInt now = timeGetTime();
+		if (m_seatMissingSince == 0)
+		{
+			m_seatMissingSince = (now != 0) ? now : 1;
+			return FALSE;
+		}
+		if (now - m_seatMissingSince < SEAT_GONE_CONFIRM_MS)
+			return FALSE;
+	}
+	m_seatMissingSince = 0;
+	fprintf(stderr, "[LAN] the host's slot list no longer holds us - leaving its game\n");
+	fflush(stderr);
+	OnPlayerLeave(m_name);
+
+	// Out of the game for good, as RequestGameLeave leaves a guest. Kept, the dead game popped whatever screen was up
+	// 160 s later (its host had stopped answering) and swallowed the next join.
+	GXHostCamera::clearHostLimits();
+	m_currentGame = nullptr;
+	m_pendingAction = ACT_NONE;
+	m_inLobby = true;
+	return TRUE;
+}
+
 void LANAPI::OnGameOptions( UnsignedInt playerIP, Int playerSlot, AsciiString options )
 {
 	if (!m_currentGame)
@@ -608,27 +648,12 @@ void LANAPI::OnGameOptions( UnsignedInt playerIP, Int playerSlot, AsciiString op
 	{
 		m_currentGame->setLastHeard(timeGetTime());
 		AsciiString oldOptions = GameInfoToAsciiString(m_currentGame); // save these off for if we get booted
-		if(ParseGameOptionsString(m_currentGame,options))
+		const Bool parsed = ParseGameOptionsString(m_currentGame,options);
+		if(!leaveIfSeatGone(oldOptions, FALSE) && parsed)	// the screen looks up our own slot, so not once it is gone
 		{
 			lanUpdateSlotList();
 			updateGameOptions();
 		}
-		Bool booted = true;
-		for(Int player = 1; player< MAX_SLOTS; player++)
-		{
-			if(m_currentGame->getIP(player) == m_localIP)
-			{
-				booted = false;
-				break;
-			}
-		}
-		if(booted)
-		{
-			// restore the options with us in so we can save prefs
-			ParseGameOptionsString(m_currentGame, oldOptions);
-			OnPlayerLeave(m_name);
-		}
-
 	}
 	else
 	{

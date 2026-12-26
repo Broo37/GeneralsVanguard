@@ -58,7 +58,10 @@ FireWeaponCollide::FireWeaponCollide( Thing *thing, const ModuleData* moduleData
 	CollideModule( thing, moduleData ),
 	m_collideWeapon(nullptr)
 {
-	m_collideWeapon = TheWeaponStore->allocateNewWeapon(getFireWeaponCollideModuleData()->m_collideWeaponTemplate, PRIMARY_WEAPON);
+	// GeneralsX: No template when the data names a weapon that is not loaded (a mod over other data); the other weapon
+	// modules check too. Such an object collides without firing.
+	if( const WeaponTemplate *tmpl = getFireWeaponCollideModuleData()->m_collideWeaponTemplate )
+		m_collideWeapon = TheWeaponStore->allocateNewWeapon( tmpl, PRIMARY_WEAPON );
 	m_everFired = FALSE;
 }
 
@@ -93,6 +96,9 @@ void FireWeaponCollide::onCollide( Object *other, const Coord3D *loc, const Coor
 //-------------------------------------------------------------------------------------------------
 Bool FireWeaponCollide::shouldFireWeapon()
 {
+	if( m_collideWeapon == nullptr )
+		return FALSE;
+
 	const FireWeaponCollideModuleData *d = getFireWeaponCollideModuleData();
 
 	ObjectStatusMaskType status = getObject()->getStatusBits();

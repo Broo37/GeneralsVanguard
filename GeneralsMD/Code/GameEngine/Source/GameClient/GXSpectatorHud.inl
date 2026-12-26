@@ -202,6 +202,7 @@ static Int s_obsCount = 0;
 static Bool s_twoTeams = FALSE;
 static Int s_blocks[MAX_SLOTS + 1];		///< team blocks in display order (teamBlocks), -1 = the teamless
 static Int s_blockCount = 0;
+static TeamTotalKey s_totalKey[ARRAY_SIZE( s_blocks )];	///< per block: the change key of its header's total
 static Hit s_hits[256];
 static Int s_hitCount = 0;
 static Real s_scale = 1.0f;
@@ -294,14 +295,18 @@ static DisplayString *fixed( const char *id, Int px, Bool bold, const wchar_t *t
 	return txt( id, 0, px, bold, 0, [text]() { return UnicodeString( text ); } );
 }
 
-static DisplayString *number( const char *id, Int sub, Int px, Bool bold, Int v, Bool plus = FALSE, Bool dollar = FALSE )
+static DisplayString *number( const char *id, Int sub, Int px, Bool bold, long long v, Bool plus = FALSE, Bool dollar = FALSE )
 {
 	return txt( id, sub, px, bold, v, [v, plus, dollar]() {
-		// `plus` is the income figure ("+$1,800"; a negative one reads "-$1,800"), `dollar` an amount ("$180,424"): cashPrefix
-		UnicodeString p( cashPrefix( v, plus, dollar ) );
-		p.concat( formatGroupedValue( (UnsignedInt)(plus ? (v < 0 ? -v : v) : max( 0, v )) ) );
-		return p;
+		return UnicodeString( groupedAmount( v, plus, dollar ).c_str() );
 	} );
+}
+
+static UnicodeString xpText( Int xp, Int next )
+{
+	UnicodeString s;
+	s.format( L"%ls%ls%ls", groupedAmount( xp ).c_str(), next > 0 ? L" / " : L"  MAX", next > 0 ? groupedAmount( next ).c_str() : L"" );
+	return s;
 }
 
 /// The income figure, per second, from the engine's last-minute total (GXIncomeRate): "+$189", and "+$2.5" under $100
@@ -310,8 +315,8 @@ static DisplayString *rate( const char *id, Int sub, Int px, Bool bold, Int perM
 {
 	const Int t = GXIncomeRate::tenthsPerSecond( perMinute );
 	return txt( id, sub, px, bold, t, [t]() {
-		UnicodeString p( cashPrefix( t, TRUE, FALSE ) );
-		p.concat( formatGroupedValue( (UnsignedInt)GXIncomeRate::whole( t ) ) );
+		UnicodeString p( t < 0 ? L"-$" : L"+$" );
+		p.concat( formatGroupedValue( GXIncomeRate::whole( t ) ) );
 		if (GXIncomeRate::showsTenth( t ))
 		{
 			UnicodeString d;
@@ -321,6 +326,7 @@ static DisplayString *rate( const char *id, Int sub, Int px, Bool bold, Int perM
 		return p;
 	} );
 }
+
 static Int tw( DisplayString *ds ) { return ds ? ds->getWidth() : 0; }
 static Int th( Int px ) { GameFont *f = font( px, FALSE ); return f ? f->height : S( (Real)px ); }
 static void put( DisplayString *ds, Int x, Int y, Color c ) { if (ds) ds->draw( x, y, c, 0 ); }
@@ -425,19 +431,6 @@ static Bool soloMap()
 {
 	return TheGameLogic != nullptr && TheGameLogic->isInSinglePlayerGame()
 		&& (TheCampaignManager == nullptr || TheCampaignManager->getCurrentCampaign() == nullptr);
-}
-
-/// This game may wear the player look (playerLookGame).
-static Bool playerLookHere()
-{
-	return playerLookGame( TheGameLogic->isInMultiplayerGame() || TheGameLogic->isInSkirmishGame(), soloMap(), s_set.playerSoloMaps );
-}
-
-/// The player in a lobby seat. A solo map seats nobody: with the player look on there, the local player takes the first seat.
-static Player *playerInSeat( Int slot )
-{
-	Player *p = ThePlayerList->getPlayerFromSlotIndex( slot );
-	return (p == nullptr && slot == 0 && s_set.playerSoloMaps && soloMap()) ? ThePlayerList->getLocalPlayer() : p;
 }
 
 /// HOST CHEATS (Common/GXHostCheats.h): a chip on a board's top edge, its right end at `right`, in every match the lobby
@@ -926,6 +919,16 @@ static Status followedStatus()
 	return STATUS_ALIVE;
 }
 
+/// The player look in a solo map (playerLookGame): one player, no lobby, and a mission's scripts.
+static Bool soloLook() { return s_mode == MODE_PLAYER && TheGameLogic->isInSinglePlayerGame(); }
+
+/// The player in a lobby slot. A solo map has no lobby (TheGameInfo is null), so nobody holds a slot there: the local player
+/// takes slot 0's row, his own alone - never one of the mission's scripted sides.
+static Player *slotPlayer( Int slot )
+{
+	return (slot == 0 && soloLook()) ? ThePlayerList->getLocalPlayer() : ThePlayerList->getPlayerFromSlotIndex( slot );
+}
+
 /// Dead / Left and WHEN, kept every frame before the windows paint, whether or not any panel is drawn - so a status that
 /// changes while the HUD is hidden (F10, F11, the quit menu) still gets the frame it happened on.
 /// All of it public: retail's Diplomacy shows Alive / Dead / Gone, and EVA announces a defeat as it happens.
@@ -937,7 +940,7 @@ static void sampleStatuses()
 	const UnsignedInt frame = TheGameLogic->getFrame();
 	for (Int slot = 0; slot < MAX_SLOTS; ++slot)
 	{
-		Player *p = playerInSeat( slot );
+		Player *p = slotPlayer( slot );
 		if (p == nullptr || p->isPlayerObserver())
 			continue;
 		const GameSlot *gs = TheGameInfo ? TheGameInfo->getConstSlot( slot ) : nullptr;
@@ -991,7 +994,7 @@ static void gatherRows()
 	Int teams[MAX_SLOTS];
 	for (Int slot = 0; slot < MAX_SLOTS; ++slot)
 	{
-		Player *p = playerInSeat( slot );
+		Player *p = slotPlayer( slot );
 		if (p == nullptr || p->isPlayerObserver())
 			continue;
 		const GameSlot *gs = TheGameInfo ? TheGameInfo->getConstSlot( slot ) : nullptr;
@@ -1010,8 +1013,8 @@ static void gatherRows()
 
 		if (maySeePrivate( spectator, r.own ))
 		{
-			r.cash = (Int)p->getMoney()->countMoney();
-			r.cpm = (Int)p->getMoney()->getCashPerMinute();
+			r.cash = p->getMoney()->countMoney();
+			r.cpm = p->getMoney()->getCashPerMinute();
 			const Energy *e = p->getEnergy();
 			const Bool sabotaged = frame < e->getPowerSabotagedTillFrame();
 			r.prod = e->getProduction();
@@ -1808,7 +1811,7 @@ static void drawBar( Rect &out )
 	}
 	else if (s_twoTeams)
 	{
-		Int c1 = 0, c2 = 0;
+		long long c1 = 0, c2 = 0;
 		for (Int i = 0; i < s_rowCount; ++i)
 			(s_rows[i].team == teamA ? c1 : c2) += s_rows[i].cash;
 		const Int cy = mid.y + S( 14 );
@@ -1820,7 +1823,7 @@ static void drawBar( Rect &out )
 		putR( fixed( "bar.team1", 10, TRUE, L"TEAM 1" ), cx0, cy + th( 20 ), label() );
 		put( b, cx1, cy, white() );
 		put( fixed( "bar.team2", 10, TRUE, L"TEAM 2" ), cx1, cy + th( 20 ), label() );
-		const Int sum = max( 1, c1 + c2 );
+		const long long sum = max( 1LL, c1 + c2 );
 		const Int w1 = (Int)((Real)barW * c1 / sum);
 		fill( barX, barY, w1, S( 6 ), team1() );
 		fill( barX + w1, barY, barW - w1, S( 6 ), team2() );
@@ -1833,13 +1836,13 @@ static void drawBar( Rect &out )
 			UnicodeString u;
 			u.format( L"FREE FOR ALL    %d OF %d ALIVE", alive, total );
 			return u; } ), mid.x + mid.w / 2, mid.y + S( 10 ) + th( 30 ) + S( 2 ), label() );
-		Int sum = 0;
+		long long sum = 0;
 		for (Int i = 0; i < s_rowCount; ++i)
-			sum += max( 0, s_rows[i].cash );
+			sum += s_rows[i].cash;
 		Int x = barX;
 		for (Int i = 0; i < s_rowCount && sum > 0; ++i)
 		{
-			const Int w = (i == s_rowCount - 1) ? barX + barW - x : (Int)((Real)barW * max( 0, s_rows[i].cash ) / sum);
+			const Int w = (i == s_rowCount - 1) ? barX + barW - x : (Int)((Real)barW * s_rows[i].cash / sum);
 			fill( x, barY, w, S( 6 ), s_rows[i].status == STATUS_ALIVE ? s_rows[i].color : GameMakeColor( 58, 70, 88, 255 ) );
 			x += w;
 		}
@@ -2679,16 +2682,7 @@ static void drawFocus( const Rect &mapRect )
 					case 6:
 					{
 						const Int xp = f->xp, nx = f->xpNext;
-						v = txt( "f.xp", 0, 21, TRUE, xp * 31 + nx, [xp, nx]() {
-							UnicodeString s = formatGroupedValue( (UnsignedInt)max( 0, xp ) );
-							if (nx > 0)
-							{
-								s.concat( L" / " );
-								s.concat( formatGroupedValue( (UnsignedInt)nx ) );
-							}
-							else
-								s.concat( L"  MAX" );
-							return s; } );
+						v = txt( "f.xp", 0, 21, TRUE, xpKey( xp, nx ), [xp, nx]() { return xpText( xp, nx ); } );
 						break;
 					}
 					case 7:
@@ -2813,7 +2807,8 @@ static void drawBoard()
 			continue;
 		}
 		// Team header: name on the left, totals on the right.
-		Int cash = 0, units = 0, kills = 0;
+		long long cash = 0;
+		Int units = 0, kills = 0;
 		for (Int i = 0; i < s_rowCount; ++i)
 			if (inBlock( s_rows[i], block ))
 			{
@@ -2824,10 +2819,9 @@ static void drawBoard()
 		fill( b.x + S( 6 ), y, b.w - S( 12 ) - sbW, teamH - S( 4 ), GameMakeColor( 111, 168, 240, 28 ) );
 		const Int ty = y + (teamH - S( 4 ) - th( 12 )) / 2;
 		put( blockTitle( block, -1 ), b.x + S( 18 ), ty, accent() );
-		const long long k3 = ((long long)cash << 32) | ((long long)(units & 0xFFFF) << 16) | (kills & 0xFFFF);
-		putR( txt( "b.tot", block, 12, TRUE, k3, [cash, units, kills]() {
+		putR( txt( "b.tot", block, 12, TRUE, s_totalKey[block].of( cash, units, kills ), [cash, units, kills]() {
 			UnicodeString u;
-			u.format( L"CASH %ls    UNITS %d    KILLS %d", formatGroupedValue( (UnsignedInt)max( 0, cash ) ).str(), units, kills );
+			u.format( L"CASH %ls    UNITS %d    KILLS %d", groupedAmount( cash ).c_str(), units, kills );
 			return u; } ), b.x + b.w - S( 20 ) - sbW, ty, white() );
 		y += teamH;
 
@@ -2903,13 +2897,9 @@ static void drawBoard()
 			if (colX[C_XP] >= 0)
 			{
 				const Int xp = r.xp, nx = r.xpNext;
-				putR( txt( "b.xp", r.slot, 14, FALSE, xp * 31 + nx, [xp, nx]() {
-					UnicodeString s = formatGroupedValue( (UnsignedInt)max( 0, xp ) );
-					s.concat( L"/" );
-					if (nx > 0)
-						s.concat( formatGroupedValue( (UnsignedInt)nx ) );
-					else
-						s.concat( L"MAX" );
+				putR( txt( "b.xp", r.slot, 14, FALSE, xpKey( xp, nx ), [xp, nx]() {
+					UnicodeString s;
+					s.format( L"%ls/%ls", groupedAmount( xp ).c_str(), nx > 0 ? groupedAmount( nx ).c_str() : L"MAX" );
 					return s; } ), b.x + colX[C_XP] + S( (Real)kColW[C_XP] ), cy, tc );
 			}
 			if (!alive)
@@ -4029,19 +4019,6 @@ static void drawBarPlates()
 	}
 }
 
-static UnicodeString xpText( Int xp, Int next )
-{
-	UnicodeString s = formatGroupedValue( (UnsignedInt)max( 0, xp ) );
-	if (next > 0)
-	{
-		s.concat( L" / " );
-		s.concat( formatGroupedValue( (UnsignedInt)next ) );
-	}
-	else
-		s.concat( L"  MAX" );
-	return s;
-}
-
 // ---- the picture look (GXHud.ini PlayerHudIcons / PlayerPowerBar / PlayerPicture, written by a launcher) --------------
 /// The economy row with a picture where each word was (income, power, cash, XP), its figures centred in their cells.
 /// The pictures are mapped images a mod archive brings (CCNEmoji_Hud*), looked up without minting a NameKey; a data
@@ -4106,7 +4083,7 @@ static void drawOwnStripIcons( const Row &me, const Rect &row, const Rect *halve
 	}
 	{
 		const Int xp = me.xp, nx = me.xpNext;
-		DisplayString *v = txt( "ps.xp", 0, 16, TRUE, ((long long)xp << 32) | (UnsignedInt)nx, [xp, nx]() { return xpText( xp, nx ); } );
+		DisplayString *v = txt( "ps.xp", 0, 16, TRUE, xpKey( xp, nx ), [xp, nx]() { return xpText( xp, nx ); } );
 		const Int rsz = S( 13 ), rw = drawRank( "ps.rk", 0, 0, 0, rsz, me.rank, 13, FALSE, TRUE );
 		Int x = GXOwnLook::centreStart( halves[1].x, halves[1].w, isz + gap + tw( v ) + (rw > 0 ? S( 10 ) + rw : 0) );
 		drawIcon( OI_XP, x, iy, isz );
@@ -4212,7 +4189,7 @@ static void drawOwnPicture()
 static Int ownXpNeed( const Row &me, Bool icons )
 {
 	const Int xp = me.xp, nx = me.xpNext;
-	DisplayString *v = txt( "ps.xp", 0, 16, TRUE, ((long long)xp << 32) | (UnsignedInt)nx, [xp, nx]() { return xpText( xp, nx ); } );
+	DisplayString *v = txt( "ps.xp", 0, 16, TRUE, xpKey( xp, nx ), [xp, nx]() { return xpText( xp, nx ); } );
 	if (icons)
 	{
 		const Int rw = drawRank( "ps.rk", 0, 0, 0, S( 13 ), me.rank, 13, FALSE, TRUE );
@@ -4418,7 +4395,9 @@ static void drawOwnStrip( const Row &me )
 		else
 		{
 			const Int xp = me.xp, nx = me.xpNext;
-			DisplayString *v = txt( "ps.xp", 0, 16, TRUE, ((long long)xp << 32) | (UnsignedInt)nx, [xp, nx]() { return xpText( xp, nx ); } );
+			// A solo map may bring its own ranks (map.ini) and a script may cap them: no "/ next" there, a target could be wrong.
+			DisplayString *v = soloLook() ? number( "ps.xpsolo", 0, 16, TRUE, xp )
+				: txt( "ps.xp", 0, 16, TRUE, xpKey( xp, nx ), [xp, nx]() { return xpText( xp, nx ); } );
 			put( v, vx, vy, white() );
 			drawRank( "ps.rk", 0, vx + tw( v ) + S( 8 ), row.y + (row.h - S( 13 )) / 2, S( 13 ), me.rank, 11, TRUE );
 		}
@@ -4779,7 +4758,7 @@ static void drawPlayerBoard( const Row *me )
 				case 6:
 				{
 					const Int xp = me->xp, nx = me->xpNext;
-					v = txt( "pb.xp", 0, 21, TRUE, ((long long)xp << 32) | (UnsignedInt)nx, [xp, nx]() { return xpText( xp, nx ); } );
+					v = txt( "pb.xp", 0, 21, TRUE, xpKey( xp, nx ), [xp, nx]() { return xpText( xp, nx ); } );
 					break;
 				}
 				case 7:
@@ -5001,6 +4980,13 @@ static void updateScale()
 	}
 }
 
+/// decideMode's versusGame, from this game.
+static Bool playerGame()
+{
+	return playerLookGame( TheGameLogic->isInMultiplayerGame() || TheGameLogic->isInSkirmishGame(), s_set.soloMaps,
+		TheGameLogic->isInSinglePlayerGame(), soloMap() );		// not InGameUI::isSoloMapFromSkirmish: a loaded save has forgotten it
+}
+
 /// The mode for this frame (decideMode), once the test stages due by now are in. Called before the windows paint and
 /// again after; the second call finds nothing new.
 static void decide()
@@ -5010,7 +4996,7 @@ static void decide()
 	const Bool feed = gxViewerMaySeeFeed();
 	Player *local = ThePlayerList ? ThePlayerList->getLocalPlayer() : nullptr;
 	const Bool observer = local != nullptr && local->isPlayerObserver();
-	const Bool versus = playerLookHere();
+	const Bool versus = playerGame();
 	const Bool fits = playerBarFits();
 	s_mode = decideMode( s_set.generalsx, feed, local != nullptr, observer, versus, fits );
 	if (s_forceLook >= 0 && decideMode( TRUE, feed, local != nullptr, observer, versus, fits ) == MODE_PLAYER)
@@ -6316,11 +6302,10 @@ static Bool drawPlayerMode()
 	drawTrayFrames();
 	if (TheInGameUI->isQuitMenuVisible())
 		return TRUE;
-
-	if (soloMap())
+	if (soloLook())
 	{
 		s_inputLive = TRUE;
-		return TRUE;		// nobody else to list: no PLAYERS bar, and messages and timers keep their retail place
+		return TRUE;		// one player: no players bar to open, and Tab stays Diplomacy (onPlayerKey)
 	}
 
 	const Row *me = ownRow();
@@ -6373,7 +6358,7 @@ static GameMessageDisposition onPlayerKey( Int key, Int mods, Bool down, Bool re
 {
 	// A mission map has neither the board nor the PLAYERS bar to open: Tab stays retail's. The objective list is
 	// there, and missions are what it is for.
-	const Bool solo = soloMap();
+	const Bool solo = soloLook();
 	const Chord &b = s_pchords[PA_BOARD];
 	if (!solo && s_set.playerTabBoard && b.valid && key == b.key && down && !repeat && mods == b.mods)		// repeats and the up: ownedKeyDrained
 	{
@@ -6887,11 +6872,11 @@ static void act( const Hit &h )
 			s_set.generalsx = keep.generalsx;			// the switch, and the player rows, are not the spectator panel's
 			s_set.playerStrip = keep.playerStrip;
 			s_set.playerTabBoard = keep.playerTabBoard;
-			s_set.playerSoloMaps = keep.playerSoloMaps;
 			s_set.playerIcons = keep.playerIcons;
 			s_set.playerPowerBar = keep.playerPowerBar;
 			s_set.playerPicture = keep.playerPicture;
 			s_set.playerTheme = keep.playerTheme;
+			s_set.soloMaps = keep.soloMaps;
 			for (Int i = 0; i < MAX_SLOTS; ++i)
 				s_hidden[i] = FALSE;
 			saveSettings();
@@ -6993,8 +6978,7 @@ static Bool spectatorInput()
 	if (!s_loaded)
 		loadMatchState();
 	Player *local = ThePlayerList ? ThePlayerList->getLocalPlayer() : nullptr;
-	const Bool versus = playerLookHere();
-	return decideMode( s_set.generalsx, gxViewerMaySeeFeed(), local != nullptr, local != nullptr && local->isPlayerObserver(), versus,
+	return decideMode( s_set.generalsx, gxViewerMaySeeFeed(), local != nullptr, local != nullptr && local->isPlayerObserver(), playerGame(),
 		playerBarFits() ) == MODE_SPECTATOR;
 }
 
@@ -7543,7 +7527,7 @@ GameMessageDisposition BoardGate::translateGameMessage( const GameMessage *msg )
 /// it opens the briefing): retail's runs.
 static Bool communicatorToggle()
 {
-	if (s_mode != MODE_PLAYER || !s_set.playerTabBoard || soloMap() || s_overlayHiddenNow || !inMatch())
+	if (s_mode != MODE_PLAYER || !s_set.playerTabBoard || soloLook() || s_overlayHiddenNow || !inMatch())
 		return FALSE;
 	s_pBoardForced = !s_pBoardForced;
 	return TRUE;

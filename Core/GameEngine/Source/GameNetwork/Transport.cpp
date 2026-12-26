@@ -40,17 +40,11 @@
 #include <algorithm>		// p2pGatherLocalCandidates: std::sort
 #include <vector>
 #include "GameNetwork/GXRelaySay.h"	// captureRelayChat: the operator's sender token
+#include "GameNetwork/GXDeviceRule.h"	// this build's platform tag; the listed "(no Android)"
 #include "GameClient/GXRelayAuth.h"	// captureRelayAuth: gxRelayAuthHasCap, the whole-word 'gxm1' test
 
 #ifndef _WIN32
 #include <unistd.h>		// getpid, one of the ingredients of the generated room token
-#endif
-
-// GeneralsX: OS tag. TARGET_OS_IPHONE is only defined once this header
-// has been included - without it the macro reads as 0 and every Apple build reports "M", which is
-// exactly the iPad-looks-like-a-Mac failure this feature exists to make visible.
-#if defined(__APPLE__)
-#include <TargetConditionals.h>
 #endif
 
 // GeneralsX: Relay transport. The registration datagram is plaintext on purpose: the
@@ -1752,6 +1746,7 @@ static RelayGameLineResult parseRelayGameLine( const UnsignedByte *msg, Int len,
 	{
 		strlcpy(entry.name, rest, sizeof(entry.name));
 	}
+	entry.devicesRefused = GXDeviceRule::takeListedSuffix(entry.name);
 
 	return GAMELINE_LISTING;
 }
@@ -1982,29 +1977,13 @@ const char *Transport::getRosterNick( Int i ) const
 // GeneralsX: This build's OS, as the two-character tag the lobby's icon
 // column can hold.
 //
-// TARGET_OS_IPHONE must be tested INSIDE __APPLE__ and only after TargetConditionals.h: it is
-// #defined to 0 or 1 by that header and is simply absent otherwise, so an unguarded test silently
-// reads as 0 and the iPad reports itself as a Mac.
-//
 // Deliberately NOT derived from SimulationId's platformID. That value is an FNV-1a hash, it maps
 // macOS and iPadOS to the SAME token on purpose (so a Mac/iPad pairing raises no compatibility
 // warning), it folds Linux into an "OTHER" bucket, and it rides only on REQUEST_JOIN/JOIN_ACCEPT/
 // JOIN_DENY - none of which the lobby roster ever sees. It cannot answer this question.
 const char *Transport::localPlatformTag()
 {
-#if defined(_WIN32)
-	return "W";
-#elif defined(__APPLE__)
-	#if TARGET_OS_IPHONE
-	return "iP";
-	#else
-	return "M";
-	#endif
-#elif defined(__linux__)
-	return "L";
-#else
-	return "?";
-#endif
+	return GXDeviceRule::localPlatform();	// one answer for the relay, the lobby and a join request
 }
 
 Bool Transport::sendRelayPlatform()

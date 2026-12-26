@@ -231,6 +231,150 @@ void startNextCampaignGame()
 }
 
 
+#if defined(GX_TEST_INSTRUMENTS)
+// GX_TEST_CAMPAIGN_CONTINUE=<campaign>: what the player does after a won mission, from the menu. No game is loaded, a
+// screen lies on top of the main menu, and Continue is pressed (the real startNextCampaignGame). One [GXCAMPAIGN] line
+// says which mode and map came of it. scripts/test/campaign-continue-test.sh reads it. GX_TEST_CAMPAIGN_RETRY=1: the mission
+// was lost, and the same button says Retry.
+// A -headless menu has no callbacks (GameWindowManagerDummy::winCreateFromScript), so there the menu below gets the one
+// line of every real menu's Init that matters here: MainMenuInit and ChallengeMenuInit both ask for the shell map.
+static void gxTestMenuInit( WindowLayout *, void * ) { TheShell->showShellMap( TRUE ); }
+
+static Bool gxTestSetCampaign( const char *campaign )
+{
+	extern Bool setGeneralCampaign( Int buttonIndex );	// ChallengeMenu.cpp
+	const GeneralPersona *generals = TheChallengeGenerals->getChallengeGenerals();
+	for( Int i = 0; i < NUM_GENERALS; ++i )
+	{
+		if( generals[i].getCampaign().compareNoCase( campaign ) != 0 )
+			continue;
+		if( TheChallengeGameInfo == nullptr )
+			TheChallengeGameInfo = NEW SkirmishGameInfo;	// as ChallengeMenuInit does
+		return setGeneralCampaign( i );
+	}
+	TheCampaignManager->setCampaign( campaign );
+	return TheCampaignManager->getCurrentMap().isNotEmpty();
+}
+
+static void gxTestCampaignReport()
+{
+	fprintf( stderr, "[GXCAMPAIGN] started: mode=%s map=%s want=%s frame=%u\n",
+		!TheGameLogic->isInGame() ? "none" : TheGameLogic->isInShellGame() ? "shell" : TheGameLogic->isInSinglePlayerGame() ? "single" : "other",
+		TheGlobalData->m_mapName.str(), TheCampaignManager->getCurrentMap().str(), TheGameLogic->getFrame() );
+	fflush( stderr );
+}
+
+// GX_TEST_CAMPAIGN_MENUS=win|lose|load: the same, through the REAL menus of a rendered game. win/lose starts the first USA
+// mission as the main menu does, ends it won or lost, and presses the score screen's own button (Save and Continue / Retry);
+// load opens the Load menu and presses Load on the newest save. The button gets the message a click sends (GBM_SELECTED).
+static void gxTestCampaignMenus()
+{
+	static const char *const what = getenv( "GX_TEST_CAMPAIGN_MENUS" );
+	static Int step = 0;
+	static Int waited = 0;
+	if( what == nullptr || step > 3 || TheShell == nullptr || TheGameLogic->isLoadingMap() )
+		return;
+	WindowLayout *top = TheShell->top();
+	GameWindow *owner = nullptr;
+	GameWindow *button = nullptr;
+	if( step == 0 && TheGameLogic->isInShellGame() && TheGameLogic->getFrame() > 120 && top != nullptr )
+	{
+		if( strcmp( what, "load" ) == 0 )
+		{
+			TheShell->push( "Menus/SaveLoad.wnd" );	// MainMenuSystem, buttonLoadID
+			step = 2;
+			return;
+		}
+		gxTestSetCampaign( "USA" );
+		TheGameLogic->clearGameData();
+		TheWritableGlobalData->m_pendingFile = TheCampaignManager->getCurrentMap();
+		GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_NEW_GAME );	// MainMenu.cpp, doGameStart
+		msg->appendIntegerArgument( GAME_SINGLE_PLAYER );
+		msg->appendIntegerArgument( TheCampaignManager->getGameDifficulty() );
+		msg->appendIntegerArgument( TheCampaignManager->getRankPoints() );
+		InitRandom( 0 );
+		step = 1;
+	}
+	else if( step == 1 && TheGameLogic->isInSinglePlayerGame() && TheGameLogic->getFrame() > 240 )
+	{
+		TheCampaignManager->SetVictorious( strcmp( what, "win" ) == 0 );
+		TheGameLogic->exitGame();
+		step = 2;
+	}
+	else if( step == 2 && top != nullptr && top->getFilename().compareNoCase( "Menus/ScoreScreen.wnd" ) == 0 && !s_needToFinishSinglePlayerInit )
+	{
+		owner = parent;
+		button = buttonContinue;
+	}
+	else if( step == 2 && top != nullptr && top->getFilename().compareNoCase( "Menus/SaveLoad.wnd" ) == 0 )
+	{
+		owner = TheWindowManager->winGetWindowFromId( nullptr, NAMEKEY( "SaveLoad.wnd:SaveLoadMenu" ) );
+		button = TheWindowManager->winGetWindowFromId( nullptr, NAMEKEY( "SaveLoad.wnd:ButtonLoad" ) );
+	}
+	else if( step == 3 && ( ( TheGameLogic->isInGame() && TheGameLogic->getFrame() > 30 ) || ++waited > 20000 ) )
+	{
+		gxTestCampaignReport();
+		step = 4;
+	}
+	if( owner == nullptr || button == nullptr || button->winIsHidden() || !button->winGetEnabled() || ++waited < 240 )
+		return;
+	waited = 0;
+	step = 3;
+	fprintf( stderr, "[GXCAMPAIGN] continue: menus=%s screen=%s next=%s\n", what, top->getFilename().str(), TheCampaignManager->getCurrentMap().str() );
+	fflush( stderr );
+	TheWindowManager->winSendSystemMsg( owner, GBM_SELECTED, (WindowMsgData)button, button->winGetWindowId() );
+}
+
+void gxTestCampaignContinue()
+{
+	gxTestCampaignMenus();
+	static const char *const campaign = getenv( "GX_TEST_CAMPAIGN_CONTINUE" );
+	static Int step = -1;
+	static Int waited = 0;
+	if( campaign == nullptr || step > 2 || TheShell == nullptr || TheShell->top() == nullptr || TheGameLogic->isLoadingMap() )
+		return;
+	if( step == -1 )
+	{
+		if( TheGlobalData->m_headless )
+		{
+			TheShell->top()->setInit( gxTestMenuInit );
+			TheShell->top()->hide( TRUE );	// a dummy layout has no shutdown to answer the push below
+			TheShell->top()->runInit( nullptr );
+		}
+		step = 0;
+	}
+	else if( step == 0 && TheGameLogic->isInShellGame() && TheGameLogic->getFrame() > 30 )
+	{
+		TheGameLogic->clearGameData( FALSE );
+		if( !gxTestSetCampaign( campaign ) )
+		{
+			fprintf( stderr, "[GXCAMPAIGN] no campaign %s\n", campaign );
+			step = 3;
+			return;
+		}
+		// The first mission is won: on to the next one, and the save the score screen makes there (finishSinglePlayerInit).
+		if( getenv( "GX_TEST_CAMPAIGN_RETRY" ) == nullptr )
+			TheCampaignManager->gotoNextMission();
+		if( getenv( "GX_TEST_CAMPAIGN_SAVE" ) != nullptr )
+			presentSaveResult( TheGameState->missionSave() );
+		TheShell->push( TheGlobalData->m_headless ? "Menus/BlankWindow.wnd" : "Menus/ScoreScreen.wnd" );
+		step = 1;
+	}
+	else if( step == 1 && TheShell->top()->getFilename().compareNoCase( "Menus/MainMenu.wnd" ) != 0 )
+	{
+		fprintf( stderr, "[GXCAMPAIGN] continue: campaign=%s next=%s\n", campaign, TheCampaignManager->getCurrentMap().str() );
+		startNextCampaignGame();
+		step = 2;
+	}
+	else if( step == 2 && ( ( TheGameLogic->isInGame() && TheGameLogic->getFrame() > 30 ) || ++waited > 3000 ) )
+	{
+		gxTestCampaignReport();
+		step = 3;
+	}
+	fflush( stderr );
+}
+#endif
+
 void ScoreScreenEnableControls(Bool enable)
 {
 	// if we are using the button, do the enable thing.

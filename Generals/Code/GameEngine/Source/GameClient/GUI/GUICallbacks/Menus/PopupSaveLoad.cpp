@@ -81,6 +81,7 @@ static GameWindow *overwriteConfirm = nullptr;
 static GameWindow *loadConfirm = nullptr;
 static GameWindow *saveDesc = nullptr;
 static GameWindow *listboxGames = nullptr;
+static UnsignedInt s_shownSerial = 0;	// GeneralsX: the save list listboxGames shows (GameState::getSaveListSerial)
 static GameWindow *editDesc = nullptr;
 static GameWindow *deleteConfirm = nullptr;
 
@@ -94,6 +95,15 @@ static Bool isShuttingDown = false;
 // PUBLIC FUNCTIONS ///////////////////////////////////////////////////////////////////////////////
 extern Bool DontShowMainMenu; //KRIS
 extern Bool ReplayWasPressed;
+// ------------------------------------------------------------------------------------------------
+/** GeneralsX: Fill the listbox with the saves on disk and remember which list its rows belong to. */
+// ------------------------------------------------------------------------------------------------
+static void showSaveList()
+{
+	TheGameState->populateSaveGameListbox( listboxGames, currentLayoutType );
+	s_shownSerial = TheGameState->getSaveListSerial();
+}
+
 // ------------------------------------------------------------------------------------------------
 /** Given the current layout and selection in the game listbox, update the main save/load
 	* menu buttons to be enabled or disabled */
@@ -176,7 +186,7 @@ void SaveLoadMenuInit( WindowLayout *layout, void *userData )
 	DEBUG_ASSERTCRASH( listboxGames != nullptr, ("SaveLoadMenuInit - Unable to find games listbox") );
 
 	// populate the listbox with the save games on disk
-	TheGameState->populateSaveGameListbox( listboxGames, currentLayoutType );
+	showSaveList();
 
 	// update the availability of the menu buttons
 	updateMenuActions();
@@ -239,7 +249,7 @@ void SaveLoadMenuFullScreenInit( WindowLayout *layout, void *userData )
 	DEBUG_ASSERTCRASH( listboxGames != nullptr, ("SaveLoadMenuInit - Unable to find games listbox") );
 
 	// populate the listbox with the save games on disk
-	TheGameState->populateSaveGameListbox( listboxGames, currentLayoutType );
+	showSaveList();
 
 	// update the availability of the menu buttons
 	updateMenuActions();
@@ -368,6 +378,16 @@ static AvailableGameInfo *getSelectedSaveFileInfo( GameWindow *window )
 	AvailableGameInfo *selectedGameInfo;
 	selectedGameInfo = (AvailableGameInfo *)GadgetListBoxGetItemData( listboxGames, selected );
 
+	// GeneralsX: A row can outlive its record: an engine reset or the Debug menu's own save list frees them all, and a new
+	// record can take the same address. Show the saves again and let the player pick from those.
+	if( selectedGameInfo != nullptr && s_shownSerial != TheGameState->getSaveListSerial() )
+	{
+		fprintf( stderr, "[SAVELOAD] the save list was out of date; shown again\n" );
+		showSaveList();
+		updateMenuActions();
+		return nullptr;
+	}
+
 	return selectedGameInfo;
 
 }
@@ -388,15 +408,16 @@ static void doLoadGame()
 	{
 		// get selected game info
 		AvailableGameInfo *selectedGameInfo = getSelectedSaveFileInfo( listboxGames );
-		DEBUG_ASSERTCRASH( selectedGameInfo, ("doLoadGame: No selected game info found") );
 		// GeneralsX: Avoid null dereference on inconsistent list selection states.
 		if( selectedGameInfo == nullptr )
 			return;
+		// GeneralsX: And a copy, taken before the gate and the teardown below: either can free the record.
+		const AvailableGameInfo gameInfo = *selectedGameInfo;
 
 		// GeneralsX: before anything is torn down; see SaveLoadFeedback.cpp. The menu
 		// closes only once the gate lets the load through: a refusal, a stopped crash or a No leaves the
 		// player on the menu they were on, not on a hidden one.
-		if( gateSaveLoad( selectedGameInfo->filename, doLoadGame ) )
+		if( gateSaveLoad( gameInfo.filename, doLoadGame ) )
 			return;
 		closeSaveMenu( parent );
 
@@ -416,12 +437,12 @@ static void doLoadGame()
 		}
 
 		//
-		// load game, note the *copy* of the selected game info is passed here because we will
+		// load game, note a *copy* of the selected game info is passed here because we will
 		// loose these allocated user data pointers attached as listbox item data when the
 		// engine resets
 		//
-		filename = selectedGameInfo->filename;
-		result = TheGameState->loadGame( *selectedGameInfo );
+		filename = gameInfo.filename;
+		result = TheGameState->loadGame( gameInfo );
 	}
 
 	presentLoadResult( result, filename );
@@ -617,7 +638,10 @@ WindowMsgHandledType SaveLoadMenuSystem( GameWindow *window, UnsignedInt msg,
 													 currentLayoutType) );
 
 				// get save file info
+				const UnsignedInt shownSerial = s_shownSerial;
 				AvailableGameInfo *selectedGameInfo = getSelectedSaveFileInfo( window );
+				if( shownSerial != s_shownSerial )
+					break;	// GeneralsX: the list was out of date and is shown again: no choice was made, not "new game"
 
 				// if there is no file info, this is a new game
 				if( selectedGameInfo == nullptr )
@@ -710,19 +734,18 @@ WindowMsgHandledType SaveLoadMenuSystem( GameWindow *window, UnsignedInt msg,
 				{
 
 					// which item is selected in the game listbox
-					Int selected;
-					GadgetListBoxGetSelected( listboxGames, &selected );
-					AvailableGameInfo *selectedGameInfo;
-					selectedGameInfo = (AvailableGameInfo *)GadgetListBoxGetItemData( listboxGames, selected );
+					AvailableGameInfo *selectedGameInfo = getSelectedSaveFileInfo( listboxGames );
+					if( selectedGameInfo != nullptr )
+					{
+						// construct path to filename
+						AsciiString filepath = TheGameState->getFilePathInSaveDirectory(selectedGameInfo->filename);
 
-					// construct path to filename
-					AsciiString filepath = TheGameState->getFilePathInSaveDirectory(selectedGameInfo->filename);
+						// delete the file
+						DeleteFile( filepath.str() );
 
-					// delete the file
-					DeleteFile( filepath.str() );
-
-					// repopulate the listbox
-					TheGameState->populateSaveGameListbox( listboxGames, currentLayoutType );
+						// repopulate the listbox
+						showSaveList();
+					}
 
 				}
 
@@ -756,13 +779,16 @@ WindowMsgHandledType SaveLoadMenuSystem( GameWindow *window, UnsignedInt msg,
 //					saveDesc->winHide( FALSE );
 
 					// get save game info for the currently selected game in the listbox
-					Int selected;
-					GadgetListBoxGetSelected( listboxGames, &selected );
-
-					// get the item data of the selection
-					AvailableGameInfo *selectedGameInfo;
-					selectedGameInfo = (AvailableGameInfo *)GadgetListBoxGetItemData( listboxGames, selected );
-					DEBUG_ASSERTCRASH( selectedGameInfo, ("SaveLoadMenuSystem: Internal error, listbox entry to overwrite game has no item data set into listbox element") );
+					const AvailableGameInfo *selectedGameInfo = getSelectedSaveFileInfo( listboxGames );
+					if( selectedGameInfo == nullptr )
+					{
+						// GeneralsX: the list was refreshed: nothing is overwritten, the player picks again
+						listboxGames->winEnable( TRUE );
+						buttonFrame->winEnable( TRUE );
+						updateMenuActions();
+						break;
+					}
+					const AvailableGameInfo overwritten = *selectedGameInfo;
 
 					// enable the listbox of games
 					//GameWindow *listboxGames = TheWindowManager->winGetWindowFromId( parent, NAMEKEY( "PopupSaveLoad.wnd:ListboxGames" ) );
@@ -790,8 +816,8 @@ WindowMsgHandledType SaveLoadMenuSystem( GameWindow *window, UnsignedInt msg,
 
 					// save the game
 					AsciiString filename;
-					filename = selectedGameInfo->filename;
-					presentSaveResult( TheGameState->saveGame( filename, selectedGameInfo->saveGameInfo.description, fileType ) );
+					filename = overwritten.filename;
+					presentSaveResult( TheGameState->saveGame( filename, overwritten.saveGameInfo.description, fileType ) );
 
 /*
 					// set the description text entry field to default value

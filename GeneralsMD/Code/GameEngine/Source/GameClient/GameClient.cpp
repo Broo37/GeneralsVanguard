@@ -140,6 +140,9 @@
 // GeneralsX: The replay strip (InGameUI.cpp, GXReplayStrip.inl): its clicks, and the seek that runs between frames.
 extern GameMessageTranslator *gxNewReplayStripTranslator();
 extern void gxReplayStripUpdate();
+#if defined(GX_TEST_INSTRUMENTS)
+extern void gxTestCampaignContinue();	// ScoreScreen.cpp
+#endif
 #include "../../GameEngineDevice/Include/W3DDevice/GameClient/Module/W3DModelDraw.h"	// preloadAssets: the models of a template
 #include "Common/RandomValue.h"	// [GXPRELOAD]: the random streams' state
 
@@ -2128,6 +2131,7 @@ static void gxTestRevealScript()
 // pwlaspc / pwvanpc: the Laser general's / the vanilla Particle Cannon row; uplink / plants spawn a finished Laser uplink /
 // three power plants for the target.
 // kells / stshow / sthide / stprobe: Reveal stealth's test; srebs / sting / look its picture run (11/2026, below).
+// apset / approbe: the attack priority save/load test (TSH #3780, below).
 // GeneralsX: a point in player's base: its first structure (lowest id), moved `toward` the map centre.
 static Bool gxTestBasePoint(const Player *player, Real toward, Coord3D &out)
 {
@@ -2395,6 +2399,42 @@ static void gxTestCheatScript()
 		AsciiString name;
 		name.format("player%s", s_target[step]);
 		target = ThePlayerList->findPlayerWithNameKey(NAMEKEY(name));
+	}
+	// GeneralsX: ATTACK PRIORITY SURVIVES A SAVE AND A LOAD (TSH #3780): apset does what a map script does -
+	// SET_ATTACK_PRIORITY_THING creates the set TestPrioritySet, TEAM_APPLY_ATTACK_PRIORITY_SET hands it to the target's
+	// default team - straight through the script engine, so it belongs in a solo host only (no other peer runs it).
+	// approbe counts the target's living objects that have an AI by the set it holds: set = TestPrioritySet, other = any else.
+	if (target != nullptr && strcmp(order, "apset") == 0)
+	{
+		ScriptAction *define = newInstance(ScriptAction)(ScriptAction::SET_ATTACK_PRIORITY_THING);
+		define->getParameter(0)->friend_setString("TestPrioritySet");
+		define->getParameter(1)->friend_setString("AmericaVehicleHumvee");
+		define->getParameter(2)->friend_setInt(5);
+		ScriptAction *apply = newInstance(ScriptAction)(ScriptAction::TEAM_APPLY_ATTACK_PRIORITY_SET);
+		apply->getParameter(0)->friend_setString(THIS_TEAM);
+		apply->getParameter(1)->friend_setString("TestPrioritySet");
+		define->setNextAction(apply);
+		TheScriptEngine->friend_executeAction(define, ThePlayerList->getNthPlayer(target->getPlayerIndex())->getDefaultTeam());
+		deleteInstance(define);	// and the action linked to it
+		fprintf(stderr, "[GXCHEATSCRIPT] step %d frame %u apset p%d\n", step, (unsigned)frame, (Int)target->getPlayerIndex());
+		fflush(stderr);
+		return;
+	}
+	if (target != nullptr && strcmp(order, "approbe") == 0)
+	{
+		Int n = 0, set = 0;
+		for (Object *o = TheGameLogic->getFirstObject(); o != nullptr; o = o->getNextObject())
+		{
+			if (o->isEffectivelyDead() || o->getControllingPlayer() != target || o->getAI() == nullptr)
+				continue;
+			++n;
+			const AttackPriorityInfo *info = o->getAI()->getAttackInfo();
+			set += (info != nullptr && info->getName() == "TestPrioritySet") ? 1 : 0;
+		}
+		fprintf(stderr, "[GXCHEATSCRIPT] step %d frame %u attack p%d n=%d set=%d other=%d\n", step, (unsigned)frame,
+			(Int)target->getPlayerIndex(), n, set, n - set);
+		fflush(stderr);
+		return;
 	}
 	// GeneralsX: REVEAL STEALTH (MSG_GX_CHEAT_REVEAL_STEALTH): stshow / sthide order it for the target;
 	// kells spawns 7 Jarmen Kells (innate stealth) for the target at its own first structure; stprobe prints, for the target's
@@ -3895,6 +3935,7 @@ void GameClient::update()
 	gxTelTestInputScript();
 	gxTestCheatScript();
 	gxTestProRulesTrigger();	// GeneralsX: GX_TEST_PRO_RULES_TRIGGER, Pro Rules held in a match
+	gxTestCampaignContinue();	// GX_TEST_CAMPAIGN_CONTINUE (ScoreScreen.cpp)
 	DebugMenuTestScript();	// GeneralsX: GX_TEST_POWERPAL, the Powers tab's picture driver (DebugMenu.cpp)
 	gxTestReforged();	// before gxTestSaveAtFrame below: a save at the same frame sees its t2 orphan
 #endif

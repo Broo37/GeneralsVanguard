@@ -221,6 +221,7 @@ static void restartMissionMenu()
 	// display's refresh rate or unlimited, that argument became a render cap again.
 	Int fps = TheFramePacer->isLogicTimeScaleEnabled() ? TheFramePacer->getLogicTimeScaleFps() : (Int)LOGICFRAMES_PER_SECOND;
 
+	const Bool soloMap = TheInGameUI->isSoloMapFromSkirmish();	// GeneralsX: clearGameData's reset forgets it
 	TheGameLogic->clearGameData(FALSE);
 	TheGameEngine->setQuitting(FALSE);
 
@@ -237,6 +238,7 @@ static void restartMissionMenu()
 		msg->appendIntegerArgument(diff);
 		msg->appendIntegerArgument(rankPointsStartedWith);
 		msg->appendIntegerArgument(fps);
+		TheInGameUI->setSoloMapFromSkirmish(soloMap);
 		DEBUG_LOG(("Restarting game mode %d, Diff=%d, RankPoints=%d", gameMode,
 																																		TheScriptEngine->getGlobalDifficulty(),
 																																		rankPointsStartedWith)

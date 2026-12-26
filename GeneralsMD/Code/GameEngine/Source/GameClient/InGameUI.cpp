@@ -241,31 +241,9 @@ static UnicodeString shortArmyName(const AsciiString &templateName, const Unicod
 	return fallback;
 }
 
-static UnicodeString formatGroupedValue(UnsignedInt amount)
+static UnicodeString formatGroupedValue(long long amount)
 {
-	WideChar digits[24];
-	Int n = 0;
-	if (amount == 0)
-		digits[n++] = L'0';
-	while (amount > 0 && n < 20)
-	{
-		digits[n++] = (WideChar)(L'0' + (amount % 10));
-		amount /= 10;
-	}
-
-	WideChar out[32];
-	Int o = 0;
-	for (Int i = n - 1; i >= 0 && o < 30; --i)
-	{
-		out[o++] = digits[i];
-		if (i > 0 && (i % 3) == 0)
-			out[o++] = L',';
-	}
-	out[o] = 0;
-
-	UnicodeString result;
-	result.set(out);
-	return result;
+	return UnicodeString(GXSpectatorHud::groupedAmount(amount).c_str());
 }
 
 static UnicodeString formatIncomeValue(UnsignedInt cashPerMin)
@@ -1574,7 +1552,7 @@ InGameUI::PlayerInfoList::LastValues::LastValues()
 {
 	for (Int column = 0; column < ARRAY_SIZE(values); ++column)
 	{
-		std::fill(values[column], values[column] + ARRAY_SIZE(values[column]), ~0u);
+		std::fill(values[column], values[column] + ARRAY_SIZE(values[column]), (Int64)-1);	// never equal to an UnsignedInt
 	}
 }
 
@@ -1696,6 +1674,7 @@ InGameUI::InGameUI()
 	// preference - what you normally see is decided by the per-readout font sizes in Options.ini,
 	// and a hide that survived a restart would look exactly like those preferences being lost.
 	m_hudOverlayHidden = FALSE;
+	m_soloMapFromSkirmish = FALSE;
 
 	// TheSuperHackers @info the default font, size and positions of the various counters were chosen based on GenTools implementation
 	m_networkLatencyString = nullptr;
@@ -3406,6 +3385,7 @@ void InGameUI::reset()
 		s_maxSelectCountKept = FALSE;
 	}
 	m_isQuitMenuVisible = FALSE;
+	m_soloMapFromSkirmish = FALSE;
 	m_inputEnabled = true;
 	gxSubtitleReset();	// GeneralsX: a line said in the match that is ending is not this one's
 	gxPhotoReset();		// GeneralsX: photo mode ends with the match
@@ -9294,7 +9274,7 @@ void InGameUI::drawPlayerInfoList()
 			if (column == PlayerInfoList::ValueType_Army)
 				continue;
 
-			UnsignedInt &lastValue = m_playerInfoList.lastValues.values[column][row];
+			Int64 &lastValue = m_playerInfoList.lastValues.values[column][row];
 			if (lastValue != currentValues[column])
 			{
 				if (column == PlayerInfoList::ValueType_Team
@@ -9330,7 +9310,7 @@ void InGameUI::drawPlayerInfoList()
 				}
 				else
 				{
-					playerInfoListValue.format(L"%u", currentValues[column]);
+					playerInfoListValue.format(L"%d", (Int)currentValues[column]);		// XP and science points are Ints: a script can take XP below zero
 				}
 				m_playerInfoList.values[column][row]->setText(playerInfoListValue);
 				lastValue = currentValues[column];

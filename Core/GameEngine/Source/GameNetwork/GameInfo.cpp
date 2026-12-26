@@ -53,6 +53,7 @@
 #include "Common/GXAdminOrder.h"	// the AD= keys' base64url spelling
 #include "Common/OptionPreferences.h"
 #include "GameNetwork/GXAiColours.h"
+#include "GameNetwork/GXDeviceRule.h"	// GeneralsX: the devices a room refuses (DR=)
 #include "GameNetwork/GXStartSetup.h"
 
 
@@ -359,6 +360,7 @@ void GameInfo::reset()
 	setGxHostKey( nullptr );
 	m_gxProRules = 0;
 	m_legacyObserverLayout = FALSE;
+	m_gxDevicesRefused = 0;
 	m_gxAiColours = GXAiColours::MODE_ALL;
 
 	for (Int i=0; i<MAX_SLOTS; ++i)
@@ -1317,6 +1319,18 @@ static AsciiString buildGameInfoAsciiString(const GameInfo& game, const AsciiStr
 	}
 #endif
 
+	// GeneralsX: The devices this room refuses (GXDeviceRule.h), "DR=<hex>", ONLY while it refuses some and never in a replay: it says who
+	// may knock, not how the match runs. A build without the field refuses the whole string, as it does for PR= and HX=: it does not
+	// list the lobby on a LAN, and dialling it ends in a time-out instead of "another version" (device-switch-engine-test.sh, case
+	// old). It could not have joined either way (another SimID). 12 bytes at most, in LANAPI.h's announce budget.
+	char drValue[GXDeviceRule::WIRE_MAX];
+	if (!forReplayFile && GXDeviceRule::format(game.getGxDevicesRefused(), drValue, sizeof(drValue)) > 0)
+	{
+		AsciiString drField;
+		drField.format("DR=%s;", drValue);
+		optionsString.concat(drField);
+	}
+
 	// GeneralsX: M1 step 2b: the host's map.ini/solo.ini hash, written ONLY when the map has
 	// one - a stock-map lobby's string is byte-for-byte what it was. A build without the field refuses the whole string
 	// on the unknown key, so it never sees such a lobby and cannot join it and run other rules.
@@ -1627,6 +1641,8 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 	Bool hostCheats = FALSE;	// absent HX means no host cheats, likewise
 	UnsignedInt proRules = 0;	// absent PR means no Pro Rules, likewise
 	Bool sawProRules = FALSE; (void)sawProRules;	// GeneralsX: read only by the PR= arm (not in the base game), whose MSVC build rejects an unread local (C4189); same line, so __LINE__ below keeps its value
+	UnsignedInt devicesRefused = 0;	// absent DR means every device may join, likewise
+	Bool sawDevices = FALSE;
 	unsigned char hostKey[32];
 	memset(hostKey, 0, sizeof(hostKey));
 	unsigned char adminKeys[MAX_SLOTS][32];
@@ -1904,6 +1920,18 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 			sawProRules = TRUE;
 		}
 #endif
+		// GeneralsX: The devices this room refuses. Once and well spelled, or the string is refused; a bit this build does not know is kept
+		// and ignored - unlike a Pro Rule it changes nothing in the match, and the host is the one who decides.
+		else if (key.compare("DR") == 0)
+		{
+			if (sawDevices || !GXDeviceRule::parse(val.str(), val.getLength(), &devicesRefused))
+			{
+				optionsOk = false;
+				DEBUG_LOG(("ParseAsciiStringToGameInfo - bad devices field '%s', quitting", val.str()));
+				break;
+			}
+			sawDevices = TRUE;
+		}
 		else if (key.getLength() == 1 && *key.str() == slotListID)
 		{
 			sawSlotlist = true;
@@ -2373,6 +2401,7 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 		game->setGxHostCheats(hostCheats);
 		game->setGxHostKey(hostCheats ? hostKey : nullptr);
 		game->setGxProRules(proRules);
+		game->setGxDevicesRefused(devicesRefused);
 		game->clearGxAdmin();
 		game->setGxAdminMask(adminMask);
 		for (Int i = 0; i < MAX_SLOTS; ++i)

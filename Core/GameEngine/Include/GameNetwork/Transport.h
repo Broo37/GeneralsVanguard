@@ -351,6 +351,9 @@ public:
 		// name-matches that exact field (relayHostIsFriend). Packing "lobby (host)" into it would
 		// have cost nothing on the wire and broken the filter for every friend.
 		char lobbyName[GX_LOBBY_NAME_MAX];
+		// GeneralsX: GXDeviceRule bits, the devices the room refuses, taken off `name` (GXDeviceRule::takeListedSuffix), so
+		// `name` stays the host's exact name for the friends filter above.
+		UnsignedInt devicesRefused;
 	};
 	static const Int MAX_RELAY_LISTINGS = 32;
 

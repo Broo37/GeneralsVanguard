@@ -167,10 +167,12 @@ WindowMsgHandledType GadgetCheckBoxInput( GameWindow *window, UnsignedInt msg,
 			// Need to be specially marked to care about right mouse events
 			if( BitIsSet( instData->getState(), WIN_STATE_SELECTED ) )
 			{
+				// GeneralsX: Clear the tick, THEN tell the screen. The other way round a screen that puts
+				// the tick back (LanGameOptionsMenu: Host Cheats, the device switch) saw it still set and did nothing, and the box
+				// then read off while the setting was on.
+				BitClear( instData->m_state, WIN_STATE_SELECTED );
 				TheWindowManager->winSendSystemMsg( instData->getOwner(), GBM_SELECTED_RIGHT,
 																						(WindowMsgData)window, mData1 );
-
-				BitClear( instData->m_state, WIN_STATE_SELECTED );
 			}
 			else
 			{

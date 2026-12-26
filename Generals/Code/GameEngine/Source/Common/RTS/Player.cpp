@@ -1378,6 +1378,18 @@ static void doFindExistingObjectWithThingTemplate( Object *obj, void *userData )
 }
 
 //-------------------------------------------------------------------------------------------------
+// Iterator function
+// doFindSpecialPowerSourceObject over the player's natural command centres only (doFindCommandCenter's test).
+//-------------------------------------------------------------------------------------------------
+static void doFindNaturalCommandCenterPowerSource( Object *obj, void *userData )
+{
+	PlayerObjectFindInfo* info = (PlayerObjectFindInfo*)userData;
+
+	if( obj->isKindOf( KINDOF_COMMANDCENTER ) && obj->getTemplate()->getDefaultOwningSide() == info->player->getSide() )
+		doFindSpecialPowerSourceObject( obj, userData );
+}
+
+//-------------------------------------------------------------------------------------------------
 Object* Player::findNaturalCommandCenter()
 {
 	PlayerObjectFindInfo info;
@@ -1395,6 +1407,18 @@ Object* Player::findMostReadyShortcutSpecialPowerOfType( SpecialPowerType spType
 	info.obj = nullptr;
 	info.spType = spType;
 	info.lowestReadyFrame = 0xffffffff;
+
+	// TheSuperHackers @info Cargo planes also carry the command center special powers, so the command center takes precedence.
+	Object* commandCenter = findNaturalCommandCenter();
+	if( commandCenter == nullptr || commandCenter->hasSpecialPower( spType ) )
+	{
+		// GeneralsX: The most ready of the player's natural command centres, not the first one found:
+		// with two, the first may be disabled (ranked last by the scan) or dying (skipped by it) while the other can fire
+		// No natural command centre: nothing, as upstream.
+		iterateObjects( doFindNaturalCommandCenterPowerSource, &info );
+		return info.obj;
+	}
+
 	iterateObjects( doFindSpecialPowerSourceObject, &info );
 	return info.obj;
 }

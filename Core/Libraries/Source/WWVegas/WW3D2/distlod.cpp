@@ -123,7 +123,7 @@ RenderObjClass * DistLODPrototypeClass::Create()
 	for (i=0; i<count; i++) {
 		robj[i]->Release_Ref();
 	}
-	free(name);
+	delete [] name;	// nstrdup allocates with new[]
 
 	return hlod;
 }

@@ -140,6 +140,7 @@ public:
 
 	WindowLayout *findScreenByFilename( AsciiString filename );		///< find screen
 	Bool isShellActive() { return m_isShellActive; }  ///<	Returns true if the shell is active
+	Bool isPushPending() const { return m_pendingPush; }	///< GeneralsX: a screen is being laid over the top one, which stays on the stack, hidden
 
 	void registerWithAnimateManager( GameWindow *win, AnimTypes animType, Bool needsToFinish, UnsignedInt delayMS = 0);
 	Bool isAnimFinished();

@@ -473,7 +473,7 @@ void TunnelTracker::xfer( Xfer *xfer )
 	else
 	{
 
-		for( UnsignedShort i = 0; i < m_containListSize; ++i )
+		for( Int i = 0; i < m_containListSize; ++i )
 		{
 
 			xfer->xferObjectID( &objectID );

@@ -28,6 +28,7 @@
 
 #pragma once
 
+#include "GameNetwork/GXDeviceRule.h"	// GeneralsX: which devices a room takes
 #include "GameNetwork/GameInfo.h"
 #include "GameNetwork/LANPlayer.h"
 
@@ -168,6 +169,9 @@ private:
 	UnicodeString m_gameName;														///< Game name.  @todo: are game names based off of host player names?
 	Bool m_isDirectConnect;															///< Is this game a direct connect game, or a LAN game?
 };
+
+/// GeneralsX: a device-switch string (GXDeviceRule.h) in the game's language; a .csf label of that name wins.
+UnicodeString gxDeviceText( GXDeviceRule::Text id );
 
 void LANDisplayGameList( GameWindow *gameListbox, LANGameInfo *gameList );	///< Displays the list of games in a listbox, preserving selections
 void LANEnableStartButton(Bool enabled);

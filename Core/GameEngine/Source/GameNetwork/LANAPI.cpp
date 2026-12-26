@@ -179,6 +179,7 @@ LANAPI::LANAPI() : m_transport(nullptr)
 	memset(&m_lastStartMsg, 0, sizeof(m_lastStartMsg));
 	m_lastStartValid = FALSE;
 	m_startNonceCounter = 0;
+	m_seatMissingSince = 0;
 	m_lastStartNonceProcessed = 0;
 	memset(m_seatSetupIP, 0, sizeof(m_seatSetupIP));
 	memset(m_seatSetupHash, 0, sizeof(m_seatSetupHash));
@@ -320,6 +321,7 @@ void LANAPI::init()
 	m_gameStartBurstLeft = 0;
 	m_gameStartBurstNext = 0;
 	m_lastStartValid = FALSE;
+	m_seatMissingSince = 0;
 	m_lastStartNonceProcessed = 0;
 	memset(m_seatSetupIP, 0, sizeof(m_seatSetupIP));
 	m_roomId = 0;
@@ -421,6 +423,18 @@ void LANAPI::reset()
 	// so nothing calls this behind our back at match start. Verified before adding the call:
 	// clearing an adopted pair during a match would be a real defect.
 	GXHostCamera::clearHostLimits();
+}
+
+// GeneralsX: Nothing else ends a LANGameInfo: its in-progress mark outlived the match, and while it stands
+// handleGameAnnounce ignores every host, so the first join after a match (same host, same relay room, same TheLAN) timed out.
+// The LAN lobby never saw this because its Init calls reset(); the Online lobby must keep its place in the relay room.
+void LANAPI::forgetFinishedGame()
+{
+	if (m_currentGame == nullptr || !m_currentGame->isGameInProgress())
+		return;
+	const UnsignedInt localIP = m_localIP;
+	reset();
+	m_localIP = localIP;
 }
 
 // Send the bytes the message needs, not sizeof the whole union (see g_lanLegacyOptionsLength in LANAPI.h):
@@ -1263,6 +1277,14 @@ void LANAPI::sendJoinRequest( UnsignedInt gameIP, UnsignedInt destIP )
 	msg.GameToJoin.buildTag   = BUILDKIND_WIRE_TAG;
 	msg.GameToJoin.buildFlags = gxLocalBuildKind();
 
+	// GeneralsX: Which kind of device this is, for the host's "Allow Android players" switch (GXDeviceRule.h).
+	msg.GameToJoin.platTag = GXDeviceRule::WIRE_TAG;
+	GXDeviceRule::writeWire( GXDeviceRule::localPlatform(), msg.GameToJoin.plat );
+#if defined(GX_TEST_INSTRUMENTS)
+	if (getenv("GX_TEST_NO_PLATFORM") != nullptr)	// device-switch-engine-test.sh: a joiner from before the field
+		msg.GameToJoin.platTag = 0;
+#endif
+
 	// GeneralsX: Declare OUR camera height limits to the host. Nobody
 	// adopts these - the host's pair governs the lobby, not ours - so this is not a negotiation.
 	// It exists so the host can be told which of its players are having their own settings
@@ -1794,7 +1816,7 @@ void LANAPI::RequestAccept()
 // reassert timer in update() without re-printing the transfer notice or re-arming the burst.
 void LANAPI::sendHasMapNow()
 {
-	if (m_inLobby || !m_currentGame)
+	if (m_inLobby || !m_currentGame || m_currentGame->getLocalSlotNum() < 0)	// no seat (any more), nothing to say
 		return;
 
 	// GeneralsX: Announce the TRUTH, never the unexamined default. A fresh
@@ -1881,7 +1903,7 @@ void LANAPI::hostDropSeat( Int slot )
 
 void LANAPI::RequestHasMap()
 {
-	if (m_inLobby || !m_currentGame)
+	if (m_inLobby || !m_currentGame || m_currentGame->getLocalSlotNum() < 0)
 		return;
 
 	sendHasMapNow();
@@ -1984,7 +2006,9 @@ void LANAPI::RequestGameStart()
 	msg.GameStart.roomId = m_roomId;	// GeneralsX: which room this start is for (LANAPI.h GameStart.roomId)
 	// GeneralsX: (desync-commander-1123 H2) the setup this start is for (LANAPI.h GameStart.setupHash)
 	msg.GameStart.setupTag = STARTSETUP_WIRE_TAG;
-	msg.GameStart.setupHash = gxStartSetupHashOf(*m_currentGame);
+	// GeneralsX: with WHO sits where, as the accepts have it: a guest the host removed, who missed that, would otherwise start the
+	// match as the seat's new owner when both picked the same side, colour, team and spot (all Random, usually).
+	msg.GameStart.setupHash = gxStartRosterHashOf(*m_currentGame);
 	// GeneralsX: (lobby-start-0981f) who still lacks the map, as this host sees it (LANAPI.h GameStart.transferMask)
 	msg.GameStart.transferTag = STARTXFER_WIRE_TAG;
 	msg.GameStart.transferMask = 0;
@@ -2306,6 +2330,9 @@ void LANAPI::RequestGameOptions( AsciiString gameOptions, Bool isPublic, Unsigne
 		// (the relay keeps it as text), so no relay change: "<host> (cheats)" for as long as the lobby has them on.
 		if (m_currentGame->getGxHostCheats())
 			gameName.concat(" (cheats)");
+		// GeneralsX: Which devices the room refuses, the same way: " (no Android)" or " (Android only)". The reader takes it off the
+		// name again (Transport.cpp parseRelayGameLine), so the friends filter still sees the host's exact name.
+		gameName.concat(GXDeviceRule::listedSuffix(m_currentGame->getGxDevicesRefused()));
 
 		// Advertise the map's DISPLAY name, not its path. getMap() returns what the slot list
 		// carries - "maps\twilight flame\twilight flame.map" - and putting that in a browser row

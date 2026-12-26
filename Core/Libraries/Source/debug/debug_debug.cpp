@@ -1605,10 +1605,11 @@ void Debug::ExecCommand(const char *cmdstart, const char *cmdend)
     AddOutput("\n",1);
 
     // command group known?
-    for (CmdInterfaceListEntry *cur=firstCmdGroup;cur;cur=cur->next)
-      if (strcmp(curCommandGroup,cur->group) == 0)
+    CmdInterfaceListEntry *group=firstCmdGroup;
+    for (;group;group=group->next)
+      if (strcmp(curCommandGroup,group->group) == 0)
         break;
-    if (!cur)
+    if (!group)
     {
       // nope, show error message
       (*this) << "Unknown command group " << curCommandGroup;
@@ -1620,18 +1621,19 @@ void Debug::ExecCommand(const char *cmdstart, const char *cmdend)
       // must have command...
 
       // search for a matching command handler
-      for (CmdInterfaceListEntry *cur=firstCmdGroup;cur;cur=cur->next)
+      CmdInterfaceListEntry *handler=firstCmdGroup;
+      for (;handler;handler=handler->next)
       {
-        if (strcmp(curCommandGroup,cur->group) != 0)
+        if (strcmp(curCommandGroup,handler->group) != 0)
           continue;
 
-        bool doneCommand=cur->cmdif->Execute(*this,p,mode,numParts-1,parts+1);
+        bool doneCommand=handler->cmdif->Execute(*this,p,mode,numParts-1,parts+1);
         if (doneCommand&&(strcmp(p,"help") != 0||numParts>1))
           break;
       }
 
       // display error message if command not found, break away
-      if (!cur&&mode==DebugCmdInterface::CommandMode::Normal)
+      if (!handler&&mode==DebugCmdInterface::CommandMode::Normal)
       {
         if (strcmp(p,"help") != 0)
           operator<<("Unknown command");

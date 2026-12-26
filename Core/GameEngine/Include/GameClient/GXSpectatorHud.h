@@ -93,8 +93,8 @@ struct Settings
 	bool hideDead;					///< hide Dead and Left players from the bar and the board
 	bool playerStrip;				///< PlayerShowStrip: while playing, the economy line on the command bar
 	bool playerTabBoard;		///< PlayerShowTabBoard: while playing, Tab holds the player board (0 = Tab stays Diplomacy)
-	bool playerSoloMaps;		///< PlayerHudInSoloMaps: the player look in a single-player map too (playerLookGame). Off unless the
-													///< player writes it: no panel has a row for it, so writeSettings leaves that line alone
+	bool soloMaps;					///< PlayerHudInSoloMaps: the player look in a solo map started from the Skirmish menu too. Off by default;
+													///< does nothing without SpectatorUI=generalsx, which stays the one switch
 	int minimapSize;				///< SpectatorMinimapSize: MinimapSize
 	// The player's picture look. A launcher writes these four; no panel has a row for them, so writeSettings leaves
 	// their lines alone, and without them the row is Vanguard's own.
@@ -106,7 +106,7 @@ struct Settings
 	bool playerTheme;				///< PlayerHudTheme: the bar wears the player's faction colour, and the economy row ends
 													///< in a plate with the faction crest, the general's badge and name
 	Settings() : generalsx( false ), opacity( OPACITY_DEFAULT ), hideDead( false ), playerStrip( true ), playerTabBoard( true ),
-		playerSoloMaps( false ), minimapSize( MINIMAP_MEDIUM ), playerIcons( false ), playerPowerBar( POWERBAR_OLD ), playerPicture( 0 ), playerSymbolTest( false ),
+		soloMaps( false ), minimapSize( MINIMAP_MEDIUM ), playerIcons( false ), playerPowerBar( POWERBAR_OLD ), playerPicture( 0 ), playerSymbolTest( false ),
 		playerTheme( false )
 	{
 		for (int i = 0; i < SHOW_COUNT; ++i)
@@ -182,8 +182,8 @@ inline Settings parseSettings( const std::string &iniText )
 				s.playerStrip = parseIntOr( value, s.playerStrip ? 1 : 0 ) != 0;
 			else if (equalsNoCase( key, "PlayerShowTabBoard" ))
 				s.playerTabBoard = parseIntOr( value, s.playerTabBoard ? 1 : 0 ) != 0;
-			else if (equalsNoCase( key, "PlayerHudInSoloMaps" ))
-				s.playerSoloMaps = parseIntOr( value, s.playerSoloMaps ? 1 : 0 ) != 0;
+			else if (equalsNoCase( key, "PlayerHudInSoloMaps" ))		// typed by hand, so "yes" too; writeSettings leaves the line alone
+				s.soloMaps = equalsNoCase( value, "yes" ) || parseIntOr( value, 0 ) != 0;
 			else if (equalsNoCase( key, "PlayerHudIcons" ))
 				s.playerIcons = parseIntOr( value, s.playerIcons ? 1 : 0 ) != 0;
 			else if (equalsNoCase( key, "PlayerPowerBar" ))
@@ -605,12 +605,12 @@ inline int nextLevelXP( const int *needed, int levelCount, int rank )
 // ---------------------------------------------------------------------------------------------------------------------
 enum Mode { MODE_LEGACY, MODE_SPECTATOR, MODE_PLAYER };
 
-/// Whether this game may wear the player look: a skirmish, LAN or online game, and - only for a player who asked for it
-/// (soloMapsWanted) - a single-player map started on its own from the Skirmish menu. Never a campaign or challenge mission,
-/// whose scripts hide and force parts of the bar themselves.
-inline bool playerLookGame( bool versusGame, bool soloMap, bool soloMapsWanted )
+/// The games whose player gets the player look (decideMode's versusGame). A versus game always. A one-start-spot map started
+/// from the Skirmish menu runs as GAME_SINGLE_PLAYER, exactly like the Campaign and the Generals Challenge, so it needs the
+/// player's own switch (PlayerHudInSoloMaps) AND that it is no mission of a campaign (GXSpectatorHud.inl, soloMap).
+inline bool playerLookGame( bool versusGame, bool soloMaps, bool singlePlayerGame, bool noCampaign )
 {
-	return versusGame || (soloMap && soloMapsWanted);
+	return versusGame || (soloMaps && singlePlayerGame && noCampaign);
 }
 
 /// generalsx: the one switch. viewerMaySeeFeed: replay, observer seat or a defeated player (gxViewerMaySeeFeed).
@@ -635,11 +635,12 @@ inline Mode decideMode( bool generalsx, bool viewerMaySeeFeed, bool haveLocalPla
 ///
 /// Everything private about a player's economy and army, as ONE block: the HUD's row derives from it, a row is cleared
 /// with clearPrivate() before it is filled, and it is filled only when maySeePrivate() says so. A field added here is
-/// therefore cleared by construction. Every field is an int (the two flags too), so the block has no padding and the
+/// therefore cleared by construction. Every field is int-sized (the two flags too), so the block has no padding and the
 /// model test can compare it byte for byte with a cleared one.
 struct PrivateStats
 {
-	int cash, cpm, prod, use, xp, xpNext, rank, kills, losses, units, bldgs;
+	unsigned int cash, cpm;			///< as Money counts them: up to 4,294,967,295
+	int prod, use, xp, xpNext, rank, kills, losses, units, bldgs;
 	int grid, deficit;					///< flags: the player has a power grid / it is short
 	PrivateStats() : cash( 0 ), cpm( 0 ), prod( 0 ), use( 0 ), xp( 0 ), xpNext( 0 ), rank( 0 ), kills( 0 ), losses( 0 ),
 		units( 0 ), bldgs( 0 ), grid( 0 ), deficit( 0 ) {}
@@ -1260,12 +1261,43 @@ inline int toastStack( const unsigned *born, const unsigned *seen, int n, unsign
 /// about the same player sits next to it, or a new one moved the stack in between.
 inline int toastHitId( unsigned bornMs, int ringSlot ) { return (int)((bornMs << 2) | (unsigned)(ringSlot & 3)); }
 
-/// The money prefix before a grouped figure: "+$" / "-$" for an income, "$" for an amount
-/// else none.
-inline const wchar_t *cashPrefix( int v, bool plus, bool dollar )
+/// The one formatter of the HUD's cash, income, XP and counts: signed, 64-bit, grouped ("$4,294,967,295", "-150"). The
+/// engine's money is an UnsignedInt and a team's total a sum of them, so neither fits an int; a script can take XP below
+/// zero. `plus` is an income ("+$1,800" / "-$1,800"), `dollar` an amount ("$180,424").
+inline std::wstring groupedAmount( long long value, bool plus = false, bool dollar = false )
 {
-	return plus ? (v < 0 ? L"-$" : L"+$") : (dollar ? L"$" : L"");
+	std::wstring out = value < 0 ? L"-" : (plus ? L"+" : L"");
+	if (plus || dollar)
+		out += L'$';
+	const std::wstring digits = std::to_wstring( value < 0 ? 0ULL - (unsigned long long)value : (unsigned long long)value );
+	for (size_t i = 0; i < digits.size(); ++i)
+	{
+		if (i > 0 && (digits.size() - i) % 3 == 0)
+			out += L',';
+		out += digits[i];
+	}
+	return out;
 }
+
+/// The change key of an "XP / next" text: both numbers whole, so no two pairs share one.
+inline long long xpKey( int xp, int next ) { return (long long)(((unsigned long long)(unsigned)xp << 32) | (unsigned)next); }
+/// The change key of a team's total, which has too many digits to pack into one number: it moves when any of the three does.
+struct TeamTotalKey
+{
+	long long cash = 0, key = 0;
+	int units = 0, kills = 0;
+	long long of( long long c, int u, int k )
+	{
+		if (c != cash || u != units || k != kills)
+		{
+			cash = c;
+			units = u;
+			kills = k;
+			++key;
+		}
+		return key;
+	}
+};
 
 /// The toast's "<player> launched <weapon>": one watcher per superweapon building, fed whether the launcher is IN USE
 /// (Particle Cannon: its update module is active; Nuclear Missile / SCUD Storm: the silo doors are in their post-firing

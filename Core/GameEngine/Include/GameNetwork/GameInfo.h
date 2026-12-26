@@ -332,6 +332,12 @@ public:
 	UnsignedInt getGxProRules() const { return m_gxProRules; }
 	void setGxProRules( UnsignedInt mask ) { m_gxProRules = mask; }
 
+	/// GeneralsX: WHICH DEVICES THIS ROOM REFUSES (GXDeviceRule.h bits; 0 = none): the host's "Allow Android players" switch. "DR=<hex>"
+	/// in the announced options string so the game list can say so, not in a replay. The host alone acts on it (LANAPI::handleRequestJoin);
+	/// it is no part of the match, of the start setup hash or of a save.
+	UnsignedInt getGxDevicesRefused() const { return m_gxDevicesRefused; }
+	void setGxDevicesRefused( UnsignedInt mask ) { m_gxDevicesRefused = mask; }
+
 	/// GeneralsX: AI in three colours (GameNetwork/GXAiColours.h). stampAiColours is the host's choice at
 	/// Start, from its own Options.ini; applyAiColours is the logic's, after every colour has been drawn. A replay ("AC=" in its header)
 	/// and a save carry the mode, so playing one back follows the recording and never the viewer's own setting.
@@ -373,6 +379,7 @@ protected:
 	Bool m_gxHostCheats;	///< GeneralsX: the lobby's Host Cheats setting ("HX=1")
 	unsigned char m_gxHostKey[32];	///< GeneralsX: the host's per-match key, stamped at the start; zero = none
 	UnsignedInt m_gxProRules;	///< GeneralsX: the lobby's Pro Rules ("PR=<hex>", GXProRules bits); 0 = off
+	UnsignedInt m_gxDevicesRefused;	///< GeneralsX: GXDeviceRule bits ("DR=<hex>"); 0 = every device may join
 	Bool m_legacyObserverLayout;	///< GeneralsX: every observer takes a Player of its own (see slotSharesReplayObserver)
 	Int m_gxAiColours;	///< GeneralsX: GXAiColours::Mode, 0 = every seat its own colour
 };
@@ -413,7 +420,7 @@ AsciiString GameInfoToAsciiString( const GameInfo *game, Int maxLength = 0, Bool
 /// gxStartSetupHash (GameNetwork/GXStartSetup.h). Zeroes `out` first; transport fields never enter it.
 struct GXStartSetup;
 void gxStartSetupFromGame( const GameInfo &game, GXStartSetup &out );
-/// gxStartSetupHash(gxStartSetupFromGame(game)): what MSG_GAME_START carries (LANAPI.h, H2).
+/// gxStartSetupHash(gxStartSetupFromGame(game)): the setup alone; MSG_GAME_START carries gxStartRosterHashOf (LANAPI.h).
 UnsignedInt gxStartSetupHashOf( const GameInfo &game );
 /// GeneralsX: (lobby-start-0981f) gxStartSetupHashOf plus every human seat's index and address: what
 /// MSG_SET_ACCEPT carries, accept or observer confirmation - a yes to this setup AND this roster, so a seat taken over by

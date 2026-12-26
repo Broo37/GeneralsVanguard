@@ -693,6 +693,16 @@ static void shutdownComplete( WindowLayout *layout )
 	// hide the layout
 	layout->hide( TRUE );
 
+	// GeneralsX: The shell may destroy this screen's windows in the call below, but TheLAN is pumped on every screen and
+	// its callbacks (LANAPI::OnPlayerList every 10 s, OnGameList, OnChat) write to these. LanLobbyMenuInit sets them again.
+	listboxPlayers = nullptr;
+	listboxGames = nullptr;
+	// Under a screen pushed on top (the game room) this one stays on the stack, hidden, and a guest thrown out of the room is told
+	// why in this box before LanLobbyMenuInit runs (LANAPI::OnGameStart). Windows go only in Shell::doPop, always the top screen's
+	// and after its shutdown: this function runs again, with no push pending, before these can be destroyed.
+	if (!TheShell->isPushPending())
+		listboxChatWindow = nullptr;
+
 	// our shutdown is complete
 	TheShell->shutdownComplete( layout, (LANnextScreen != nullptr) );
 

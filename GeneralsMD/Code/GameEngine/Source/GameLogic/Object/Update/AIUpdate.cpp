@@ -5681,9 +5681,10 @@ void AIUpdateInterface::xfer( Xfer *xfer )
 	xfer->xferAsciiString(&attackName);
 	if (xfer->getXferMode() == XFER_LOAD)
 	{
-		if (attackName.isNotEmpty()) {
-			m_attackInfo = TheScriptEngine->getAttackInfo(attackName);
-		}
+		// TheSuperHackers @bugfix elephancy 10/12/2026 Defer AttackPriorityInfo lookup to loadPostProcess
+		// because CHUNK_GameLogic loads before CHUNK_ScriptEngine.
+		m_xferAttackInfoName = attackName;
+		m_attackInfo = nullptr;
 	}
 
 	xfer->xferInt(&m_waypointCount);
@@ -5865,6 +5866,13 @@ void AIUpdateInterface::xfer( Xfer *xfer )
 void AIUpdateInterface::loadPostProcess()
 {
 	UpdateModule::loadPostProcess();
+
+	// TheSuperHackers @info Resolve saved AttackPriorityInfo after CHUNK_ScriptEngine has loaded.
+	if (m_xferAttackInfoName.isNotEmpty())
+	{
+		m_attackInfo = TheScriptEngine->getAttackInfo(m_xferAttackInfoName);
+		m_xferAttackInfoName.clear();
+	}
 
 	// GeneralsX: WAYPOINT ENTER. m_gxPlayerPath is not saved (the retail save format stays as it
 	// is), so rebuild it from what is: a path the player ordered carries CMD_FROM_PLAYER. A player's waypoint appended to

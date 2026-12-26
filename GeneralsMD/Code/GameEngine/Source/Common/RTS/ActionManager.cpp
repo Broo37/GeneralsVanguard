@@ -2504,7 +2504,7 @@ static void pStatus( Int n, const char *when )
 	{
 		AIUpdateInterface *ai = pAI( i );
 		if( ai == nullptr ) { fprintf( stderr, "[PROBE] n=%d %s %s: gone\n", n, when, s_pName[i] ); continue; }
-		const Coord3D *at = ai->getObject()->getPosition(), *g = ai->getGoalPosition();
+		const Coord3D *at = TheGameLogic->findObjectByID( s_pUnit[i] )->getPosition(), *g = ai->getGoalPosition();
 		fprintf( stderr, "[PROBE] n=%d %s %s: patrol %d route %d state %d idle %d attacking %d at (%.0f,%.0f) goal (%.0f,%.0f) legs %d\n", n, when, s_pName[i],
 			(int)ai->gxOnPatrol(), (int)ai->gxHasRoute(), (int)ai->getCurrentStateID(), (int)ai->isIdle(), (int)ai->isAttacking(), at->x, at->y, g->x, g->y, (int)s_pLegs[i] );
 	}

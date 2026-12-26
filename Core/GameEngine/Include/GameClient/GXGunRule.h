@@ -109,7 +109,7 @@ struct Hold
 inline float eased( float seconds, float rate ) { return 1.0f - std::exp( -seconds * rate ); }
 inline float within( float v, float limit ) { return v < -limit ? -limit : v > limit ? limit : v; }
 
-constexpr float DIP = 0.3f;							///< short clips are the rule: the gun stays in the picture
+constexpr float DIP = 0.15f;							///< short clips are the rule: the gun stays in the picture
 constexpr float SWING_LIMIT = 1.0f;
 constexpr float FIRE_SECONDS = 0.05f;
 constexpr float FULL_SPIN = 34.0f;			///< radians a second

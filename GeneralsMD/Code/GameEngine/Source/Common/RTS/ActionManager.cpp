@@ -36,23 +36,30 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "Common/ActionManager.h"
+#include "Common/MessageStream.h"
 #include "Common/BuildAssistant.h"
 #include "Common/GlobalData.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
 #include "Common/SpecialPower.h"
 #include "Common/Team.h"
+#include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
 
 #include "GameClient/Drawable.h"
 #include "GameClient/InGameUI.h"
 
+#include "GameLogic/Armor.h"
+#include "GameLogic/ArmorSet.h"
+#include "GameLogic/GameLogic.h"
+#include "GameLogic/GXFogOrder.h"	// GeneralsX: orders into the fog
 #include "GameLogic/Object.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/Module/ContainModule.h"
 #include "GameLogic/Module/CollideModule.h"
 #include "GameLogic/Module/DozerAIUpdate.h"
+#include "GameLogic/Module/JetAIUpdate.h"
 #include "GameLogic/Module/RailroadGuideAIUpdate.h"
 #include "GameLogic/Module/RailedTransportDockUpdate.h"
 #include "GameLogic/Module/SpawnBehavior.h"
@@ -2180,4 +2187,300 @@ Bool ActionManager::canOverrideSpecialPowerDestination( const Object *obj, const
 		return ThePartitionManager->getShroudStatusForPlayer( obj->getControllingPlayer()->getPlayerIndex(), loc ) != CELLSHROUD_SHROUDED;
 	}
 	return false;
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////
+// GeneralsX: orders into the fog (GXFogOrder.h, GXFogRule.h)
+///////////////////////////////////////////////////////////////////////////////////////////////////
+
+static GXFogRule::Side gxFogSide( Relationship relationship )
+{
+	return relationship == ENEMIES ? GXFogRule::ENEMY : relationship == ALLIES ? GXFogRule::ALLY : GXFogRule::NEUTRAL;
+}
+
+static Bool gxFogHasSupplies( const Object *building )
+{
+	static const NameKeyType key = NAMEKEY( "SupplyWarehouseDockUpdate" );
+	const SupplyWarehouseDockUpdate *pile = (const SupplyWarehouseDockUpdate *)building->findUpdateModule( key );
+	return pile != nullptr && pile->getBoxesStored() > 0;
+}
+
+void gxFogRemember( const Object *building, Int player, GXFogSeen *seen )
+{
+	*seen = GXFogSeen();
+	const Player *viewer = ThePlayerList->getNthPlayer( player );
+	if( viewer == nullptr || !building->isKindOf( KINDOF_STRUCTURE ) || building->isEffectivelyDead() )
+		return;
+
+	seen->player = player;
+	seen->id = building->getID();
+	seen->thing = building->getTemplate();
+	seen->at = *building->getPosition();
+
+	GXFogRule::Picture &picture = seen->picture;
+	picture.building = true;
+	picture.side = gxFogSide( viewer->getRelationship( building->getTeam() ) );
+	picture.beingBuilt = building->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION );
+	picture.supplies = gxFogHasSupplies( building );
+	picture.untouchable = building->isKindOf( KINDOF_UNATTACKABLE );
+	picture.capturable = building->isKindOf( KINDOF_CAPTURABLE );
+	picture.immune = building->isKindOf( KINDOF_IMMUNE_TO_CAPTURE );
+	if( const ContainModuleInterface *contain = building->getContain() )
+	{
+		picture.manned = contain->isGarrisonable() && contain->getContainCount() > contain->getStealthUnitsContained();
+		const Player *shown = contain->getApparentControllingPlayer( viewer );
+		picture.looksHarmless = shown != nullptr && viewer->getRelationship( shown->getDefaultTeam() ) != ENEMIES;
+	}
+}
+
+/// WeaponTemplate::estimateWeaponTemplateDamage asked of the kind of building: its armour upgrades and who is inside are
+/// what the fog hides.
+static Bool gxFogWeaponHurts( const Weapon *weapon, const ThingTemplate *building )
+{
+	if( ( weapon->getAntiMask() & WEAPON_ANTI_GROUND ) == 0 )
+		return FALSE;
+	const DamageType type = weapon->getDamageType();
+	switch( type )
+	{
+		case DAMAGE_DEPLOY:
+			return TRUE;
+		case DAMAGE_DISARM:
+		case DAMAGE_KILL_GARRISONED:
+		case DAMAGE_SNIPER:
+		case DAMAGE_SURRENDER:
+			return FALSE;
+		default:
+			break;
+	}
+	const ArmorTemplateSet *set = building->findArmorTemplateSet( ArmorSetFlags() );
+	const Armor armor = TheArmorStore->makeArmor( set != nullptr ? set->getArmorTemplate() : nullptr );
+	return armor.adjustDamage( type, weapon->getTemplate()->getPrimaryDamage( WeaponBonus() ) ) > 0.0f;
+}
+
+/// Itself, the men who shoot out of it, or the men who are its guns.
+static Bool gxFogCanHurt( const Object *unit, const ThingTemplate *building )
+{
+	if( unit->isAbleToAttack() )
+	{
+		for( Int i = 0; i < WEAPONSLOT_COUNT; ++i )
+		{
+			const Weapon *weapon = unit->getWeaponInWeaponSlot( (WeaponSlotType)i );
+			// no command source = nobody orders it (the Demo worker's bomb), as in getCanAttackObject
+			if( weapon != nullptr && unit->getWeaponInWeaponSlotCommandSourceMask( (WeaponSlotType)i ) != 0
+					&& gxFogWeaponHurts( weapon, building ) )
+				return TRUE;
+		}
+	}
+
+	const ContainModuleInterface *contain = unit->getContain();
+	const ContainedItemsList *riders = contain != nullptr && contain->isPassengerAllowedToFire() ? contain->getContainedItemsList() : nullptr;
+	if( riders != nullptr )
+		for( ContainedItemsList::const_iterator it = riders->begin(); it != riders->end(); ++it )
+			if( gxFogCanHurt( *it, building ) )
+				return TRUE;
+
+	SpawnBehaviorInterface *spawner = unit->getSpawnBehaviorInterface();
+	const Object *slave = spawner != nullptr && !spawner->doSlavesHaveFreedom() ? spawner->getClosestSlave( unit->getPosition() ) : nullptr;
+	return slave != nullptr && gxFogCanHurt( slave, building );
+}
+
+Bool gxFogCapturePower( const SpecialPowerTemplate *power )
+{
+	return power != nullptr && ( power->getSpecialPowerType() == SPECIAL_INFANTRY_CAPTURE_BUILDING
+		|| power->getSpecialPowerType() == SPECIAL_BLACKLOTUS_CAPTURE_BUILDING );
+}
+
+GXFogRule::Unit gxFogUnit( const Object *unit, const ThingTemplate *building )
+{
+	GXFogRule::Unit out;
+	const AIUpdateInterface *ai = unit != nullptr ? unit->getAIUpdateInterface() : nullptr;
+	if( ai == nullptr || building == nullptr || unit->isEffectivelyDead() || unit->getContainedBy() != nullptr )
+		return out;
+
+	out.mobile = unit->isMobile() && !unit->isKindOf( KINDOF_IMMOBILE );
+	if( const SupplyTruckAIInterface *truck = ai->getSupplyTruckAIInterface() )
+	{
+		out.hauler = true;
+		out.freeToHaul = truck->isAvailableForSupplying();
+	}
+	out.canHurt = gxFogCanHurt( unit, building );
+
+	const SpecialPowerType powers[] = { SPECIAL_INFANTRY_CAPTURE_BUILDING, SPECIAL_BLACKLOTUS_CAPTURE_BUILDING };
+	for( Int i = 0; i < ARRAY_SIZE( powers ); ++i )
+	{
+		const SpecialPowerModuleInterface *power = unit->hasSpecialPower( powers[ i ] ) ? unit->findSpecialPowerModuleInterface( powers[ i ] ) : nullptr;
+		if( power == nullptr )
+			continue;
+		out.canCapture = true;
+		out.captureReady = out.captureReady || power->getPercentReady() >= 1.0f;
+	}
+	return out;
+}
+
+void gxFogWriteSpot( GameMessage *msg, const GXFogSeen &seen )
+{
+	msg->appendLocationArgument( seen.at );
+	msg->appendIntegerArgument( seen.thing->getTemplateID() );
+}
+
+static const ThingTemplate *gxFogReadSpot( const GameMessage *msg, Int first, Coord3D *at )
+{
+	if( msg->getArgumentCount() != first + GXFOG_ARGUMENTS || msg->getArgumentDataType( first ) != ARGUMENTDATATYPE_LOCATION
+			|| msg->getArgumentDataType( first + 1 ) != ARGUMENTDATATYPE_INTEGER )
+		return nullptr;
+	*at = msg->getArgument( first )->location;
+	return TheThingFactory->findByTemplateID( (UnsignedShort)msg->getArgument( first + 1 )->integer );
+}
+
+/// Whoever was to attack fights their way there; a jet, which cannot look around, drops one load on the spot. The others
+/// just go. shoot is FALSE when something stands there that is no enemy of theirs any more.
+static void gxFogGo( Object *unit, GXFogRule::Order order, const Coord3D &at, Bool shoot )
+{
+	AIUpdateInterface *ai = unit->getAIUpdateInterface();
+	if( order == GXFogRule::ATTACK && shoot && ai->getJetAIUpdate() != nullptr )
+		ai->aiAttackPosition( &at, 1, CMD_FROM_PLAYER );
+	else if( order == GXFogRule::ATTACK && unit->isAbleToAttack() && ai->getJetAIUpdate() == nullptr )
+		ai->aiAttackMoveToPosition( &at, NO_MAX_SHOTS_LIMIT, CMD_FROM_PLAYER );
+	else
+		ai->aiMoveToPosition( &at, CMD_FROM_PLAYER );
+}
+
+Bool gxFogSendToSpot( GXFogRule::Order order, const GameMessage *msg, Int firstArgument, const Object *target,
+	const Player *player, std::vector<ObjectID> units )
+{
+	Coord3D at;
+	const ThingTemplate *thing = gxFogReadSpot( msg, firstArgument, &at );
+	if( thing == nullptr )
+		return FALSE;
+
+	GXFogRule::Truth now;
+	now.standing = target != nullptr && !target->isDestroyed() && !target->isEffectivelyDead() && !target->testStatus( OBJECT_STATUS_SOLD );
+	if( now.standing && player != nullptr )
+	{
+		now.side = gxFogSide( player->getRelationship( target->getTeam() ) );
+		now.supplies = gxFogHasSupplies( target );
+	}
+	if( GXFogRule::orderStillWorks( order, now ) )
+		return FALSE;
+
+	Int sent = 0;
+	for( std::vector<ObjectID>::const_iterator it = units.begin(); it != units.end(); ++it )
+	{
+		Object *unit = TheGameLogic->findObjectByID( *it );
+		if( !GXFogRule::madeFor( order, gxFogUnit( unit, thing ) ) )
+			continue;
+		gxFogGo( unit, order, at, !now.standing );
+		++sent;
+	}
+	fprintf( stderr, "[GXFOG] f=%u order %d: %s is not there for it, %d units sent to the spot\n", TheGameLogic->getFrame(), (int)order,
+		thing->getName().str(), (int)sent );
+	return TRUE;
+}
+
+Bool gxFogCapture( const GameMessage *msg, Int firstArgument, Object *target, UnsignedInt powerID, UnsignedInt options,
+	std::vector<ObjectID> units )
+{
+	Coord3D at;
+	const SpecialPowerTemplate *power = TheSpecialPowerStore->findSpecialPowerTemplateByID( powerID );
+	if( !gxFogCapturePower( power ) || gxFogReadSpot( msg, firstArgument, &at ) == nullptr )
+		return FALSE;
+
+	for( std::vector<ObjectID>::const_iterator it = units.begin(); it != units.end(); ++it )
+	{
+		Object *unit = TheGameLogic->findObjectByID( *it );
+		SpecialPowerModuleInterface *module = unit != nullptr && !unit->isEffectivelyDead() ? unit->getSpecialPowerModule( power ) : nullptr;
+		if( module == nullptr || unit->getAIUpdateInterface() == nullptr || !unit->isMobile() || unit->getContainedBy() != nullptr )
+			continue;
+		// CMD_FROM_SCRIPT leaves out one thing, the refusal of a target in the fog (isObjectShroudedForAction)
+		if( TheActionManager->canDoSpecialPowerAtObject( unit, target, CMD_FROM_SCRIPT, power, options ) )
+		{
+			module->doSpecialPowerAtObject( target, options );
+			unit->friend_setUndetectedDefector( FALSE );
+		}
+		else if( module->getPercentReady() >= 1.0f )
+			gxFogGo( unit, GXFogRule::CAPTURE, at, FALSE );	// somebody moved in, or it is ours by now
+	}
+	return TRUE;
+}
+
+struct GXFogTraveller
+{
+	ObjectID unit;
+	GXFogRule::Order order;
+	Coord3D at;
+};
+static std::vector<GXFogTraveller> s_gxFogTravellers;	// filled and emptied within one frame, so a save never misses any
+
+/// The order that its player has this unit on at the building. One that is already shooting at it has done its job.
+static GXFogRule::Order gxFogOrderAgainst( Object *unit, const Object *building )
+{
+	const SpecialPowerType powers[] = { SPECIAL_INFANTRY_CAPTURE_BUILDING, SPECIAL_BLACKLOTUS_CAPTURE_BUILDING };
+	for( Int i = 0; i < ARRAY_SIZE( powers ); ++i )
+	{
+		const SpecialAbilityUpdate *ability = unit->hasSpecialPower( powers[ i ] ) ? unit->findSpecialAbilityUpdate( powers[ i ] ) : nullptr;
+		if( ability != nullptr && ability->gxTargetID() == building->getID() )
+			return GXFogRule::CAPTURE;
+	}
+
+	AIUpdateInterface *ai = unit->getAIUpdateInterface();
+	if( ai->getLastCommandSource() != CMD_FROM_PLAYER || ai->getGoalObject() != building )
+		return GXFogRule::NONE;
+	switch( ai->getCurrentStateID() )
+	{
+		case AI_DOCK:
+			return ai->getSupplyTruckAIInterface() != nullptr ? GXFogRule::GATHER : GXFogRule::NONE;
+		case AI_ATTACK_OBJECT:
+		case AI_FORCE_ATTACK_OBJECT:
+		{
+			const Weapon *weapon = unit->getCurrentWeapon();
+			return weapon != nullptr && weapon->isWithinAttackRange( unit, building ) ? GXFogRule::NONE : GXFogRule::ATTACK;
+		}
+		default:
+			return GXFogRule::NONE;
+	}
+}
+
+static void gxFogNoteTraveller( Object *unit, void *userData )
+{
+	const Object *building = (const Object *)userData;
+	if( unit == building || unit->getAIUpdateInterface() == nullptr || unit->isEffectivelyDead() || !unit->isMobile() )
+		return;
+	const GXFogRule::Order order = gxFogOrderAgainst( unit, building );
+	if( order != GXFogRule::NONE )
+	{
+		const GXFogTraveller traveller = { unit->getID(), order, *building->getPosition() };
+		s_gxFogTravellers.push_back( traveller );
+	}
+}
+
+void gxFogBuildingGone( const Object *building )
+{
+	// not while a match is being torn down
+	const PartitionData *cells = building->friend_getPartitionData();
+	if( !building->isKindOf( KINDOF_STRUCTURE ) || building->isKindOf( KINDOF_ALWAYS_VISIBLE ) || cells == nullptr
+			|| !TheGameLogic->isInGameLogicUpdate() || TheGameLogic->isClearingGameData() )
+		return;
+
+	for( Int i = 0; i < ThePlayerList->getPlayerCount(); ++i )
+	{
+		const Player *player = ThePlayerList->getNthPlayer( i );
+		// the cells alone, which every machine agrees on
+		if( player->getPlayerType() == PLAYER_HUMAN && !cells->isAnyCellClearForPlayer( player->getPlayerIndex() ) )
+			player->iterateObjects( gxFogNoteTraveller, (void *)building );
+	}
+}
+
+void gxFogEndOfFrame()
+{
+	if( s_gxFogTravellers.empty() )
+		return;
+	std::vector<GXFogTraveller> travellers;
+	travellers.swap( s_gxFogTravellers );
+	for( size_t i = 0; i < travellers.size(); ++i )
+	{
+		Object *unit = TheGameLogic->findObjectByID( travellers[ i ].unit );
+		if( unit != nullptr && !unit->isDestroyed() && !unit->isEffectivelyDead() && unit->getAIUpdateInterface() != nullptr )
+			gxFogGo( unit, travellers[ i ].order, travellers[ i ].at, TRUE );
+	}
+	fprintf( stderr, "[GXFOG] f=%u a building is gone out of sight, %d units go on to its spot\n", TheGameLogic->getFrame(), (int)travellers.size() );
 }

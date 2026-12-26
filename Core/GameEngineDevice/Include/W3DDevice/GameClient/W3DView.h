@@ -46,6 +46,8 @@
 
 // FORWARD REFERENCES /////////////////////////////////////////////////////////////////////////////
 class Drawable;
+class GhostObject;
+struct DrawableInfo;
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 enum {MAX_WAYPOINTS=25};
@@ -140,6 +142,7 @@ public:
 	virtual void update() override;	///<called once per frame to determine the final camera and object transforms
 
 	virtual Drawable *pickDrawable( const ICoord2D *screen, Bool forceAttack, PickType pickType ) override;  ///< pick drawable given the screen pixel coords.  If force attack, picks bridges.
+	virtual const GhostObject *gxPickGhost( const ICoord2D *screen ) override;	///< GeneralsX: orders into the fog
 
 	/// all drawables in the 2D screen region will call the 'callback'
 	virtual Int iterateDrawablesInRegion( IRegion2D *screenRegion,
@@ -279,6 +282,7 @@ public:
 	virtual void setGuardBandBias( const Coord2D *gb ) override { m_guardBandBias.x = gb->x; m_guardBandBias.y = gb->y; }
 
 private:
+	const DrawableInfo *gxPickInfo( const ICoord2D *screen, Bool forceAttack, PickType pickType );	///< GeneralsX: what a pixel shows, for pickDrawable and gxPickGhost
 
 	CameraClass *m_3DCamera;												///< camera representation for 3D scene
 	CameraClass *m_2DCamera;												///< camera for UI overlayed on top of 3D scene

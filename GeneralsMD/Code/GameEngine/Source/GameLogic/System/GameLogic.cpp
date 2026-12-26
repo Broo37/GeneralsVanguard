@@ -114,6 +114,7 @@
 #include "GameLogic/VictoryConditions.h"
 #include "GameLogic/Weapon.h"
 #include "GameLogic/GhostObject.h"
+#include "GameLogic/GXFogOrder.h"	// GeneralsX: orders into the fog
 
 #include "Common/DataChunk.h"
 #include "GameLogic/Scripts.h"
@@ -5012,6 +5013,8 @@ void GameLogic::update()
 	// End of frame clean-up
 	//
 
+	gxFogEndOfFrame();	// GeneralsX: orders into the fog
+
 	// destroy all pending objects
 	processDestroyList();
 
@@ -5603,6 +5606,9 @@ void GameLogic::destroyObject( Object *obj )
 	// if already flagged for destruction, ignore
 	if (!obj || obj->isDestroyed())
 		return;
+
+	if (!obj->isEffectivelyDead())
+		gxFogBuildingGone( obj );	// GeneralsX: sold, say; one that dies says so in Object::onDie
 
 	// run the object onDestroy event if provided
 	for (BehaviorModule** m = obj->getBehaviorModules(); *m; ++m)

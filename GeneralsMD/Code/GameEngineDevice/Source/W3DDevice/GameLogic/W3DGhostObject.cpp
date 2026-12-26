@@ -39,6 +39,7 @@
 #include "GameClient/GXNoShroud.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/GameClient.h"
+#include "GameClient/View.h"	// GeneralsX: PICK_TYPE_SELECTABLE
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/PartitionManager.h"
@@ -418,6 +419,8 @@ void W3DGhostObject::snapShot(int playerIndex)
 		m_parentGeometryminorRadius = m_parentObject->getGeometryInfo().getMinorRadius();
 		m_parentPosition = *m_parentObject->getPosition();
 		m_parentAngle = m_parentObject->getOrientation();
+		if (playerIndex == TheGhostObjectManager->getLocalPlayerIndex())
+			gxFogRemember( m_parentObject, playerIndex, &m_gxFogSeen );	// GeneralsX: orders into the fog
 	}
 }
 
@@ -545,6 +548,8 @@ void W3DGhostObject::freeSnapShot(int playerIndex)
 			snap = nextSnap;
 		}
 		m_parentSnapshots[playerIndex] = nullptr;
+		if (m_gxFogSeen.player == playerIndex)
+			m_gxFogSeen = GXFogSeen();	// GeneralsX: in sight again, nothing to remember
 	}
 }
 
@@ -951,6 +956,7 @@ GhostObject *W3DGhostObjectManager::addGhostObject(Object *object, PartitionData
 
 	//Copy settings from parent object
 	mod->m_parentObject = object;
+	mod->m_gxFogSeen = GXFogSeen();
 	mod->m_drawableInfo.m_drawable = nullptr;	//these dummy render objects don't have drawables.
 	mod->m_drawableInfo.m_ghostObject = mod;
 	mod->m_partitionData = pd;
@@ -1255,4 +1261,22 @@ void W3DGhostObjectManager::loadPostProcess()
 {
 	// extend base class
 	GhostObjectManager::loadPostProcess();
+
+	// GeneralsX: orders into the fog. A save keeps the picture, not what we remember with it, and a loaded picture cannot be
+	// clicked (Create_Render_Obj gives it no pick type). So take the building as it is now; one that is gone stays unknown,
+	// and a click on it is a click on the ground, as it always was.
+	const Int local = getLocalPlayerIndex();
+	if( local < 0 || local >= MAX_PLAYER_COUNT )
+		return;
+	for( W3DGhostObject *ghost = m_usedModules; ghost; ghost = ghost->m_nextSystem )
+	{
+		const Object *building = ghost->m_parentObject;
+		if( building == nullptr || ghost->m_parentSnapshots[ local ] == nullptr || !building->isKindOf( KINDOF_STRUCTURE )
+				|| !building->isKindOf( KINDOF_SELECTABLE ) )
+			continue;
+		gxFogRemember( building, local, &ghost->m_gxFogSeen );
+		for( W3DRenderObjectSnapshot *snap = ghost->m_parentSnapshots[ local ]; snap; snap = snap->m_next )
+			if( snap->m_robj != nullptr )
+				snap->m_robj->Set_Collision_Type( snap->m_robj->Get_Collision_Type() | PICK_TYPE_SELECTABLE );
+	}
 }

@@ -45,6 +45,10 @@
 #include "GameClient/GameClient.h"
 #include "GameClient/GXPhotoMode.h"
 #include "GameLogic/PartitionManager.h"
+#include "GameLogic/TerrainLogic.h"
+
+#include <algorithm>
+#include <vector>
 
 
 //-----------------------------------------------------------------------------
@@ -567,6 +571,34 @@ void W3DShroud::fillBorderShroudData(W3DShroudLevel level, SurfaceClass* pDestSu
 
 }
 
+// GeneralsX: a mission can play on a part of its map only. The ground past that part is under the shroud for ever, a black
+// band between the hills and the border. Copies the border's own row of texels (fillBorderShroudData) over those cells.
+void W3DShroud::gxShowPastPlayable(SurfaceClass *pDestSurface)
+{
+	if (TheTerrainLogic == nullptr)
+		return;
+	Region3D playable;
+	TheTerrainLogic->getExtent(&playable);
+	const Int endX = std::min<Int>(REAL_TO_INT_CEIL(playable.hi.x / m_cellWidth), m_numCellsX);
+	const Int endY = std::min<Int>(REAL_TO_INT_CEIL(playable.hi.y / m_cellHeight), m_numCellsY);
+	if (endX <= 0 || endY <= 0)
+		return;		// no map
+	std::vector<RECT> from;
+	std::vector<POINT> to;
+	for (Int y = 0; y < m_numCellsY; ++y)
+	{
+		const Int x = y < endY ? endX : 0;
+		if (x >= m_numCellsX)
+			continue;
+		const RECT row = { x, m_numCellsY, m_numCellsX, m_numCellsY + 1 };
+		const POINT at = { x + 1, y + 1 };		// the first row and column are the border's
+		from.push_back(row);
+		to.push_back(at);
+	}
+	if (!from.empty())
+		DX8Wrapper::_Copy_DX8_Rects(m_pSrcTexture, from.data(), (UINT)from.size(), pDestSurface->Peek_D3D_Surface(), to.data());
+}
+
 /**Set the shroud color within the border area of the map*/
 void W3DShroud::setBorderShroudLevel(W3DShroudLevel level)
 {
@@ -795,6 +827,8 @@ void W3DShroud::render(CameraClass *cam)
 				1,
 				pDestSurface->Peek_D3D_Surface(),
 				&dstPoint);
+		if (m_gxBorderShown)
+			gxShowPastPlayable(pDestSurface);
 		m_srcDirty = FALSE;
 		m_lastCopiedRect = srcRect;
 	}

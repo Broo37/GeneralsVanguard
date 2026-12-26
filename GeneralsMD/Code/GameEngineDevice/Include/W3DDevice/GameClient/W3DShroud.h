@@ -138,4 +138,5 @@ protected:
 	Bool m_fogSnap;							///<init()'s own refresh: set drawn = logical at once (a same-map rebuild is not new exploration)
 	void interpolateFogLevels(RECT *rect);		///<fade current fog levels to actual logic side levels.
 	void fillBorderShroudData(W3DShroudLevel level, SurfaceClass* pDestSurface);	///<fill the destination texture with a known value
+	void gxShowPastPlayable(SurfaceClass *pDestSurface);	///<GeneralsX: the cells past the playable area as the border is
 };

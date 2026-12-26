@@ -47,6 +47,7 @@
 #include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
 #include "Common/Upgrade.h"
+#include "Common/GXFullSalvage.h"
 #include "Common/WellKnownKeys.h"
 #include "Common/Xfer.h"
 #include "Common/XferCRC.h"
@@ -2665,6 +2666,35 @@ Bool Object::isSalvageCrate() const
 
 //-------------------------------------------------------------------------------------------------
 /**
+	GeneralsX: the Full Salvage upgrade (Common/GXFullSalvage.h). A vehicle of a player who has it gets its full
+	salvage level: the last weapon set and the last armor set a salvage crate could give it. Asked wherever the
+	upgrade modules are (a new object, a finished upgrade, a change of owner), so vehicles built or captured after
+	the upgrade get it too. The same flags, in the same order, as SalvageCrateCollide sets for two crates.
+ */
+static void gxGiveFullSalvage( Object *obj, const UpgradeMaskType& playerMask )
+{
+	static UpgradeTemplateRef s_upgrade( GX_FULL_SALVAGE_UPGRADE );
+	const UpgradeTemplate *upgrade = s_upgrade.get();
+	if( upgrade == nullptr || !playerMask.testForAny( upgrade->getUpgradeMask() ) )
+		return;
+	if( !obj->isKindOf( KINDOF_VEHICLE ) )
+		return;
+
+	if( obj->isKindOf( KINDOF_WEAPON_SALVAGER ) && !obj->testWeaponSetFlag( WEAPONSET_CRATEUPGRADE_TWO ) )
+	{
+		obj->clearWeaponSetFlag( WEAPONSET_CRATEUPGRADE_ONE );
+		obj->setWeaponSetFlag( WEAPONSET_CRATEUPGRADE_TWO );
+	}
+	if( obj->isKindOf( KINDOF_ARMOR_SALVAGER ) && !obj->testArmorSetFlag( ARMORSET_CRATE_UPGRADE_TWO ) )
+	{
+		obj->clearArmorSetFlag( ARMORSET_CRATE_UPGRADE_ONE );
+		obj->setArmorSetFlag( ARMORSET_CRATE_UPGRADE_TWO );
+		obj->clearAndSetModelConditionState( MODELCONDITION_ARMORSET_CRATEUPGRADE_ONE, MODELCONDITION_ARMORSET_CRATEUPGRADE_TWO );
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/**
 	Our owning player is telling us to recheck our UpgradeModules, as an upgrade has completed
  */
 void Object::updateUpgradeModules()
@@ -2680,6 +2710,7 @@ void Object::updateUpgradeModules()
 
 	const UpgradeMaskType& playerMask = getControllingPlayer()->getCompletedUpgradeMask();
 	const UpgradeMaskType& objectMask = getObjectCompletedUpgradeMask();
+	gxGiveFullSalvage( this, playerMask );
 	UpgradeMaskType maskToCheck = playerMask;
 	maskToCheck.set( objectMask );
 	// We need to add in all of the already owned upgrades to handle "AND" requiring upgrades.

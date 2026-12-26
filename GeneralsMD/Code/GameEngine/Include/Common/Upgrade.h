@@ -203,6 +203,17 @@ public:
 	void friend_setUpgradeMask( UpgradeMaskType mask ) { m_upgradeMask = mask; }
 	void friend_makeVeterancyUpgrade(VeterancyLevel v);
 
+	/// GeneralsX: an upgrade the code makes itself (Common/GXFullSalvage.h): a player upgrade with these values.
+	void gxSetUp( const AsciiString& displayNameLabel, Int cost, Real seconds, const Image *picture )
+	{
+		m_type = UPGRADE_TYPE_PLAYER;
+		m_displayNameLabel = displayNameLabel;
+		m_cost = cost;
+		m_buildTime = seconds;
+		m_buttonImageName.clear();
+		m_buttonImage = picture;
+	}
+
 protected:
 
 	UpgradeType m_type;									///< upgrade type (PLAYER or OBJECT)

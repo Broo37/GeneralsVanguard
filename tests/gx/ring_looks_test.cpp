@@ -67,9 +67,39 @@ int main()
 		CHECK( !layerIn( "layer usa busy ground marks a.tga 0 10 10 900 0 0", layer ) );
 		CHECK( !layerIn( "layer usa busy ground pattern ..\\a.tga 0 10 10 0 0 0", layer ) );		// a plain file name only
 		CHECK( !layerIn( "layer usa busy ground pattern C:/a.tga 0 10 10 0 0 0", layer ) );
-		// a name too long for the layer is cut, never written past its end
-		CHECK( layerIn( "layer usa busy ground pattern aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.tga 0 10 10 0 0 0", layer ) );
-		CHECK( strlen( layer.picture ) == MAX_PICTURE_NAME - 1 );
+		// a name too long for the layer is no layer (cut short it would name another file), and nothing is written
+		// past the name's place
+		{
+			struct Guarded { Layer layer; char guard[8]; } g;
+			memset( &g, 0x5A, sizeof( g ) );
+			CHECK( !layerIn( "layer usa busy ground pattern aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.tga 0 10 10 0 0 0", g.layer ) );
+			CHECK( !layerIn( "layer usa busy ground pattern aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 0 10 10 0 0 0", g.layer ) );		// 40 letters
+			for( int i = 0; i < 8; ++i )
+				CHECK( g.guard[i] == 0x5A );
+			CHECK( layerIn( "layer usa busy ground pattern aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 0 10 10 0 0 0", g.layer ) );		// 39 fit
+			CHECK( strlen( g.layer.picture ) == MAX_PICTURE_NAME - 1 );
+			for( int i = 0; i < 8; ++i )
+				CHECK( g.guard[i] == 0x5A );
+		}
+
+		// a line a number short takes none from the next line
+		CHECK( !layerIn( "layer usa busy ground pattern a.tga 0 10 10 0 0\n7\n", layer ) );
+		CHECK( !layerIn( "layer usa busy ground pattern a.tga 0 10 10 0 0\r\n7", layer ) );
+
+		// numbers no layer has
+		CHECK( !layerIn( "layer usa busy ground pattern a.tga 0 10 10 0 999999999999999999999999999999999999999 0", layer ) );
+		CHECK( !layerIn( "layer usa busy ground pattern a.tga 0 10 10 0 0 999999999999999999999999999999999999999", layer ) );
+		CHECK( !layerIn( "layer usa busy ground pattern a.tga 0 10 10 99999999999 0 0", layer ) );
+		CHECK( !layerIn( "layer usa busy ground pattern a.tga 0 10 0.00001 0 0 0", layer ) );
+		CHECK( !layerIn( "layer usa busy ground pattern a.tga 0 10 10 0 5000 0", layer ) );
+		CHECK( !layerIn( "layer usa busy ground pattern a.tga 0 10 10 0 0 5000", layer ) );
+		CHECK( !layerIn( "layer usa busy ground pattern a.tga 0 10 10 -1 0 0", layer ) );
+
+		// spin is kept to tenths of a turn a minute
+		CHECK( layerIn( "layer usa busy ground pattern a.tga 0 10 10 0 0 0.26", layer ) );
+		CHECK( about( layer.spin, 0.3f ) );
+		CHECK( layerIn( "layer usa busy ground pattern a.tga 0 10 10 0 0 5", layer ) );
+		CHECK( about( layer.spin, 5.0f ) );
 	}
 
 	// ---- the whole file: bad lines left out, the order kept, no more than there is room for
@@ -91,6 +121,10 @@ int main()
 		layersIn( many, layers );
 		CHECK( layers.count == MAX_LAYERS );
 
+		// the mark some editors put at the start of a file does not cost the first line
+		layersIn( "\xEF\xBB\xBF" "layer usa busy ground pattern a.tga 0 10 10 0 0 0\n", layers );
+		CHECK( layers.count == 1 );
+
 		layersIn( "", layers );
 		CHECK( layers.count == 0 );
 		layersIn( nullptr, layers );
@@ -109,6 +143,9 @@ int main()
 		CHECK( repeatsOf( 100.0f, 62.83f, 0 ) == 10 );
 		CHECK( repeatsOf( 1.0f, 500.0f, 0 ) == 1 );
 		CHECK( repeatsOf( 100.0f, 0.0f, 0 ) == 1 );
+		CHECK( repeatsOf( 3000.0f, 0.001f, 0 ) == MAX_REPEATS );
+		CHECK( repeatsOf( 3000.0f, 0.001f, 8 ) == MAX_REPEATS );
+		CHECK( repeatsOf( 0.0f, 10.0f, 8 ) == 8 );
 		CHECK( repeatsOf( 100.0f, 62.83f, 4 ) == 12 );			// 10 made a multiple of 4
 		CHECK( repeatsOf( 100.0f, 62.83f, 8 ) == 8 );
 		CHECK( repeatsOf( 1.0f, 500.0f, 8 ) == 8 );

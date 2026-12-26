@@ -12,6 +12,7 @@
 #include "GameLogic/GXFootRule.h"
 #include "GameLogic/GXPlaySoldier.h"
 #include "GameLogic/TerrainLogic.h"
+#include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/BodyModule.h"
 
 namespace GXPhoto
@@ -27,7 +28,8 @@ static Int s_shot = -1;							///< the picture asked for, a ScreenshotFormat
 static Int s_cleanFrames = 0;				///< drawn without a word on them since then
 static UnsignedInt s_wordsFrom = 0, s_wordsFor = 0;
 static const WideChar *s_words = nullptr;		///< nullptr: the help
-static DisplayString *s_lines[3] = { nullptr, nullptr, nullptr };	///< two of the help, the played soldier's health
+enum { LINES = 4 };
+static DisplayString *s_lines[LINES] = {};	///< two of the help, the played soldier's health, how far the sight's middle is
 
 static Bool s_eyes = FALSE;					///< the camera is on a unit
 static std::vector<ObjectID> s_group;	///< the units that were selected
@@ -49,6 +51,8 @@ struct PlayOrder
 	Coord3D spot;
 };
 static PlayOrder s_playSent;
+static Bool s_drive = FALSE;					///< it is a tank or a car
+static Coord3D s_driveSpot = { 0.0f, 0.0f, 0.0f };	///< what the player looks at, however far
 
 enum { GONE_MS = 2000 };
 
@@ -64,7 +68,7 @@ static void say( const WideChar *words, UnsignedInt ms )
 
 static void freeStrings()
 {
-	for (Int i = 0; i < 3; ++i)
+	for (Int i = 0; i < LINES; ++i)
 	{
 		if (s_lines[i] != nullptr && TheDisplayStringManager != nullptr)
 			TheDisplayStringManager->freeDisplayString( s_lines[i] );
@@ -144,12 +148,12 @@ static void playStop()
 	s_play = INVALID_ID;
 }
 
-/// May the player walk the unit he looks out of?
+/// May the player walk or drive the unit he looks out of?
 static Object *playable()
 {
 	Object *obj = s_at < s_group.size() ? TheGameLogic->findObjectByID( s_group[s_at] ) : nullptr;
-	return (TheGameLogic->isInSinglePlayerGame() || TheGameLogic->isInSkirmishGame()) && setting( GXFirstPersonRule::PLAY ) != 0
-		&& obj != nullptr && obj->isLocallyControlled() && gxFootCan( obj, ThePlayerList->getLocalPlayer() ) ? obj : nullptr;
+	return (TheGameLogic->isInSinglePlayerGame() || TheGameLogic->isInSkirmishGame()) && obj != nullptr
+		&& setting( gxFootDrives( obj ) ? GXFirstPersonRule::DRIVE : GXFirstPersonRule::PLAY ) != 0 && obj->isLocallyControlled() && gxFootCan( obj, ThePlayerList->getLocalPlayer() ) ? obj : nullptr;
 }
 
 static void playToggle()
@@ -157,23 +161,27 @@ static void playToggle()
 	if (s_play != INVALID_ID)
 	{
 		playStop();
-		say( L"The soldier is on its own again", WORD_MS );
+		say( s_drive ? L"The crew drives again" : L"The soldier is on its own again", WORD_MS );
 		return;
 	}
 	const Object *obj = playable();
 	if (obj == nullptr)
 	{
-		say( L"Only your own soldiers on foot can be played", GONE_MS );
+		say( L"Only your own soldiers on foot, tanks and cars can be played", GONE_MS );
 		return;
 	}
 	s_play = obj->getID();
 	s_playTick = 0;
 	s_playAt = 0;
 	memset( &s_playSent, 0, sizeof( s_playSent ) );
+	s_drive = gxFootDrives( obj );
+	s_driveSpot = *obj->getPosition();
+	if (s_drive && s_back <= 0.0f && setting( GXFirstPersonRule::DRIVE_BEHIND ) != 0)
+		s_back = GXEyesRule::behindTank( obj->getGeometryInfo().getMajorRadius() );
 	if (setting( GXFirstPersonRule::HELP ) != 0)
 		say( nullptr, HELP_MS );
 	else
-		say( L"You play this soldier", WORD_MS );
+		say( s_drive ? L"You drive" : L"You play this soldier", WORD_MS );
 }
 
 static void leave( const char *why )
@@ -584,12 +592,15 @@ Bool gxGunWanted( GXGunView *view )
 	return TRUE;
 }
 
+/// The gunner's sight: the right button in the tank the player drives. The barrel would stand in the middle of it.
+static Bool gxSightUp() { return gxPlayOn() && GXPhoto::s_drive && GXPhoto::s_closer && GXPhoto::s_back <= 0.0f; }
+
 const Drawable *gxEyesHidden()
 {
 	if (!gxEyesOn() || GXPhoto::s_back > 0.0f)
 		return nullptr;
 	const Object *obj = GXPhoto::eyesObject();
-	return obj != nullptr && gxEyesOwnModelAway( obj ) ? obj->getDrawable() : nullptr;
+	return obj != nullptr && (gxEyesOwnModelAway( obj ) || gxSightUp()) ? obj->getDrawable() : nullptr;
 }
 
 Bool gxPlayOn() { return GXPhoto::s_on && GXPhoto::s_play != INVALID_ID; }
@@ -621,6 +632,15 @@ void gxPlayAim( const Drawable *hit, const Coord3D &spot, Real heading )
 	order.keys |= held( KEY_D, KEY_RIGHT ) ? GXFootRule::RIGHT : 0;
 	order.keys |= held( KEY_LSHIFT, KEY_RSHIFT ) != (setting( GXFirstPersonRule::ALWAYS_RUN ) != 0) ? GXFootRule::RUN : 0;
 	order.keys |= s_keys[KEY_SPACE] != 0 ? GXFootRule::JUMP : 0;
+	if (s_drive)
+	{
+		s_driveSpot = spot;
+		order.keys &= ~GXFootRule::RUN;
+		if (setting( GXFirstPersonRule::DRIVE_LOOK ) != 0)
+			order.keys |= GXFootRule::STEER;
+		else
+			order.heading = 0.0f;
+	}
 
 	const Object *target = hit != nullptr ? hit->getObject() : nullptr;
 	if (target != nullptr && target->isEffectivelyDead())
@@ -639,10 +659,12 @@ void gxPlayAim( const Drawable *hit, const Coord3D &spot, Real heading )
 		else if (unit->getAbleToAttackSpecificObject( ATTACK_NEW_TARGET_FORCED, target, CMD_FROM_PLAYER ) < ATTACKRESULT_POSSIBLE_AFTER_MOVING)
 			target = nullptr;		// a neutral thing nobody can shoot at: the spot on it. Bullets do nothing at a spot, so the thing itself where it can be
 	}
-	if (s_buttons[0] && s_playAt != 3)		// never at the own side
-	{
+	const Bool fires = s_buttons[0] && s_playAt != 3;		// never at the own side
+	if (fires)
 		order.keys |= GXFootRule::FIRE;
-		if (target != nullptr)
+	if (fires || s_drive)		// a turret follows with the trigger up too
+	{
+		if (target != nullptr && s_playAt != 3)
 			order.target = target->getID();
 		else
 		{
@@ -681,7 +703,7 @@ Bool gxPhotoStep()
 	{
 		// dead, or something picked it up. The match has let go of it too.
 		playStop();
-		say( L"The soldier is on its own again", GONE_MS );
+		say( s_drive ? L"The crew drives again" : L"The soldier is on its own again", GONE_MS );
 	}
 	if (s_eyes)
 	{
@@ -739,7 +761,74 @@ Bool gxPhotoTakesShot( Int format )
 	return TRUE;
 }
 
-/// The cross in the middle, and the soldier's health and clip at the bottom left.
+/// Where the barrel of the driven tank points now, on the screen: as far away as what the player looks at. FALSE = not in the picture.
+static Bool gxBarrelAt( const Object *unit, ICoord2D *at )
+{
+	const Drawable *drawn = unit->getDrawable();
+	const AIUpdateInterface *ai = unit->getAIUpdateInterface();
+	if (drawn == nullptr || ai == nullptr)
+		return FALSE;
+	Matrix3D base;
+	drawn->getDrawnBase( base );
+	Real turret = 0.0f;
+	const WhichTurretType which = ai->getWhichTurretForCurWeapon();
+	if (which != TURRET_INVALID)
+		ai->getTurretRotAndPitch( which, &turret, nullptr );
+	const Vector3 feet = base.Get_Translation();
+	const Real dx = GXPhoto::s_driveSpot.x - feet.X, dy = GXPhoto::s_driveSpot.y - feet.Y, away = sqrtf( dx * dx + dy * dy );
+	const Real heading = base.Get_Z_Rotation() + turret;
+	const Coord3D there = { feet.X + away * Cos( heading ), feet.Y + away * Sin( heading ), GXPhoto::s_driveSpot.z };
+	return TheTacticalView->worldToScreen( &there, at );
+}
+
+/// A thin ring where the player looks, for the tank's cross to come to.
+static void gxPlayRing( Int x, Int y, Int size, Int thick )
+{
+	enum { PARTS = 20 };
+	for (Int pass = 0; pass < 2; ++pass)
+		for (Int i = 0; i < PARTS; ++i)
+		{
+			const Real a = 2.0f * PI * i / PARTS, b = 2.0f * PI * (i + 1) / PARTS;
+			TheDisplay->drawLine( x + REAL_TO_INT( size * Cos( a ) ), y + REAL_TO_INT( size * Sin( a ) ), x + REAL_TO_INT( size * Cos( b ) ),
+				y + REAL_TO_INT( size * Sin( b ) ), (Real)(pass == 0 ? thick + 2 : thick), pass == 0 ? GameMakeColor( 0, 0, 0, 120 ) : GameMakeColor( 255, 255, 255, 200 ) );
+		}
+}
+
+/// The gunner's sight: long thin lines with marks, and how far away the middle is.
+static void gxPlaySight( const Object *unit, GameFont *font, Int thick )
+{
+	using namespace GXPhoto;
+	const Int w = TheDisplay->getWidth(), h = TheDisplay->getHeight(), x = w / 2, y = h / 2;
+	const Int from = h / 14, to = h / 3, mark = h / 90;
+	const Color c = GameMakeColor( 20, 24, 20, 210 );
+	TheDisplay->drawFillRect( x - to, y - thick / 2, to - from, thick, c );
+	TheDisplay->drawFillRect( x + from, y - thick / 2, to - from, thick, c );
+	TheDisplay->drawFillRect( x - thick / 2, y + from, thick, to - from, c );
+	for (Int i = 1; i <= 4; ++i)
+	{
+		const Int d = from + i * (to - from) / 5;
+		TheDisplay->drawFillRect( x - d, y - mark, thick, 2 * mark, c );
+		TheDisplay->drawFillRect( x + d, y - mark, thick, 2 * mark, c );
+		TheDisplay->drawFillRect( x - mark, y + d, 2 * mark, thick, c );
+	}
+	if (s_lines[3] == nullptr)
+		s_lines[3] = TheDisplayStringManager->newDisplayString();
+	const Weapon *weapon = unit->getCurrentWeapon();
+	if (font == nullptr || s_lines[3] == nullptr || weapon == nullptr)
+		return;
+	const Real dx = s_driveSpot.x - unit->getPosition()->x, dy = s_driveSpot.y - unit->getPosition()->y;
+	UnicodeString words;
+	words.format( L"Distance %d     Range %d", REAL_TO_INT( sqrtf( dx * dx + dy * dy ) ), REAL_TO_INT( weapon->getAttackRange( unit ) ) );
+	Int tw = 0, th = 0;
+	s_lines[3]->setFont( font );
+	s_lines[3]->setText( words );
+	s_lines[3]->getSize( &tw, &th );
+	const Int top = y + to + th / 2;
+	TheDisplay->drawFillRect( x - tw / 2 - th / 2, top - th / 4, tw + th, th + th / 2, GameMakeColor( 0, 0, 0, 130 ) );
+	s_lines[3]->draw( x - tw / 2, top, GameMakeColor( 255, 255, 255, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
+}
+
+/// The cross in the middle, and the soldier's health and clip at the bottom left. A tank's cross is where its barrel points.
 static void gxPlayDraw( const AsciiString &fontName )
 {
 	using namespace GXPhoto;
@@ -750,8 +839,22 @@ static void gxPlayDraw( const AsciiString &fontName )
 	const Int size = screenH / 90 < 8 ? 8 : screenH / 90, gap = size / 3, thick = screenH / 540 < 2 ? 2 : screenH / 540;
 	const Color colour = s_playAt == 1 ? GameMakeColor( 255, 60, 40, 255 ) : s_playAt == 2 ? GameMakeColor( 255, 190, 60, 255 )
 		: s_playAt == 3 ? GameMakeColor( 90, 230, 90, 255 ) : GameMakeColor( 255, 255, 255, 220 );
-	const Int x = screenW / 2, y = screenH / 2;
-	for (Int pass = setting( GXFirstPersonRule::CROSS ) != 0 ? 0 : 2; pass < 2; ++pass)
+	Int x = screenW / 2, y = screenH / 2;
+	Bool cross = setting( GXFirstPersonRule::CROSS ) != 0;
+	if (s_drive && gxSightUp())
+		gxPlaySight( unit, TheFontLibrary->getFont( fontName, screenH / 54 < 13 ? 13 : screenH / 54, TRUE ), thick );
+	if (s_drive && cross)
+	{
+		gxPlayRing( x, y, size * 2, thick );
+		ICoord2D barrel;
+		cross = gxBarrelAt( unit, &barrel );
+		if (cross)
+		{
+			x = barrel.x;
+			y = barrel.y;
+		}
+	}
+	for (Int pass = cross ? 0 : 2; pass < 2; ++pass)
 	{
 		const Int o = pass == 0 ? 1 : 0;		// a dark edge under it, for a white wall
 		const Color c = pass == 0 ? GameMakeColor( 0, 0, 0, 150 ) : colour;
@@ -783,6 +886,8 @@ static void gxPlayDraw( const AsciiString &fontName )
 		clip.format( L"     Shots %u / %d", weapon->getRemainingAmmo(), weapon->getClipSize() );
 		words.concat( clip );
 	}
+	else if (s_drive)
+		words.concat( weapon->getStatus() == READY_TO_FIRE ? L"     Loaded" : L"     Loading" );
 	Int w = 0, h = 0;
 	s_lines[2]->setFont( font );
 	s_lines[2]->setText( words );
@@ -805,14 +910,23 @@ void gxPhotoDraw( const AsciiString &fontName )
 	if (timeGetTime() - s_wordsFrom >= s_wordsFor || TheDisplay == nullptr || TheFontLibrary == nullptr || TheDisplayStringManager == nullptr)
 		return;
 	const WideChar *lines[2] = { s_words, nullptr };
-	if (s_words == nullptr && s_play != INVALID_ID)
+	if (s_words == nullptr && s_play != INVALID_ID && s_drive)
+	{
+		lines[0] = setting( GXFirstPersonRule::DRIVE_LOOK ) != 0
+			? L"W S: drive where you look, back     Space: brake     Mouse: turret     Left button: shoot     Right button: the gunner's sight     Wheel: step back"
+			: L"W S: ahead, back     A D: turn     Space: brake     Mouse: turret     Left button: shoot     Right button: the gunner's sight     Wheel: step back";
+		lines[1] = L"E: let the crew drive     P: stop the battle or let it run     F12: take a picture     H: this help     Esc: back to the game";
+	}
+	else if (s_words == nullptr && s_play != INVALID_ID)
 	{
 		lines[0] = L"W A S D: walk     Shift: run     Space: jump, or over something low     Left button: shoot     Right button: look closer     Wheel: step back";
 		lines[1] = L"E: let the soldier go     P: stop the battle or let it run     F12: take a picture     H: this help     Esc: back to the game";
 	}
 	else if (s_words == nullptr && s_eyes && playable() != nullptr)
 	{
-		lines[0] = L"E: play this soldier     Mouse: look     Right button: look closer     Wheel: step back     Left click: next unit you selected";
+		lines[0] = gxFootDrives( playable() )
+			? L"E: drive it yourself     Mouse: look     Right button: look closer     Wheel: step back     Left click: next unit you selected"
+			: L"E: play this soldier     Mouse: look     Right button: look closer     Wheel: step back     Left click: next unit you selected";
 		lines[1] = L"Space: stop the battle or let it run     F12: take a picture     H: this help     Esc: back to the game";
 	}
 	else if (s_words == nullptr && s_eyes)

@@ -454,6 +454,7 @@ public:
 	void recenterTurret(WhichTurretType tur);
 	Bool isTurretEnabled( WhichTurretType tur ) const;
 	Bool isTurretInNaturalPosition(WhichTurretType tur) const;
+	TurretAI *gxTurret(WhichTurretType tur) { return tur != TURRET_INVALID ? m_turretAI[tur] : nullptr; }	///< GeneralsX: the player turns it (GXDriveTank.inl)
 
 	// "Planning Mode" -----------------------------------------------------------------------------------
 	Bool queueWaypoint( const Coord3D *pos );				///< add waypoint to end of move list. return true if success, false if queue was full and those the waypoint not added

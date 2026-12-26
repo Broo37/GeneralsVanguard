@@ -11,7 +11,8 @@ namespace GXFootRule
 {
 
 /// What the player holds down, one number in the order.
-enum Button { ON = 1, AHEAD = 2, BACK = 4, LEFT = 8, RIGHT = 16, RUN = 32, JUMP = 64, FIRE = 128 };
+/// A tank brakes with JUMP, and STEER turns it to the heading in the order.
+enum Button { ON = 1, AHEAD = 2, BACK = 4, LEFT = 8, RIGHT = 16, RUN = 32, JUMP = 64, FIRE = 128, STEER = 256 };
 
 constexpr int STEPS_A_SECOND = 120;				///< whatever the match's own tick is, 30 or 60
 constexpr float STEP = 1.0f / STEPS_A_SECOND;

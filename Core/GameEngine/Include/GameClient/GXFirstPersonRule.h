@@ -8,15 +8,17 @@
 namespace GXFirstPersonRule
 {
 
-/// In the order of the page: the switch for all of it, the left column, the right column.
+/// In the order of the page: the switch for all of it, the left column, the right column, the line of the tanks under both.
 enum Setting
 {
 	ON,
 	PLAY, PLAY_AT_ONCE, ALWAYS_RUN, GUN, GUN_MOVES, GUN_KICKS, SCOPE, GUN_SIZE,
 	CROSS, HEALTH, HELP, TURNED, CLOSER_STAYS, MOUSE_SPEED, VIEW_WIDTH,
+	DRIVE, DRIVE_BEHIND, DRIVE_LOOK,
 	COUNT
 };
 constexpr int RIGHT_COLUMN = CROSS;
+constexpr int TANK_LINE = DRIVE;
 
 struct Row
 {
@@ -47,6 +49,10 @@ constexpr Row ROWS[COUNT] =
 	{ "CloserStays", L"Look closer stays on", L"One click of the right button looks closer, the next one goes back. Off: hold it.", 0, 0, 1, ON },
 	{ "FirstPersonMouse", L"Mouse speed", L"How fast the mouse turns your head.", 100, 20, 300, ON },
 	{ "FirstPersonWidth", L"Width of the view", L"How many degrees you see from left to right.", 75, 60, 110, ON },
+
+	{ "DriveTanks", L"Drive tanks", L"E in the eyes of a tank or a car: drive it, turn its turret and shoot. Missions, challenges and skirmish.", 1, 0, 1, ON },
+	{ "DriveTanksBehind", L"Start behind it", L"You begin behind the tank, not in the commander's seat. The wheel changes it any time.", 0, 0, 1, DRIVE },
+	{ "DriveTanksLook", L"Mouse steers", L"W drives where you look, the tank turns there by itself. Off: A and D turn it.", 0, 0, 1, DRIVE },
 };
 
 constexpr bool isBox( int s ) { return ROWS[s].lowest == 0 && ROWS[s].highest == 1; }

@@ -975,6 +975,7 @@ void RTS3DScene::Visibility_Check(CameraClass * camera)
 	else
 	{
 
+		extern Int s_probe;
 		const Drawable *const gxEyesAway = gxEyesHidden();	// GeneralsX: a unit's eyes (GXPhotoMode.h)
 
 		// Loop over all top-level RenderObjects in this scene. If the bounding sphere is not in front
@@ -1008,7 +1009,7 @@ void RTS3DScene::Visibility_Check(CameraClass * camera)
 							// GeneralsX: a mod's range and repair circles are objects of their own (a fake thing nobody can click); in photo
 							// mode they go with the interface. The model is no loss: Chaos' AirpadRepairDecal is a sheet over the whole map.
 							|| (gxPhotoOn() && draw->isKindOf(KINDOF_FS_FAKE) && draw->isKindOf(KINDOF_CLICK_THROUGH))
-							|| draw == gxEyesAway)	// the soldier or aircraft the player looks out of
+							|| draw == gxEyesAway || s_probe == 3)	// the soldier or aircraft the player looks out of
 						{
 							isVisible = FALSE;
 						  robj->Set_Visible(isVisible);

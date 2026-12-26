@@ -60,6 +60,7 @@ reconstruct it if necessary*/
 class W3DRenderObjectSnapshot : public Snapshot
 {
 	friend W3DGhostObject;
+	friend W3DGhostObjectManager;	// GeneralsX: orders into the fog: loadPostProcess makes a loaded picture clickable
 
 	W3DRenderObjectSnapshot(RenderObjClass *m_parentRobj, DrawableInfo *drawInfo, Bool cloneParentRobj = TRUE);
 	~W3DRenderObjectSnapshot() {REF_PTR_RELEASE(m_robj);}

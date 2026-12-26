@@ -2470,8 +2470,141 @@ void gxFogBuildingGone( const Object *building )
 	}
 }
 
+
+// THROWAWAY PROBE, never merged
+#include "GameLogic/TerrainLogic.h"
+static const char *s_pName[4] = { "tank", "heli", "chinook", "open-route tank" };
+static ObjectID s_pUnit[4]; static ObjectID s_pFoe;
+static Coord3D s_pFront[4]; static Int s_pLegs[4]; static Bool s_pHit[4];
+static Object *pNew( const char *name, Player *owner, const Coord3D &at )
+{
+	const ThingTemplate *t = TheThingFactory->findTemplate( name );
+	if( t == nullptr ) { fprintf( stderr, "[PROBE] no template %s\n", name ); return nullptr; }
+	Object *o = TheThingFactory->newObject( t, owner->getDefaultTeam() );
+	Coord3D p = at; p.z = TheTerrainLogic->getGroundHeight( p.x, p.y );
+	o->setPosition( &p );
+	return o;
+}
+static void pSend( Int from, Int to, GameMessage::Type type, const Coord3D &at, Bool closes )
+{
+	GameMessage *m = TheMessageStream->appendMessage( GameMessage::MSG_CREATE_SELECTED_GROUP );
+	m->appendBooleanArgument( TRUE );
+	for( Int i = from; i <= to; ++i ) m->appendObjectIDArgument( s_pUnit[i] );
+	m = TheMessageStream->appendMessage( type ); m->appendLocationArgument( at );
+	if( closes ) m->appendBooleanArgument( TRUE );
+}
+static AIUpdateInterface *pAI( Int i )
+{
+	Object *o = TheGameLogic->findObjectByID( s_pUnit[i] );
+	return o != nullptr && !o->isEffectivelyDead() ? o->getAIUpdateInterface() : nullptr;
+}
+static void pStatus( Int n, const char *when )
+{
+	for( Int i = 0; i < 4; ++i )
+	{
+		AIUpdateInterface *ai = pAI( i );
+		if( ai == nullptr ) { fprintf( stderr, "[PROBE] n=%d %s %s: gone\n", n, when, s_pName[i] ); continue; }
+		const Coord3D *at = ai->getObject()->getPosition(), *g = ai->getGoalPosition();
+		fprintf( stderr, "[PROBE] n=%d %s %s: patrol %d route %d state %d idle %d attacking %d at (%.0f,%.0f) goal (%.0f,%.0f) legs %d\n", n, when, s_pName[i],
+			(int)ai->gxOnPatrol(), (int)ai->gxHasRoute(), (int)ai->getCurrentStateID(), (int)ai->isIdle(), (int)ai->isAttacking(), at->x, at->y, g->x, g->y, (int)s_pLegs[i] );
+	}
+	fflush( stderr );
+}
+static void pTrack( Int n )
+{
+	for( Int i = 0; i < 4; ++i )
+	{
+		AIUpdateInterface *ai = pAI( i );
+		if( ai == nullptr ) continue;
+		if( ai->isAttacking() != s_pHit[i] ) { s_pHit[i] = ai->isAttacking(); fprintf( stderr, "[PROBE] n=%d %s attacking %d\n", n, s_pName[i], (int)s_pHit[i] ); }
+		if( !ai->gxOnPatrol() ) continue;
+		const Coord3D f = *ai->friend_getGoalPathPosition( 0 );
+		if( s_pFront[i].x != f.x || s_pFront[i].y != f.y )
+		{
+			if( s_pFront[i].x != 0 ) ++s_pLegs[i];
+			s_pFront[i] = f;
+			fprintf( stderr, "[PROBE] n=%d %s heads for (%.0f,%.0f), leg %d\n", n, s_pName[i], f.x, f.y, (int)s_pLegs[i] );
+		}
+	}
+}
+static void gxPatrolProbe()
+{
+	static Int n = -1;
+	const char *mode = getenv( "XX_PATROLPROBE" );
+	if( mode == nullptr || !TheGameLogic->isInGame() || TheGameLogic->isInShellGame() )
+		return;
+	++n;
+	Player *me = ThePlayerList->getLocalPlayer();
+	if( mode[0] == '2' )
+	{
+		if( n == 5 )
+		{
+			Int k = 0;
+			for( Object *o = TheGameLogic->getFirstObject(); o; o = o->getNextObject() )
+				if( o->getAIUpdateInterface() && o->getAIUpdateInterface()->gxOnPatrol() && k < 4 )
+				{
+					s_pUnit[k++] = o->getID();
+					fprintf( stderr, "[PROBE] after the load on patrol: %s, %d points\n", o->getTemplate()->getName().str(), (int)o->getAIUpdateInterface()->friend_getWaypointGoalPathSize() );
+				}
+			fprintf( stderr, "[PROBE] after the load: %d patrols\n", (int)k );
+		}
+		if( n > 5 ) pTrack( n );
+		if( n == 700 ) { pStatus( n, "end" ); fprintf( stderr, "[PROBE] done\n" ); fflush( stderr ); }
+		return;
+	}
+	static Coord3D c, p[3];
+	if( n == 0 )
+	{
+		const Object *home = nullptr;
+		for( const Object *o = TheGameLogic->getFirstObject(); o; o = o->getNextObject() )
+			if( o->getControllingPlayer() == me && o->isKindOf( KINDOF_STRUCTURE ) ) { home = o; break; }
+		if( home == nullptr ) { fprintf( stderr, "[PROBE] no home\n" ); return; }
+		c = *home->getPosition(); c.x += 150;
+		const char *t[4] = { "AmericaTankCrusader", "AmericaVehicleComanche", "AmericaVehicleChinook", "AmericaTankCrusader" };
+		for( Int i = 0; i < 4; ++i )
+		{
+			Coord3D at = c; at.y += 40 * i;
+			if( Object *o = pNew( t[i], me, at ) ) s_pUnit[i] = o->getID();
+		}
+		const Real d[3][2] = { { 80, 100 }, { 300, 100 }, { 150, 330 } };
+		for( Int i = 0; i < 3; ++i ) { p[i] = c; p[i].x += d[i][0]; p[i].y += d[i][1]; p[i].z = TheTerrainLogic->getGroundHeight( p[i].x, p[i].y ); }
+	}
+	if( n == 20 || n == 22 || n == 24 )
+		for( Int g = 0; g < 2; ++g ) pSend( g ? 3 : 0, g ? 3 : 2, GameMessage::MSG_ADD_WAYPOINT, p[( n - 20 ) / 2], FALSE );
+	if( n == 30 )
+	{
+		pStatus( n, "route given" );
+		for( Int i = 0; i < 4; ++i )
+			if( const AIUpdateInterface *ai = pAI( i ) )
+				fprintf( stderr, "[PROBE] %s: a click closes it at first %d second %d third %d\n", s_pName[i], (int)ai->gxClosesPatrol( p[0] ), (int)ai->gxClosesPatrol( p[1] ), (int)ai->gxClosesPatrol( p[2] ) );
+		pSend( 0, 2, GameMessage::MSG_ADD_WAYPOINT, p[0], TRUE );
+		pSend( 3, 3, GameMessage::MSG_ADD_WAYPOINT, p[0], FALSE );
+	}
+	if( n > 30 ) pTrack( n );
+	if( n == 700 )
+	{
+		for( Int i = 0; i < ThePlayerList->getPlayerCount(); ++i )
+			if( me->getRelationship( ThePlayerList->getNthPlayer( i )->getDefaultTeam() ) == ENEMIES )
+			{
+				Coord3D at = p[1]; at.x += 50; at.y -= 50;
+				if( Object *o = pNew( "GLAInfantryRebel", ThePlayerList->getNthPlayer( i ), at ) ) s_pFoe = o->getID();
+				break;
+			}
+		fprintf( stderr, "[PROBE] n=700 an enemy rebel beside the second point\n" );
+	}
+	if( n > 700 && s_pFoe != INVALID_ID )
+	{
+		const Object *o = TheGameLogic->findObjectByID( s_pFoe );
+		if( o == nullptr || o->isEffectivelyDead() ) { fprintf( stderr, "[PROBE] n=%d the rebel is dead\n", n ); s_pFoe = INVALID_ID; }
+	}
+	if( n == 60 || n == 690 || n == 1400 ) pStatus( n, "status" );
+	if( n == 1410 ) pSend( 0, 2, GameMessage::MSG_DO_MOVETO, c, FALSE );
+	if( n == 1500 ) { pStatus( n, "after a plain move" ); fprintf( stderr, "[PROBE] done\n" ); fflush( stderr ); }
+}
+
 void gxFogEndOfFrame()
 {
+	gxPatrolProbe();
 	if( s_gxFogTravellers.empty() )
 		return;
 	std::vector<GXFogTraveller> travellers;

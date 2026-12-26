@@ -29,13 +29,13 @@ namespace RemasterGlowTracers
 	// The streak, as multiples of the classic tracer's own length and width.
 	const float GLOW_LENGTH = 2.0f;				// the streak reaches this many classic lengths back from the bullet's nose
 	const float HOT_HALF_WIDTH = 1.1f;			// half width of the white-hot middle, in classic widths
-	const float GLOW_HALF_WIDTH = 3.6f;			// half width of the whole soft streak, in classic widths
-	const float GLOW_HALF_WIDTH_MIN = 0.7f;		// world units: never thinner than this (a 0.3 wide tracer would vanish)
-	const float GLOW_HALF_WIDTH_MAX = 1.8f;		// world units: never a fat bar (the tank shell's streak is 0.5 wide)
+	const float GLOW_HALF_WIDTH = 5.0f;			// half width of the whole soft streak, in classic widths
+	const float GLOW_HALF_WIDTH_MIN = 1.3f;		// world units: never thinner than this (a 0.3 wide tracer would vanish)
+	const float GLOW_HALF_WIDTH_MAX = 2.4f;		// world units: never a fat bar (the tank shell's streak is 0.5 wide)
 	const float HOT_STRENGTH = 1.0f;			// how much light the middle adds (1 = a full white on top of the core)
-	const float GLOW_STRENGTH = 0.5f;			// how much light is added where the hot middle ends
+	const float GLOW_STRENGTH = 0.85f;			// how much light is added where the hot middle ends (GeneralsX: no bloom here, so more than the remaster's 0.5)
 	const float MID_ROW_AT = 0.5f;				// where along the tail the brightness is MID_ROW_LIGHT
-	const float MID_ROW_LIGHT = 0.45f;
+	const float MID_ROW_LIGHT = 0.55f;
 	const float NOSE_CAP = 0.6f;				// the rounded front: this many glow half widths past the nose
 	const float HOT_WHITE = 0.65f;				// how far the core goes from its own colour to white
 	const float HOT_WHITE_KEEP_HUE = 0.55f;		// a pure colour (the red veteran tracers) goes this much less far, so red stays red

@@ -9,7 +9,7 @@
 //   WaterWakes=1      wakes and splashes           Rain=0           0 off, 1 some maps (picked by name), 2 every map without snow
 //   BetterSnow=1      softer snowflakes            BusierEnemyAI=0  the skirmish AI builds on instead of idling
 //   NewFire=1         new flames and fireballs     GlowTracers=1    glowing bullet streaks
-//   SmoothFog=3       soft fog edge: 0 off .. 3    GroundDust=1     dust rings follow the ground
+//   SmoothFog=2       soft fog edge: 0 off .. 3    GroundDust=1     dust rings follow the ground
 //   Wind=1            trees sway, smoke drifts     WindStrength=50  0 .. 100
 //   BlowingSand=1     sand or snow on the ground   SmokeShadows=1   soft shadows under smoke
 //   CameraShake=1     smooth shake from blasts     CameraShakeStrength=100  0 (none) .. 200

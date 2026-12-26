@@ -126,6 +126,24 @@ namespace ZHRSmokeShadow
 		return sqrtf(4.0f / (float)spotsInSystem);
 	}
 
+	// GeneralsX: many smoke systems over one place (a big fight) pile their spots up to a black floor. The spots that
+	// reach a place share this much darkness; what is over it is taken off each of them evenly.
+	const float PLACE_ALPHA_MAX = 0.34f;
+
+	// how much of a neighbour's darkness reaches a place this far from its middle
+	inline float reachOf(float distSquared, float halfWidth)
+	{
+		if (halfWidth <= 0.0f)
+			return 0.0f;
+		const float k = 1.0f - distSquared / (halfWidth * halfWidth);
+		return k > 0.0f ? k * k : 0.0f;
+	}
+
+	inline float crowdShare(float darknessHere)
+	{
+		return darknessHere > PLACE_ALPHA_MAX ? PLACE_ALPHA_MAX / darknessHere : 1.0f;
+	}
+
 	inline float spotSize(float size, float height)
 	{
 		const float s = size * SPOT_GROW + (height > 0.0f ? height : 0.0f) * BLUR;

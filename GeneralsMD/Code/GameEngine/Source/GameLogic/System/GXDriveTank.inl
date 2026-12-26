@@ -259,6 +259,9 @@ static void aim( Object *unit )
 	s.onTarget = s.face = FALSE;
 	if (weapon == nullptr || unit->isDisabled())
 		return;
+	// the model finds its turret and barrels when the match first asks for them: the crew does with its first shot, too late here
+	if (unit->getDrawable() != nullptr)
+		unit->getDrawable()->getBarrelCount( weapon->getWeaponSlot() );
 	const Object *victim = s.target != INVALID_ID ? TheGameLogic->findObjectByID( s.target ) : nullptr;
 	const Coord3D spot = victim != nullptr ? *victim->getPosition() : s.spot;
 	const Coord3D *at = unit->getPosition();

@@ -51,7 +51,12 @@ static const char *gxNextIdleJet()
 		TheInGameUI->message( UnicodeString( L"No aircraft ready" ) );
 		return "no aircraft ready";
 	}
-	std::sort( ready.begin(), ready.end(), []( const Object *a, const Object *b ) { return a->getID() < b->getID(); } );
+	// parked jets first: a late base can have fifty helicopters hovering about
+	std::sort( ready.begin(), ready.end(), []( const Object *a, const Object *b )
+	{
+		const Bool ah = a->isKindOf( KINDOF_PRODUCED_AT_HELIPAD ), bh = b->isKindOf( KINDOF_PRODUCED_AT_HELIPAD );
+		return ah != bh ? !ah : a->getID() < b->getID();
+	} );
 
 	// after the one selected now, so the key walks through all of them
 	size_t next = 0;

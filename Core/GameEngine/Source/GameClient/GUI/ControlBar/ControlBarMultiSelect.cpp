@@ -39,6 +39,7 @@
 #include "GameClient/GameWindow.h"
 #include "GameClient/InGameUI.h"
 #include "GameLogic/Object.h"
+#include "GameClient/GXEvacuate.h"
 
 
 
@@ -282,6 +283,37 @@ void ControlBar::populateMultiSelect()
 
 		}
 
+	}
+
+	// GeneralsX: a group of transports and other units shares no Evacuate button (or has it in different slots), so nobody
+	// could get out without selecting the transports alone. The first transport's own button goes into a free slot; only
+	// the units that carry somebody get the order (ControlBarCommandProcessing.cpp).
+	Int gxFrom = -1;
+	const CommandButton *gxButton = nullptr;
+	for( DrawableListCIt it = selectedDrawables->begin(); gxButton == nullptr && it != selectedDrawables->end(); ++it )
+	{
+		const Object *obj = *it != nullptr ? (*it)->getObject() : nullptr;
+		if( obj != nullptr && obj->isLocallyControlled() && !obj->isKindOf( KINDOF_IGNORED_IN_GUI )
+				&& !obj->getStatusBits().test( OBJECT_STATUS_SOLD ) )
+			gxButton = gxFindEvacuateButton( obj, &gxFrom );
+	}
+	Int gxSlot = -1;
+	for( Int i = 0; gxButton != nullptr && i < MAX_COMMANDS_PER_SET; ++i )
+	{
+		if( m_commonCommands[ i ] != nullptr )
+		{
+			if( m_commonCommands[ i ]->getCommandType() == GUI_COMMAND_EVACUATE )
+				gxButton = nullptr;	// shared already
+		}
+		else if( m_commandWindows[ i ] != nullptr && ( gxSlot != gxFrom || gxSlot < 0 ) )
+			gxSlot = i;	// the button's usual place, else the last free one
+	}
+	if( gxButton != nullptr && gxSlot >= 0 )
+	{
+		m_commonCommands[ gxSlot ] = gxButton;
+		m_commandWindows[ gxSlot ]->winHide( FALSE );
+		m_commandWindows[ gxSlot ]->winEnable( TRUE );
+		setControlCommand( m_commandWindows[ gxSlot ], gxButton );
 	}
 
 	// set the portrait image

@@ -30,6 +30,10 @@
 //   OFF       SELECT and PLACE can be switched off; HOLD KEY always works. The start value comes from GXRings.ini in
 //             the user-data folder (Rings = Off), and Ctrl+Caps Lock flips it until the game is closed.
 //
+//   LOOKS     the local player's own rings can wear their side's look: GXRings.ini "Look = Lite" or "Look = Busy".
+//             A look is pictures laid along the ring; which pictures, and where, is the user's GXRingLooks.txt
+//             (GameClient/GXRingMath.h tells its lines). No such file, or no picture: the classic ring.
+//
 // Reach is the weapon's range plus the shooter's bounding circle, which is how the game measures an attack
 // (Weapon.cpp ATTACK_RANGE_CALC_TYPE = FROM_BOUNDINGSPHERE_2D). A thing also reaches as far as those who shoot from
 // it: passengers allowed to fire (a bunker, a garrisoned building, a troop carrier with fire ports) and the soldiers
@@ -41,11 +45,14 @@
 #pragma once
 
 #include <stdio.h>
+#include <string.h>
 
 #include "Common/GlobalData.h"
 #include "Common/KindOf.h"
+#include "Common/FileSystem.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
+#include "Common/PlayerTemplate.h"
 #include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
 
@@ -65,10 +72,12 @@
 #include "GameLogic/Weapon.h"
 #include "GameLogic/WeaponSet.h"
 
+#include "WW3D2/assetmgr.h"
 #include "WW3D2/rinfo.h"
 #include "WW3D2/segline.h"
 #include "WW3D2/surfaceclass.h"
 #include "WW3D2/texture.h"
+#include "WW3D2/ww3d.h"
 
 namespace gxrings
 {
@@ -93,6 +102,9 @@ struct Ring
 	Vector3 color;
 	Real width;
 	Bool dashed;
+	Bool air;										///< the air ring of a reach; else the ground ring
+	GXRingMath::Look look;			///< LOOK_CLASSIC: the plain line or dashes above
+	Real brightness;
 };
 
 struct Frame
@@ -211,6 +223,26 @@ inline void addRing( Frame &frame, const Coord3D &center, Real radius, const Vec
 	ring.color = color;
 	ring.width = width;
 	ring.dashed = dashed;
+	ring.air = FALSE;
+	ring.look = GXRingMath::LOOK_CLASSIC;
+	ring.brightness = 1.0f;
+}
+
+inline const GXRingMath::Settings &settings( void );
+
+/// The local player's side, for its own ring look: looked up again when the local player changes.
+inline Int localSide( const Player *local )
+{
+	static const Player *s_for = nullptr;
+	static Int s_side = GXRingMath::SIDE_NONE;
+	if( local == s_for )
+		return s_side;
+	s_for = local;
+	s_side = GXRingMath::SIDE_NONE;
+	const PlayerTemplate *pt = local != nullptr ? local->getPlayerTemplate() : nullptr;
+	if( pt != nullptr )
+		s_side = GXRingMath::sideOf( pt->getBaseSide().isNotEmpty() ? pt->getBaseSide().str() : pt->getSide().str() );
+	return s_side;
 }
 
 /// The one or two rings of a reach: solid for ground, dashed for air.
@@ -219,11 +251,22 @@ inline void addReach( Frame &frame, const Coord3D &center, const Reach &reach, B
 	const Vector3 ground = ( mine ? Vector3( 0.25f, 1.0f, 0.35f ) : Vector3( 1.0f, 0.2f, 0.15f ) ) * brightness;
 	const Vector3 air = ( mine ? Vector3( 0.35f, 0.7f, 1.0f ) : Vector3( 1.0f, 0.6f, 0.15f ) ) * brightness;
 
+	const Player *local = ThePlayerList != nullptr ? ThePlayerList->getLocalPlayer() : nullptr;
+	const GXRingMath::Look look = GXRingMath::lookFor( settings().look, mine, mine ? localSide( local ) : GXRingMath::SIDE_NONE, brightness < 1.0f );
+
 	const GXRingMath::RingPair pair = GXRingMath::rings( reach );
+	const Int first = frame.count;
 	if( pair.ground )
 		addRing( frame, center, reach.ground, ground, width, FALSE );
+	const Int second = frame.count;
 	if( pair.air )
 		addRing( frame, center, reach.air, air, width, pair.ground );		// air alone is drawn solid
+	for( Int r = first; r < frame.count; ++r )
+	{
+		frame.rings[r].air = pair.air && r >= second;
+		frame.rings[r].look = look;
+		frame.rings[r].brightness = brightness;
+	}
 }
 
 inline Bool isLiveStructure( const Object *obj )
@@ -276,7 +319,7 @@ inline Bool holdKeyDown( void )
 inline const GXRingMath::Settings &settings( void )
 {
 	static Bool s_read = FALSE;
-	static GXRingMath::Settings s_settings = { true, false };
+	static GXRingMath::Settings s_settings = { true, false, GXRingMath::LOOK_CLASSIC };
 	if( s_read || TheGlobalData == nullptr )
 		return s_settings;
 	s_read = TRUE;
@@ -451,17 +494,171 @@ inline TextureClass *dashPicture( void )
 	return picture;
 }
 
-/// Lets go of the dash picture. Called when the buffer that draws the rings goes.
+/// The layers of the sides' own looks: the user's GXRingLooks.txt, read once, and the picture of each layer, looked
+/// for the first time it is wanted.
+struct LookFiles
+{
+	GXRingMath::Layers layers;
+	TextureClass *picture[GXRingMath::MAX_LAYERS];
+	Bool looked[GXRingMath::MAX_LAYERS];
+	Bool read;
+};
+
+inline LookFiles &lookFiles( void )
+{
+	static LookFiles s_files;		// all zero at the start
+	if( s_files.read || TheGlobalData == nullptr )
+		return s_files;
+	s_files.read = TRUE;
+	s_files.layers.count = 0;
+	AsciiString path = TheGlobalData->getPath_UserData();
+	path.concat( "GXRingLooks.txt" );
+	FILE *file = fopen( path.str(), "rb" );
+	if( file == nullptr )
+		return s_files;
+	static char text[24 * 1024];
+	const size_t got = fread( text, 1, sizeof( text ) - 1, file );
+	fclose( file );
+	text[got] = 0;
+	GXRingMath::layersIn( text, s_files.layers );
+	GXRecorder::note( "ring.looks.file", "layers=%d", (int)s_files.layers.count );
+	return s_files;
+}
+
+/// The picture of layer `index`, or null when the user has no such file.
+inline TextureClass *lookPicture( Int index )
+{
+	LookFiles &files = lookFiles();
+	if( index < 0 || index >= files.layers.count )
+		return nullptr;
+	if( files.looked[index] )
+		return files.picture[index];
+	files.looked[index] = TRUE;
+	const GXRingMath::Layer &layer = files.layers.layers[index];
+	for( Int other = 0; other < index; ++other )			// the same file twice: one picture, held twice
+	{
+		const GXRingMath::Layer &before = files.layers.layers[other];
+		if( files.picture[other] != nullptr && before.marks == layer.marks && strcmp( before.picture, layer.picture ) == 0 )
+		{
+			files.picture[index] = files.picture[other];
+			files.picture[index]->Add_Ref();
+			return files.picture[index];
+		}
+	}
+	AsciiString path;
+	path.format( USER_TGA_DIR_PATH, TheGlobalData != nullptr ? TheGlobalData->getPath_UserData().str() : "" );
+	path.concat( layer.picture );
+	if( TheFileSystem == nullptr || !TheFileSystem->doesFileExist( path.str() ) || WW3DAssetManager::Get_Instance() == nullptr )
+	{
+		GXRecorder::note( "ring.looks.nopicture", "%s", layer.picture );
+		return nullptr;
+	}
+	TextureClass *picture = WW3DAssetManager::Get_Instance()->Get_Texture( layer.picture, MIP_LEVELS_1 );
+	if( picture != nullptr )
+	{
+		picture->Get_Filter().Set_U_Addr_Mode( TextureFilterClass::TEXTURE_ADDRESS_CLAMP );
+		picture->Get_Filter().Set_V_Addr_Mode( layer.marks ? TextureFilterClass::TEXTURE_ADDRESS_CLAMP : TextureFilterClass::TEXTURE_ADDRESS_REPEAT );
+	}
+	files.picture[index] = picture;
+	return picture;
+}
+
+/// Lets go of the pictures. Called when the buffer that draws the rings goes.
 inline void shutdown( void )
 {
 	REF_PTR_RELEASE( dashPictureSlot() );
+	LookFiles &files = lookFiles();
+	for( Int i = 0; i < GXRingMath::MAX_LAYERS; ++i )
+	{
+		REF_PTR_RELEASE( files.picture[i] );
+		files.looked[i] = FALSE;
+	}
+}
+
+inline void pointAt( const Coord3D &center, Real radius, Real angle, Vector3 &out )
+{
+	const Real x = center.x + radius * (Real)cos( angle );
+	const Real y = center.y + radius * (Real)sin( angle );
+	out.Set( x, y, TheTerrainLogic->getGroundHeight( x, y ) + LIFT );
 }
 
 inline void pointOn( const Ring &ring, Real angle, Vector3 &out )
 {
-	const Real x = ring.center.x + ring.radius * (Real)cos( angle );
-	const Real y = ring.center.y + ring.radius * (Real)sin( angle );
-	out.Set( x, y, TheTerrainLogic->getGroundHeight( x, y ) + LIFT );
+	pointAt( ring.center, ring.radius, angle, out );
+}
+
+/// Draws a ring in its side's look: every layer of that look whose picture the user has. False when there was none,
+/// and the caller draws the classic ring. The line's shader, texture and colour are the caller's to put back.
+inline Bool drawLook( SegmentedLineClass *line, RenderInfoClass &rinfo, const Ring &ring, Int side, Vector3 *points, float *along )
+{
+	const LookFiles &files = lookFiles();
+	const Real fullTurn = 6.2831853f;
+	const Real size = GXRingMath::sizeOf( ring.radius );
+	const Real minutes = (Real)( WW3D::Get_Sync_Time() % 600000u ) / 60000.0f;
+	Bool drawn = FALSE;
+
+	for( Int i = 0; i < files.layers.count; ++i )
+	{
+		const GXRingMath::Layer &layer = files.layers.layers[i];
+		if( !GXRingMath::layerOf( layer, side, ring.look, ring.air ) )
+			continue;
+		TextureClass *picture = lookPicture( i );
+		if( picture == nullptr )
+			continue;
+
+		const Real radius = ring.radius + layer.offset * size;
+		if( radius <= 1.0f )
+			continue;
+		if( !drawn )
+		{
+			ShaderClass blend = ShaderClass::_PresetAlphaShader;
+			blend.Set_Depth_Compare( ShaderClass::PASS_ALWAYS );
+			line->Set_Shader( blend );
+			line->Set_Color( Vector3( 1.0f, 1.0f, 1.0f ) );
+			line->Set_Opacity( ring.brightness );
+			drawn = TRUE;
+		}
+		line->Set_Texture( picture );
+		line->Set_Width( layer.width * size );
+		const Real start = layer.turn * fullTurn / 360.0f;
+
+		if( !layer.marks )
+		{
+			const Int repeats = GXRingMath::repeatsOf( ring.radius, layer.length * size, layer.count );
+			const Int steps = GXRingMath::solidSteps( radius );
+			Real spun = layer.spin * minutes;
+			spun = ( spun - (Real)floor( spun ) ) * (Real)repeats;
+			for( Int p = 0; p <= steps; ++p )
+			{
+				pointAt( ring.center, radius, start + fullTurn * (Real)p / (Real)steps, points[p] );
+				along[p] = (Real)repeats * (Real)p / (Real)steps - spun;
+			}
+			line->Set_Points( steps + 1, points );
+			line->Set_Point_V_Coords( steps + 1, along );
+			line->Render( rinfo );
+			line->Clear_Point_V_Coords();
+			continue;
+		}
+
+		const Real covers = GXRingMath::markTurn( radius, layer.length * size );
+		for( Int m = 0; m < layer.count; ++m )
+		{
+			const Real middle = start + fullTurn * (Real)m / (Real)layer.count;
+			for( Int p = 0; p < GXRingMath::MAX_MARK_POINTS; ++p )
+			{
+				const Real part = (Real)p / (Real)( GXRingMath::MAX_MARK_POINTS - 1 );
+				pointAt( ring.center, radius, middle + covers * ( part - 0.5f ), points[p] );
+				along[p] = 0.01f + 0.98f * part;
+			}
+			line->Set_Points( GXRingMath::MAX_MARK_POINTS, points );
+			line->Set_Point_V_Coords( GXRingMath::MAX_MARK_POINTS, along );
+			line->Render( rinfo );
+			line->Clear_Point_V_Coords();
+		}
+	}
+	if( drawn )
+		GXRecorder::note( ring.look == GXRingMath::LOOK_BUSY ? "ring.look.busy" : "ring.look.lite", "side=%d air=%d r=%.0f", (int)side, (int)ring.air, ring.radius );
+	return drawn;
 }
 
 /// Draws this frame's rings with `line`, whose shader and texture the caller has set. The line's texture and tiling
@@ -480,10 +677,23 @@ inline void draw( SegmentedLineClass *line, RenderInfoClass &rinfo )
 
 	TextureClass *plain = line->Get_Texture();		// a reference of our own, let go below
 	TextureClass *dashes = settings().dashesInPieces ? nullptr : dashPicture();
+	const ShaderClass plainShader = line->Get_Shader();
+	const Int side = ThePlayerList != nullptr ? localSide( ThePlayerList->getLocalPlayer() ) : GXRingMath::SIDE_NONE;
 
 	for( Int r = 0; r < s_frame.count; ++r )
 	{
 		const Ring &ring = s_frame.rings[r];
+		if( ring.look != GXRingMath::LOOK_CLASSIC )
+		{
+			const Bool drawn = drawLook( line, rinfo, ring, side, points, along );
+			if( drawn )
+			{
+				line->Set_Shader( plainShader );
+				line->Set_Texture( plain );
+				line->Set_Opacity( 1.0f );
+				continue;
+			}
+		}
 		line->Set_Color( ring.color );
 		line->Set_Width( ring.width );
 

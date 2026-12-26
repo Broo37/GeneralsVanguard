@@ -276,6 +276,10 @@ inline Drawable* GameClient::findDrawableByID( const DrawableID id )
 // the singleton
 extern GameClient *TheGameClient;
 
+/// GeneralsX: battlefield looks: goes up whenever a drawable joins or leaves the list, so a kept list of drawables knows it
+/// is stale. Never read by the simulation.
+extern UnsignedInt TheRemasterDrawableListVersion;
+
 // GeneralsX: True while GX_SHOT holds an accepted frame list on a peer with a display
 // (GameClient.cpp); W3DDisplay runs the GX_SHOT capture clock only then.
 Bool gxShotCaptureOn( void );

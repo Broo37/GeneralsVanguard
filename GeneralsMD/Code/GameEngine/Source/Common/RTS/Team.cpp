@@ -2777,6 +2777,16 @@ void Team::loadPostProcess()
 
 	// since we prepended the object member pointers, reverse that list so it's just like before
 //	reverse_TeamMemberList();
+	// GeneralsX: the objects joined the team as they loaded, each one in front, so the list came back in another order
+	// than the save had, and a script order to the team (AIGroup::addTeam goes in list order) formed a different group.
+	// Lay it out again in the saved order: from the back, each to the front. After Zero Hour Reforged (olcayseygan,
+	// GPL-3.0), Team::loadPostProcess.
+	for( std::list< ObjectID >::const_reverse_iterator rit = m_xferMemberIDList.rbegin(); rit != m_xferMemberIDList.rend(); ++rit )
+	{
+		obj = TheGameLogic->findObjectByID( *rit );
+		removeFrom_TeamMemberList( obj );
+		prependTo_TeamMemberList( obj );
+	}
 
 	// we're done with the xfer list now
 	m_xferMemberIDList.clear();

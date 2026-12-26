@@ -90,6 +90,11 @@
 #include "Common/UnitTimings.h" //Contains the DO_UNIT_TIMINGS define jba.
 #include "GameClient/GXWaterRA3.h"	// GeneralsX: RA3 water: the shore tiles' tint pass, late in Render
 
+#if RTS_ZEROHOUR	// GeneralsX: battlefield looks
+#include "W3DDevice/GameClient/W3DRemasterCraters.h"
+#include "W3DDevice/GameClient/W3DRemasterShockwaves.h"
+#endif
+
 
 FlatHeightMapRenderObjClass *TheFlatHeightMap = nullptr;
 
@@ -612,6 +617,10 @@ void FlatHeightMapRenderObjClass::Render(RenderInfoClass & rinfo)
 	ShaderClass::Invalidate();
 	if (!ShaderClass::Is_Backface_Culling_Inverted()) {
 		drawScorches();
+#if RTS_ZEROHOUR
+		W3DRemasterCraters_Draw(this, &rinfo.Camera);
+		W3DRemasterShockwaves_Draw(this, &rinfo.Camera);
+#endif
 	}
 #endif
 	DX8Wrapper::Set_Texture(0,nullptr);

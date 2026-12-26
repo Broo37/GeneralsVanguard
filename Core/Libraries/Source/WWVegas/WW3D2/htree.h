@@ -112,6 +112,9 @@ public:
 
 	WWINLINE const Matrix3D &	Get_Root_Transform() const;
 
+	// GeneralsX: battlefield looks (ragdolls): overwrite a pivot's computed world transform after an update (drawing only).
+	void					Remaster_Set_Pivot_Transform(int pivot, const Matrix3D & tm) { if (pivot > 0 && pivot < NumPivots) Pivot[pivot].Transform = tm; }
+
 	// User control over a bone.  While a bone is captured, you can over-ride the
 	// animation transform used by the bone.
 	void					Capture_Bone(int boneindex);

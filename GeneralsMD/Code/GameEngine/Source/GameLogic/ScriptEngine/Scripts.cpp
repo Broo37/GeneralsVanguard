@@ -1675,6 +1675,16 @@ void Condition::WriteConditionDataChunk(DataChunkOutput &chunkWriter, Condition	
 		pCondition = pCondition->getNext();
 	}
 }
+// GeneralsX: a kind-of name ReadParameter does not know leaves KINDOF_INVALID; the condition or action that holds it is
+// switched off, the way one of an unknown type is. After Zero Hour Reforged (olcayseygan, GPL-3.0).
+static Bool gxNamesUnknownKindOf( Parameter *const *parms, Int count )
+{
+	for (Int i = 0; i < count; ++i)
+		if (parms[i] != nullptr && parms[i]->getParameterType() == Parameter::KIND_OF_PARAM && parms[i]->getInt() == KINDOF_INVALID)
+			return TRUE;
+	return FALSE;
+}
+
 /**
 * Condition::ParseConditionDataChunk - read a condition.
 * Format is the newer CHUNKY format.
@@ -1733,6 +1743,7 @@ Bool Condition::ParseConditionDataChunk(DataChunkInput &file, DataChunkInfo *inf
 	{
 		pCondition->m_parms[i] = Parameter::ReadParameter(file);
 	}
+	const Bool unknownKind = gxNamesUnknownKindOf(pCondition->m_parms, pCondition->m_numParms);
 
 	if (file.getChunkVersion() < K_SCRIPT_CONDITION_VERSION_2) {
 		for (int j = 0; ParameterChangesVer2[j] != -1; ++j) {
@@ -1771,6 +1782,8 @@ Bool Condition::ParseConditionDataChunk(DataChunkInput &file, DataChunkInfo *inf
 		pCondition->m_conditionType = ConditionType::CONDITION_FALSE;
 		pCondition->m_numParms = 0;
 	}
+	if (unknownKind)
+		pCondition->m_conditionType = CONDITION_FALSE;	// last, so the checks above saw the type the map saved
 	unowned.node = nullptr;
 	Condition *pLast = pOr->getFirstAndCondition();
 	while (pLast && pLast->getNext()) {
@@ -2285,8 +2298,10 @@ Parameter *Parameter::ReadParameter(DataChunkInput &file)
 			}
 			if (!found)
       {
-				DEBUG_CRASH(("Unable to find Kindof '%s', please call JKM (x36872).", pParm->m_string.str()));
-				throw ERROR_BUG;
+				// GeneralsX: a map made for another mod can name a kind this game does not have. That refused the
+				// whole map; now only the condition or action that holds it is switched off (gxNamesUnknownKindOf).
+				fprintf(stderr, "[GXSCRIPT] unknown kind of object '%s': its condition or action is switched off\n", pParm->m_string.str());
+				pParm->m_int = KINDOF_INVALID;
 			}
 		}
     else
@@ -2294,7 +2309,7 @@ Parameter *Parameter::ReadParameter(DataChunkInput &file)
 			// Seems weird, but this is so WB will load them into the proper format.
 			// GeneralsX: m_int comes straight from the file and indexed the KINDOF_COUNT names
 			// with no bound (sweep v-map-07): INT_MAX read a pointer from far past the table and copied
-			// the string it found. A kind-of the game does not have is a damaged file, as an unknown kind-of name above is.
+			// the string it found. A kind-of the game does not have is a damaged file.
 			if (pParm->m_int < 0 || pParm->m_int >= KINDOF_COUNT) {
 				throw ERROR_CORRUPT_FILE_FORMAT;
 			}
@@ -2547,6 +2562,7 @@ ScriptAction *ScriptAction::ParseAction(DataChunkInput &file, DataChunkInfo *inf
 	{
 		pScriptAction->m_parms[i] = Parameter::ReadParameter(file);
 	}
+	const Bool unknownKind = gxNamesUnknownKindOf(pScriptAction->m_parms, pScriptAction->m_numParms);
 
 	// heal old files.
 	switch (pScriptAction->getActionType())
@@ -2665,6 +2681,8 @@ ScriptAction *ScriptAction::ParseAction(DataChunkInput &file, DataChunkInfo *inf
 		pScriptAction->m_actionType = ScriptAction::NO_OP;
 		pScriptAction->m_numParms = 0;
 	}
+	if (unknownKind)
+		pScriptAction->m_actionType = ScriptAction::NO_OP;	// last, so the checks above saw the type the map saved
 	DEBUG_ASSERTCRASH(file.atEndOfChunk(), ("Unexpected data left over."));
 	unowned.node = nullptr;
 	return pScriptAction;

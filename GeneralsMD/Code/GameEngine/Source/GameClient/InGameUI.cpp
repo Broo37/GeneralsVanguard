@@ -28,9 +28,14 @@
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
 #include "PreRTS.h"
+
+#include <cstdarg>
+#include "GameClient/GXBattlefieldLooks.h"
+#include "GameClient/RemasterBattleScars.h"
 #include "GameClient/GXTextColor.h"
 #include "GameClient/GXSuperweaponAddPolicy.h"
 #include "GameClient/GXSuperweaponTimers.h"
+#include "GameClient/GXFactoryPictureShow.h"
 #include "Common/OptionPreferences.h"
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
@@ -104,7 +109,9 @@
 #include "GameLogic/AIGuard.h"
 #include "GameLogic/Weapon.h"
 #include "GameLogic/Object.h"
+#include "GameLogic/GXPatrol.h"	// GeneralsX: patrol routes
 #include "GameLogic/GameLogic.h"
+#include "GameLogic/GXFogOrder.h"	// GeneralsX: orders into the fog
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/ScriptEngine.h"
 #include "GameLogic/Module/ContainModule.h"
@@ -127,6 +134,7 @@
 #include "Common/MiscAudio.h"
 #include "GameClient/GXRecorder.h"		// [GXREC] the flight recorder (GX_REC)
 #include "GameClient/GXStrikeWarn.h"	// strike warnings: superweapons ready soon, where a power was fired at
+#include "GameClient/GXAimCircle.h"	// the moving circle while a guard spot, a power or an area weapon is aimed
 #include "GameClient/GXObjectives.h"		// the objective list: a mission's captions, kept
 #include "GameClient/GXGirl.h"				// faction girls: her face on warnings, notes and special moments
 #include "GameLogic/VictoryConditions.h"
@@ -1848,6 +1856,16 @@ static void gxSpectatorHudUpdate();		// the General's button state, once per upd
 //-------------------------------------------------------------------------------------------------
 static void gxVoteKickFreeStrings();	// GeneralsX: GXVoteKickHud.inl, included at the end of this file
 static void gxSwMoreFree();	// GeneralsX: the superweapon rows' "+N more" strings, below
+static Int s_gxFactoryPicturesOn = -1;	// GeneralsX: GXHud.ini FactoryPictures; -1 = not read yet for this match
+Bool GXFactoryPicturesOn( void )
+{
+	if (s_gxFactoryPicturesOn < 0)
+	{
+		s_gxFactoryPicturesOn = gxHudSetting( "FactoryPictures", 1 ) != 0 ? 1 : 0;
+		fprintf( stderr, "[GXPICT] factory pictures %d\n", s_gxFactoryPicturesOn );
+	}
+	return s_gxFactoryPicturesOn == 1;
+}
 // GeneralsX @feature The net stats panel, GXNetStatsHud.inl, included at the end of this file.
 static Bool gxNetStatsOn();
 static Int gxNetStatsCorner();
@@ -1887,6 +1905,7 @@ InGameUI::~InGameUI()
 	freeCustomUiResources();
 	gxVoteKickFreeStrings();	// GeneralsX: the vote banner's cached text, before the manager's teardown asserts it empty
 	gxSwMoreFree();
+	GXFactoryPicturesFreeStrings();
 
 	// delete the array for the drawables
 	delete [] m_placeIcon;
@@ -2037,6 +2056,42 @@ void InGameUI::init()
 }
 
 //-------------------------------------------------------------------------------------------------
+// GeneralsX @feature Moving aim circles (GameClient/GXAimCircle.h). On unless GXHud.ini says "AimCircles = 0", which gives
+// the game's own still circles back. The setting is read once a match. Display only.
+//-------------------------------------------------------------------------------------------------
+static Int s_gxAimCirclesOn = -1;
+static Bool gxAimCirclesOn()
+{
+	if( s_gxAimCirclesOn < 0 )
+	{
+		s_gxAimCirclesOn = gxHudSetting( "AimCircles", 1 ) != 0 ? 1 : 0;
+		GXAimCircle::clear( GXAimCircle::state() );
+		GXAimCircle::state().enabled = s_gxAimCirclesOn == 1;
+		fprintf( stderr, "[GXAIM] moving aim circles %d\n", s_gxAimCirclesOn );
+	}
+	return s_gxAimCirclesOn == 1;
+}
+
+/// A circle goes on the mouse. Returns how big the game's own picture is to be: small in the middle of ours, where it
+/// tells which power it is, or as it was when ours are off.
+static Real gxAimStart( RadiusCursorType cursorType, Real radius, const RadiusDecalTemplate &picture, const Player *owner )
+{
+	if( !gxAimCirclesOn() )
+		return radius;
+	GXAimCircle::Emblem emblem = GXAimCircle::EMBLEM_PICTURE;
+	GXAimCircle::Colour colour = GXAimCircle::bright( (GXAimCircle::Colour)( picture.getColor() != 0 ? picture.getColor() : owner->getPlayerColor() ) );
+	if( cursorType == RADIUSCURSOR_GUARD_AREA )
+	{
+		emblem = GXAimCircle::EMBLEM_SHIELD;
+		colour = GXAimCircle::GOLD;
+	}
+	else if( !picture.valid() || GXAimCircle::plainPicture( picture.getPictureName().str() ) )
+		emblem = GXAimCircle::EMBLEM_CROSS;
+	GXAimCircle::start( GXAimCircle::state(), (Int)cursorType, radius, colour, emblem, timeGetTime() );
+	return emblem == GXAimCircle::EMBLEM_PICTURE ? max( radius * GXAimCircle::PICTURE_SIZE, min( radius, 18.0f ) ) : radius;
+}
+
+//-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 void InGameUI::setRadiusCursor(RadiusCursorType cursorType, const SpecialPowerTemplate* specPowTempl, WeaponSlotType weaponSlot)
 {
@@ -2045,6 +2100,7 @@ void InGameUI::setRadiusCursor(RadiusCursorType cursorType, const SpecialPowerTe
 
 	m_curRadiusCursor.clear();
 	m_curRcType = RADIUSCURSOR_NONE;
+	GXAimCircle::stop( GXAimCircle::state(), timeGetTime() );
 	TheGXPickPreview.valid = FALSE;	// GeneralsX: [GXPICK] no stale preview
 	TheGXPickPreview.drawnValid = FALSE;
 
@@ -2060,7 +2116,7 @@ void InGameUI::setRadiusCursor(RadiusCursorType cursorType, const SpecialPowerTe
 		if( freeRadius <= 0.0f )
 			return;
 		Coord3D freePos = { 0, 0, 0 };	// handleRadiusCursor moves it to the mouse
-		m_radiusCursors[cursorType].createRadiusDecal( freePos, freeRadius, ThePlayerList->getLocalPlayer(), m_curRadiusCursor );
+		m_radiusCursors[cursorType].createRadiusDecal( freePos, gxAimStart( cursorType, freeRadius, m_radiusCursors[cursorType], ThePlayerList->getLocalPlayer() ), ThePlayerList->getLocalPlayer(), m_curRadiusCursor );
 		m_curRcType = cursorType;
 #if defined(GX_TEST_INSTRUMENTS)
 		static const CommandButton *s_decalLogged = nullptr;	// once per armed command: the hint path rebuilds it every hint
@@ -2159,7 +2215,7 @@ void InGameUI::setRadiusCursor(RadiusCursorType cursorType, const SpecialPowerTe
 		return;
 
 	Coord3D pos = { 0, 0, 0 };	// will be updated right away
-	m_radiusCursors[cursorType].createRadiusDecal(pos, radius, controller, m_curRadiusCursor);
+	m_radiusCursors[cursorType].createRadiusDecal(pos, gxAimStart( cursorType, radius, m_radiusCursors[cursorType], controller ), controller, m_curRadiusCursor);
 	m_curRcType = cursorType;
 
 	handleRadiusCursor();
@@ -2170,11 +2226,19 @@ void InGameUI::setRadiusCursor(RadiusCursorType cursorType, const SpecialPowerTe
 //-------------------------------------------------------------------------------------------------
 void InGameUI::handleRadiusCursor()
 {
+	GXAimCircle::State &gxAim = GXAimCircle::state();	// GeneralsX: moving aim circles
+	const Bool gxMoving = gxAimCirclesOn();
+	const Bool gxHidePicture = gxMoving && gxAim.aim.emblem != GXAimCircle::EMBLEM_PICTURE;
 	if (!m_curRadiusCursor.isEmpty())
 	{
+		// an order that leaves its command armed (none does today): the circle is still wanted
+		if( gxMoving && !gxAim.aiming )
+			GXAimCircle::start( gxAim, gxAim.aim.kind, gxAim.aim.radius, gxAim.aim.colour, gxAim.aim.emblem, timeGetTime() );
+
     if ( TheGlobalData->m_doubleClickAttackMove && m_duringDoubleClickAttackMoveGuardHintTimer > 0 )
     {
-      m_curRadiusCursor.setOpacity( m_duringDoubleClickAttackMoveGuardHintTimer * 0.1f );
+      // GeneralsX: ours was set going by the double click itself (triggerDoubleClickAttackMoveGuardHint)
+      m_curRadiusCursor.setOpacity( gxHidePicture ? 0.0f : m_duringDoubleClickAttackMoveGuardHintTimer * 0.1f );
   		m_curRadiusCursor.setPosition( m_duringDoubleClickAttackMoveGuardHintStashedPosition );	//world space position of center of decal
 
     }
@@ -2205,6 +2269,9 @@ void InGameUI::handleRadiusCursor()
 			{
 				m_curRadiusCursor.setPosition(pos);	//world space position of center of decal
 				m_curRadiusCursor.update();
+				GXAimCircle::moveTo( gxAim, pos.x, pos.y );
+				if( gxHidePicture )
+					m_curRadiusCursor.setOpacity( 0.0f );
 
 				// GeneralsX: [GXPICK] what the decal sits on, for the send side.
 				TheGXPickPreview.valid = TRUE;
@@ -2224,6 +2291,17 @@ void InGameUI::triggerDoubleClickAttackMoveGuardHint()
 	if( TheTacticalView->screenToTerrain( &mouseIO->pos, &m_duringDoubleClickAttackMoveGuardHintStashedPosition ) )
 	{
 		m_duringDoubleClickAttackMoveGuardHintTimer = 11;
+
+		// GeneralsX: the guard circle flashes where the double click sent them.
+		const Drawable *guard = getFirstSelectedDrawable();
+		if( gxAimCirclesOn() && guard != nullptr && guard->getObject() != nullptr && guard->getObject()->getAI() != nullptr )
+		{
+			const UnsignedInt now = timeGetTime();
+			const Coord3D &at = m_duringDoubleClickAttackMoveGuardHintStashedPosition;
+			const GXAimCircle::Circle circle = { (Int)RADIUSCURSOR_GUARD_AREA, at.x, at.y, AIGuardMachine::getStdGuardRange( guard->getObject() ),
+				GXAimCircle::GOLD, GXAimCircle::EMBLEM_SHIELD };
+			GXAimCircle::addShot( GXAimCircle::state(), circle, now - 1000, now );
+		}
 	}
 }
 
@@ -3148,8 +3226,36 @@ Bool GXSubtitlesOn( void )
 	return s_gxSubtitlesOn == 1;
 }
 
+// GeneralsX: orders into the fog (GXFogOrder.h). `FogOrders = 0` in GXHud.ini gives the old click, which only moves there.
+static Int s_gxFogOrdersOn = -1;	// -1 = not read yet for this match
+
+Bool gxFogOrdersOn()
+{
+	if (s_gxFogOrdersOn < 0)
+	{
+		s_gxFogOrdersOn = gxHudSetting( "FogOrders", 1 ) != 0 ? 1 : 0;
+		fprintf( stderr, "[GXFOG] orders into the fog %d\n", s_gxFogOrdersOn );
+	}
+	return s_gxFogOrdersOn == 1;
+}
+
+// GeneralsX: patrol routes (GXPatrol.h). `PatrolRoutes = 0` in GXHud.ini: a click on the first point is one more waypoint.
+static Int s_gxPatrolRoutesOn = -1;	// -1 = not read yet for this match
+
+Bool gxPatrolRoutesOn()
+{
+	if (s_gxPatrolRoutesOn < 0)
+	{
+		s_gxPatrolRoutesOn = gxHudSetting( "PatrolRoutes", 1 ) != 0 ? 1 : 0;
+		fprintf( stderr, "[GXPATROL] patrol routes %d\n", s_gxPatrolRoutesOn );
+	}
+	return s_gxPatrolRoutesOn == 1;
+}
+
 static void gxSubtitleReset()
 {
+	s_gxFogOrdersOn = -1;
+	s_gxPatrolRoutesOn = -1;
 	for (Int i = 0; i < GXSubtitle::SLOTS; ++i)
 	{
 		if (s_gxSubtitles[i].text != nullptr && TheDisplayStringManager != nullptr)
@@ -3419,7 +3525,11 @@ void InGameUI::reset()
 	m_skillBannerNext = 0;
 	gxVoteKickFreeStrings();	// GeneralsX: the vote banner's cached text goes back to the manager at every match end
 	gxSwMoreFree();
+	GXFactoryPicturesFreeStrings();
 	s_gxSwSettingsRead = FALSE;	// GeneralsX: the next match reads the timer setting again
+	s_gxFactoryPicturesOn = -1;
+	s_gxAimCirclesOn = -1;	// and the aim circles' switch, with nothing left on the ground
+	GXAimCircle::clear( GXAimCircle::state() );
 	gxNetStatsFreeStrings();	// GeneralsX: and the net stats panel's; its settings are read again for the next match
 	gxNetStatsReset();
 }
@@ -4248,6 +4358,8 @@ void InGameUI::createAttackHint( const GameMessage *msg )
 	// GeneralsX: the target flashes on the click, as a building being garrisoned does, instead of showing nothing until
 	// logic runs the order a run-ahead later (Reforged 44d69189, Olcay Seygan). A force attack on the ground names no object.
 	if( msg->getArgumentCount() < 1 || msg->getArgumentDataType( 0 ) != ARGUMENTDATATYPE_OBJECTID )
+		return;
+	if( msg->getArgumentCount() > 1 )	// into the fog: nothing may tell whether the building is still there
 		return;
 	const Object *target = TheGameLogic->findObjectByID( msg->getArgument( 0 )->objectID );
 	Drawable *draw = target != nullptr ? target->getDrawable() : nullptr;
@@ -9440,3 +9552,37 @@ void InGameUI::drawPlayerInfoList()
 #include "GXNetStatsHud.inl"
 // GeneralsX @feature The launcher benchmark's readout and results card, same reason; draws with the HUD kit above.
 #include "GXBenchmarkHud.inl"
+
+//-------------------------------------------------------------------------------------------------
+// GeneralsX: battlefield looks (GameClient/GXBattlefieldLooks.h)
+//-------------------------------------------------------------------------------------------------
+Int gxLooksSetting(const char *key, Int fallback)
+{
+	return gxHudSetting(key, fallback);
+}
+
+void gxLooksLog(const char *fmt, ...)
+{
+	char line[1024];
+	va_list args;
+	va_start(args, fmt);
+	vsnprintf(line, sizeof(line), fmt, args);
+	va_end(args);
+	fprintf(stderr, "[GXLOOKS] %s\n", line);
+}
+
+AsciiString gxLooksTestArg(const char *name)
+{
+	for (Int i = 1; i + 1 < __argc; ++i)
+		if (__argv != nullptr && stricmp(__argv[i], name) == 0)
+			return AsciiString(__argv[i + 1]);
+	return AsciiString::TheEmptyString;
+}
+
+bool RemasterBattleScars_On()
+{
+	static Int s_on = -1;
+	if (s_on < 0)
+		s_on = gxLooksSetting("BattleScars", 1) != 0 ? 1 : 0;
+	return s_on == 1;
+}

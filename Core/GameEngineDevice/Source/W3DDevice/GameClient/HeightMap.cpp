@@ -50,6 +50,11 @@
 #include <optional>
 #include "W3DDevice/GameClient/HeightMap.h"
 
+#if RTS_ZEROHOUR	// GeneralsX: battlefield looks
+#include "W3DDevice/GameClient/W3DRemasterCraters.h"
+#include "W3DDevice/GameClient/W3DRemasterShockwaves.h"
+#endif
+
 #ifndef USE_FLAT_HEIGHT_MAP // Flat height map uses flattened textures. jba. [3/20/2003]
 
 #include <stdlib.h>
@@ -2315,6 +2320,10 @@ void HeightMapRenderObjClass::Render(RenderInfoClass & rinfo)
 		ShaderClass::Invalidate();
 		if (!ShaderClass::Is_Backface_Culling_Inverted()) {
 			drawScorches();
+#if RTS_ZEROHOUR
+			W3DRemasterCraters_Draw(this, &rinfo.Camera);
+			W3DRemasterShockwaves_Draw(this, &rinfo.Camera);
+#endif
 		}
 	#endif
 		DX8Wrapper::Set_Texture(0,nullptr);

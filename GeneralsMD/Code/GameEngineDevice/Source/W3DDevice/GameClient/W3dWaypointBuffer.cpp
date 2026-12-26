@@ -54,6 +54,7 @@
 
 #include "W3DDevice/GameClient/W3DWaypointBuffer.h"
 #include "W3DDevice/GameClient/GXRangeRings.h"	// attack-range rings on the ground
+#include "W3DDevice/GameClient/GXAimRings.h"	// the moving circles of what is aimed, clicked and guarded
 
 #include <WW3D2/assetmgr.h>
 #include <WW3D2/texture.h>
@@ -116,6 +117,7 @@ W3DWaypointBuffer::W3DWaypointBuffer()
 W3DWaypointBuffer::~W3DWaypointBuffer()
 {
 	gxrings::shutdown();
+	gxaim::shutdown();
 	REF_PTR_RELEASE( m_waypointNodeRobj );
 	REF_PTR_RELEASE( m_texture );
 	REF_PTR_RELEASE( m_line );
@@ -190,6 +192,14 @@ void W3DWaypointBuffer::drawWaypoints(RenderInfoClass &rinfo)
 					const Coord3D *pos = obj->getPosition();
 					points[ 0 ].Set( Vector3( pos->x, pos->y, pos->z ) );
 
+					// GeneralsX: patrol routes: the first point stays in sight when it is passed, to be clicked again
+					const Coord3D *first = gpIdx > 0 && ai->gxHasRoute() ? ai->friend_getGoalPathPosition( 0 ) : nullptr;
+					if( first )
+					{
+						m_waypointNodeRobj->Set_Position(Vector3(first->x,first->y,first->z));
+						WW3D::Render(*m_waypointNodeRobj,localRinfo);
+					}
+
 					for( int i = gpIdx; i < goalSize; i++ )
 					{
 						const Coord3D *waypoint = ai->friend_getGoalPathPosition( i );
@@ -216,6 +226,7 @@ void W3DWaypointBuffer::drawWaypoints(RenderInfoClass &rinfo)
 	}
 	else // maybe we want to draw rally points, then?
 	{
+		std::vector<Vector3> gxRounds;	// GeneralsX: patrol routes: the middles of those drawn
 		//Create a default light environment with no lights and only full ambient.
 		//@todo: Fix later by copying default scene light environment from W3DScene.cpp.
 		LightEnvironmentClass lightEnv;
@@ -237,6 +248,37 @@ void W3DWaypointBuffer::drawWaypoints(RenderInfoClass &rinfo)
 			{
 				if ( obj->getControllingPlayer() != rts::getObservedOrLocalPlayer())
 					continue;
+
+				// GeneralsX: patrol routes: the round they walk, without the waypoint key. Units that patrol together have
+				// nearly the same one, which is drawn once.
+				const AIUpdateInterface *gxAI = obj->getAI();
+				if( gxAI && gxAI->gxOnPatrol() )
+				{
+					const Int size = gxAI->friend_getWaypointGoalPathSize();
+					const Int nodes = size < MAX_DISPLAY_NODES ? size : MAX_DISPLAY_NODES;
+					Vector3 middle( 0.0f, 0.0f, 0.0f );
+					for( Int i = 0; i < nodes; ++i )
+					{
+						const Coord3D *at = gxAI->friend_getGoalPathPosition( i );
+						points[ i ].Set( at->x, at->y, at->z );
+						if( i > 0 )	// the first one is there twice
+							middle += points[ i ] / (Real)( nodes - 1 );
+					}
+					Bool shown = gxRounds.size() >= 8;
+					for( size_t r = 0; !shown && r < gxRounds.size(); ++r )
+						shown = ( gxRounds[ r ] - middle ).Length() < 100.0f;
+					if( !shown )
+					{
+						gxRounds.push_back( middle );
+						for( Int i = 1; i < nodes; ++i )
+						{
+							m_waypointNodeRobj->Set_Position( points[ i ] );
+							WW3D::Render( *m_waypointNodeRobj, localRinfo );
+						}
+						m_line->Set_Points( nodes, points );
+						m_line->Render( localRinfo );
+					}
+				}
 
 
 
@@ -544,6 +586,7 @@ void W3DWaypointBuffer::drawWaypoints(RenderInfoClass &rinfo)
 		ringInfo.light_environment=&ringLight;
 		setDefaultLineStyle();
 		gxrings::draw(m_line, ringInfo);
+		gxaim::draw(ringInfo);
 	}
 }
 

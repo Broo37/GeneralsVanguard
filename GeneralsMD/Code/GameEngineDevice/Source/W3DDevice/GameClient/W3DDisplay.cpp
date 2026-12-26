@@ -104,6 +104,8 @@ static void drawFramerateBar();
 #include "W3DDevice/GameClient/HeightMap.h"
 #include "W3DDevice/GameClient/WorldHeightMap.h"
 #include "W3DDevice/GameClient/W3DScene.h"
+#include "W3DDevice/GameClient/W3DRemasterTankDeaths.h"
+#include "W3DDevice/GameClient/W3DRemasterWrecks.h"
 #include "W3DDevice/GameClient/W3DTerrainTracks.h"
 #include "W3DDevice/GameClient/W3DWater.h"
 #include "W3DDevice/GameClient/W3DVideoBuffer.h"
@@ -1950,6 +1952,8 @@ void W3DDisplay::reset()
 {
 
 	Display::reset();
+	W3DRemasterTankDeaths_Reset();	// GeneralsX: battlefield looks: before the scene is emptied below
+	W3DRemasterWrecks_Reset();
 	gxFxReleaseRevived();	// GeneralsX S9 classic light pulses: the next match starts with no revived pulse reserved
 	gxGovReset();	// GeneralsX S14: a restart or a loaded save starts from full quality (load-screen draws never reach gxGovFrame)
 
@@ -3178,6 +3182,9 @@ void W3DDisplay::draw()
 
 	// TheSuperHackers @feature bobtista 10/07/2026 Show messages for screenshots finished by the screenshot thread.
 	W3D_UpdateScreenshotMessages();
+
+	W3DRemasterTankDeaths_Update();	// GeneralsX: battlefield looks: once per drawn frame, on the logic frame's clock
+	W3DRemasterWrecks_Update();
 
 	// GeneralsX: A GX_SHOT capture compares one logic frame across runs byte for byte, and the dynamic LOD
 	// below follows the measured frame rate: two runs on either side of a level's MinimumFPS would create different particles

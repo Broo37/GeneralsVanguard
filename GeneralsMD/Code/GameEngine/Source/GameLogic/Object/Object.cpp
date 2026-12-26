@@ -65,6 +65,7 @@
 #include "GameLogic/ExperienceTracker.h"
 #include "GameLogic/FiringTracker.h"
 #include "GameLogic/GameLogic.h"
+#include "GameLogic/GXFogOrder.h"	// GeneralsX: orders into the fog
 #include "GameLogic/Locomotor.h"
 
 #include "GameLogic/Module/AIUpdate.h"
@@ -4875,6 +4876,8 @@ void Object::onDie( DamageInfo *damageInfo )
 #endif
 
 	Bool selfInflicted = (damageInfo->in.m_sourceID == getID());
+
+	gxFogBuildingGone( this );	// GeneralsX: orders into the fog
 
 	// FIRST, call our die modules.
 	for (BehaviorModule** d = m_behaviors; *d; ++d)

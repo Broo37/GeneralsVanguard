@@ -49,6 +49,10 @@
 #include "W3DDevice/GameClient/W3DGameClient.h"
 #include "W3DDevice/GameClient/Module/W3DTruckDraw.h"
 
+#if RTS_ZEROHOUR	// GeneralsX: battlefield looks
+#include "W3DDevice/GameClient/W3DRemasterTankDeaths.h"
+#endif
+
 
 //-------------------------------------------------------------------------------------------------
 W3DTruckDrawModuleData::W3DTruckDrawModuleData()
@@ -122,6 +126,9 @@ m_midMidRightTireBone(0), m_midMidLeftTireBone(0), m_prevRenderObj(nullptr)
 W3DTruckDraw::~W3DTruckDraw()
 {
 	tossWheelEmitters();
+#if RTS_ZEROHOUR
+	W3DRemasterTankDeaths_DrawableGone(getDrawable(), getRenderObject(), TRUE);	// GeneralsX: tank deaths: its last moment, if noted
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -356,6 +363,16 @@ void W3DTruckDraw::doDrawModule(const Matrix3D* transformMtx)
 {
 
 	W3DModelDraw::doDrawModule(transformMtx);
+
+#if RTS_ZEROHOUR
+	// GeneralsX: tank deaths: note a dying truck the player can see (smaller effects, no turret).
+	if (getRenderObject() != nullptr && !getFullyObscuredByShroud() && !getDrawable()->isDrawableEffectivelyHidden() && W3DRemasterTankDeaths_On())
+	{
+		const Object *deadObj = getDrawable()->getObject();
+		if (deadObj != nullptr && deadObj->isEffectivelyDead())
+			W3DRemasterTankDeaths_Watch(getDrawable(), getRenderObject(), 0, TRUE);
+	}
+#endif
 
 	if (!TheGlobalData->m_showClientPhysics)
 		return;

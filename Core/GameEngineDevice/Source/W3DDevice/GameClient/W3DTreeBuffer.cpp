@@ -92,6 +92,7 @@ enum
 #include "d3dx8tex.h"
 #include "W3DDevice/GameClient/GxWorldPass.h"
 #include "W3DDevice/GameClient/W3DWorldSeam.h"
+#include "W3DDevice/GameClient/W3DRemasterWind.h"	// GeneralsX: battlefield looks (wind)
 
 
 // If TEST_AND_BLEND is defined, it will do an alpha test and blend.  Otherwise just alpha test. jba. [5/30/2003]
@@ -728,6 +729,9 @@ void W3DTreeBuffer::loadTreesInVertexAndIndexBuffers(RefRenderObjListIterator *p
 		m_trees[t].bufferNdx = -1;
 	}
 	m_anythingChanged = false;
+	// GeneralsX: battlefield looks (wind): the switch is fixed for the whole run, so the slots written here match drawTrees' table.
+	const Bool windSlots = W3DRemasterWind_On();
+	const ZhrWind::Params windParams = W3DRemasterWind_Params();
 	Int curTree=0;
 	Int bNdx;
 	const GlobalData::TerrainLighting *objectLighting = TheGlobalData->m_terrainObjectsLighting[TheGlobalData->m_timeOfDay];
@@ -771,6 +775,7 @@ void W3DTreeBuffer::loadTreesInVertexAndIndexBuffers(RefRenderObjListIterator *p
 			Vector3 loc = m_trees[curTree].location;
 			Real theSin = m_trees[curTree].sin;
 			Real theCos = m_trees[curTree].cos;
+			const Int swaySlot = windSlots ? ZhrWind::treeSlot(windParams, loc.X, loc.Y) : m_trees[curTree].swayType;
 
 			Bool doVertexLighting = true;
 
@@ -888,7 +893,7 @@ void W3DTreeBuffer::loadTreesInVertexAndIndexBuffers(RefRenderObjListIterator *p
 				curVb->x = vLoc.X;
 				curVb->y = vLoc.Y;
 				curVb->z = vLoc.Z;
-				curVb->nx = m_trees[curTree].swayType;
+				curVb->nx = swaySlot;
 				curVb->ny = 1.0f - m_treeTypes[type].m_data->m_darkening*m_trees[curTree].pushAside;
 				curVb->nz = loc.Z;
 				if (doVertexLighting) {
@@ -1774,6 +1779,19 @@ void W3DTreeBuffer::drawTrees(CameraClass * camera, RefRenderObjListIterator *pD
 		for	(i=0; i<MAX_SWAY_TYPES; i++) {
 			Vector4 sway4(swayFactor[i].X, swayFactor[i].Y, swayFactor[i].Z, 0);
 			DX8Wrapper::_Get_D3D_Device8()->SetVertexShaderConstant(  9+i, &sway4,  1 );
+		}
+
+		// GeneralsX: battlefield looks (wind): c9..c29 = the shared wind's 21 entries (7 bands across the wind x 3 phases):
+		// trees lean downwind and flutter, harder while a gust front rolls through their band.
+		if (W3DRemasterWind_On()) {
+			const ZhrWind::Params& windParams = W3DRemasterWind_Params();
+			const float windTime = W3DRemasterWind_Time();
+			for (Int slot = 1; slot <= ZhrWind::TREE_SLOTS; slot++) {
+				float wind[3];
+				ZhrWind::treeSlotSway(windParams, slot, windTime, wind);
+				Vector4 sway4(wind[0], wind[1], wind[2], 0);
+				DX8Wrapper::_Get_D3D_Device8()->SetVertexShaderConstant(  8+slot, &sway4,  1 );
+			}
 		}
 
 		W3DShroud *shroud;

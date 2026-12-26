@@ -54,6 +54,8 @@
 #include "Common/PlayerList.h"
 #include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
+#include "Common/SpecialPower.h"
+#include "Common/Upgrade.h"
 #include "Common/Xfer.h"
 
 #include "GameLogic/ExperienceTracker.h"
@@ -64,6 +66,8 @@
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/Module/ContainModule.h"
 #include "GameLogic/Module/PhysicsUpdate.h"
+#include "GameLogic/Module/ProductionUpdate.h"
+#include "GameLogic/Module/SpecialPowerModule.h"
 #include "GameLogic/Module/StealthUpdate.h"
 #include "GameLogic/Module/StickyBombUpdate.h"
 #include "GameLogic/Module/BattlePlanUpdate.h"
@@ -78,6 +82,8 @@
 #include "GameClient/MissileVisual.h"
 #include "GameClient/GXConstructPercentKey.h"
 #include "GameClient/GXWorldLabelScale.h"
+#include "GameClient/GXFactoryPicture.h"
+#include "GameClient/GXFactoryPictureShow.h"
 #include "GameClient/GXImageVariant.h"
 #include "GameClient/GXPosePublish.h"	// GeneralsX: render-split step 4
 #include "GameClient/GXRenderSplit.h"
@@ -3588,6 +3594,184 @@ Bool Drawable::drawsAnyUIText()
 
 
 // ------------------------------------------------------------------------------------------------
+// GeneralsX: THE PICTURE OVER A BUSY BUILDING (GXFactoryPicture.h). What the building makes, with "x8" for eight of it in
+// a row, and the superweapon it charges, with the time left. Your own buildings, or the watched player's. The idea and the
+// rules for which powers count are Zero Hour Reforged's (olcayseygan, GPL-3.0; Drawable.cpp, drawBusyBadges).
+// Client-only: it reads the simulation and changes nothing in it.
+// ------------------------------------------------------------------------------------------------
+
+// The text is put together from one cached string a character ("0" to "9", ":", "x"): twelve strings, however many
+// buildings count down.
+static const char s_gxPictureChars[] = "0123456789:x";
+static DisplayString *s_gxPictureGlyph[ sizeof( s_gxPictureChars ) - 1 ] = { nullptr };
+
+void GXFactoryPicturesFreeStrings( void )
+{
+	for( DisplayString *&glyph : s_gxPictureGlyph )
+	{
+		if( glyph != nullptr && TheDisplayStringManager != nullptr )
+			TheDisplayStringManager->freeDisplayString( glyph );
+		glyph = nullptr;
+	}
+}
+
+static DisplayString *gxPictureGlyph( char c, GameFont *font )
+{
+	const char *at = c != '\0' ? strchr( s_gxPictureChars, c ) : nullptr;
+	if( at == nullptr || font == nullptr || TheDisplayStringManager == nullptr )
+		return nullptr;
+	DisplayString *&glyph = s_gxPictureGlyph[ at - s_gxPictureChars ];
+	if( glyph == nullptr )
+	{
+		glyph = TheDisplayStringManager->newDisplayString();
+		if( glyph == nullptr )
+			return nullptr;
+		glyph->setFont( font );
+		UnicodeString text;
+		text.format( L"%c", (WideChar)c );
+		glyph->setText( text );
+	}
+	else if( glyph->getFont() != font )
+		glyph->setFont( font );
+	return glyph;
+}
+
+/// `text` in the picture's bottom right corner, on a dark patch
+static void gxDrawPictureText( const GXFactoryPicture::Layout &l, const char *text )
+{
+	if( text[0] == '\0' || TheFontLibrary == nullptr )
+		return;
+	// a third of the picture tall: a point is 4/3 of a pixel in this engine's fonts
+	GameFont *font = TheFontLibrary->getFont( "Arial", MAX( 7, l.pictureH / 4 ), TRUE );
+	Int width = 0, height = 0;
+	for( const char *c = text; *c != '\0'; ++c )
+		if( DisplayString *glyph = gxPictureGlyph( *c, font ) )
+		{
+			Int w = 0, h = 0;
+			glyph->getSize( &w, &h );
+			width += w;
+			height = MAX( height, h );
+		}
+	if( width == 0 )
+		return;
+	Int x = l.pictureX + l.pictureW - width - 1;
+	const Int y = l.pictureY + l.pictureH - height;
+	TheDisplay->drawFillRect( x - 1, y, width + 2, height, GameMakeColor( 0, 0, 0, 170 ) );
+	for( const char *c = text; *c != '\0'; ++c )
+		if( DisplayString *glyph = gxPictureGlyph( *c, font ) )
+		{
+			glyph->draw( x, y, GameMakeColor( 255, 255, 255, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
+			x += glyph->getWidth();
+		}
+}
+
+static void gxDrawFactoryPicture( Int centreX, Int footY, Int pictureH, const Image *picture, Real done, const char *text, Color house )
+{
+	const GXFactoryPicture::Layout l = GXFactoryPicture::layout( centreX, footY, pictureH );
+	UnsignedByte r, g, b, a;
+	GameGetColorComponents( house, &r, &g, &b, &a );
+	TheDisplay->drawFillRect( l.frameX, l.frameY, l.frameW, l.frameH, GameMakeColor( 0, 0, 0, 200 ) );
+	TheDisplay->drawOpenRect( l.frameX, l.frameY, l.frameW, l.frameH, 1.0f, GameMakeColor( r, g, b, 255 ) );
+	if( picture != nullptr )
+		TheDisplay->drawImage( picture, l.pictureX, l.pictureY, l.pictureX + l.pictureW, l.pictureY + l.pictureH );
+	TheDisplay->drawFillRect( l.barX, l.barY, l.barW, l.barH, GameMakeColor( 50, 50, 50, 255 ) );
+	const Int fill = GXFactoryPicture::filled( l.barW, done );
+	if( fill > 0 )
+		TheDisplay->drawFillRect( l.barX, l.barY, fill, l.barH, GameMakeColor( 90, 220, 90, 255 ) );
+	gxDrawPictureText( l, text );
+}
+
+/// The least charged of a building's powers that have a public timer (the superweapon list's own test), or null. A power
+/// behind a promotion its owner has not bought does not count, and neither does one that is ready.
+static const SpecialPowerModuleInterface *gxChargingPower( const Object *obj, const Player *owner )
+{
+	const SpecialPowerModuleInterface *least = nullptr;
+	Real leastDone = 1.0f;
+	for( BehaviorModule **m = obj->getBehaviorModules(); *m; ++m )
+	{
+		const SpecialPowerModuleInterface *sp = (*m)->getSpecialPower();
+		const SpecialPowerTemplate *power = sp != nullptr ? sp->getSpecialPowerTemplate() : nullptr;
+		if( power == nullptr || !power->hasPublicTimer() || power->getReloadTime() == 0 || sp->isScriptOnly() )
+			continue;
+		const ScienceType needed = sp->getRequiredScience();
+		if( needed != SCIENCE_INVALID && !owner->hasScience( needed ) )
+			continue;
+		if( sp->isReady() || sp->getReadyFrame() <= TheGameLogic->getFrame() )
+			continue;
+		const Real done = sp->getPercentReady();
+		if( least == nullptr || done < leastDone )
+		{
+			least = sp;
+			leastDone = done;
+		}
+	}
+	return least;
+}
+
+/// The picture of the button that fires `power` on this building, or the building's own when it has none
+static const Image *gxPowerPicture( const Object *obj, const SpecialPowerTemplate *power )
+{
+	const CommandSet *set = TheControlBar != nullptr ? TheControlBar->findCommandSet( obj->getCommandSetString() ) : nullptr;
+	for( Int i = 0; set != nullptr && i < MAX_COMMANDS_PER_SET; ++i )
+	{
+		const CommandButton *button = set->getCommandButton( i );
+		if( button != nullptr && button->getSpecialPowerTemplate() == power && button->getButtonImage() != nullptr )
+			return button->getButtonImage();
+	}
+	return obj->getTemplate()->getButtonImage();
+}
+
+static void gxDrawFactoryPictures( Object *obj, const IRegion2D *healthBarRegion )
+{
+	if( healthBarRegion == nullptr || !obj->isKindOf( KINDOF_STRUCTURE ) || !GXFactoryPicturesOn() )
+		return;
+	const Player *owner = obj->getControllingPlayer();
+	if( owner == nullptr || owner != rts::getObservedOrLocalPlayer() )
+		return;
+	if( obj->getStatusBits().test( OBJECT_STATUS_UNDER_CONSTRUCTION ) || obj->getStatusBits().test( OBJECT_STATUS_SOLD ) )
+		return;
+
+	const ProductionUpdateInterface *pu = obj->getProductionUpdateInterface();
+	const ProductionEntry *first = pu != nullptr ? pu->firstProduction() : nullptr;
+	const SpecialPowerModuleInterface *charging = gxChargingPower( obj, owner );
+	if( first == nullptr && charging == nullptr )
+		return;
+
+	const Int pictureH = GXFactoryPicture::pictureHeight( TheDisplay->getHeight(), gxWorldLabelScale( gxOverlayIconShrinkRaw() ) );
+	const Int step = GXFactoryPicture::sideStep( first != nullptr && charging != nullptr, pictureH );
+	const Int centreX = ( healthBarRegion->lo.x + healthBarRegion->hi.x ) / 2;
+	const Int footY = healthBarRegion->lo.y - 4;
+
+	if( first != nullptr )
+	{
+		const Bool unit = first->getProductionType() == PRODUCTION_UNIT;
+		Int run = 1;
+		if( unit )
+			for( const ProductionEntry *next = pu->nextProduction( first );
+					next != nullptr && next->getProductionType() == PRODUCTION_UNIT && next->getProductionObject() == first->getProductionObject();
+					next = pu->nextProduction( next ) )
+				++run;
+		char text[4];
+		GXFactoryPicture::runText( run, text );
+		const Image *picture = nullptr;
+		if( unit && first->getProductionObject() != nullptr )
+			picture = first->getProductionObject()->getButtonImage();
+		else if( !unit && first->getProductionUpgrade() != nullptr )
+			picture = first->getProductionUpgrade()->getButtonImage();
+		gxDrawFactoryPicture( centreX - step, footY, pictureH, picture, first->getPercentComplete() * 0.01f, text, owner->getPlayerColor() );
+	}
+
+	if( charging != nullptr )
+	{
+		char text[6];
+		GXFactoryPicture::timeText(
+			GXFactoryPicture::secondsLeft( charging->getReadyFrame() - TheGameLogic->getFrame(), LOGICFRAMES_PER_SECOND ), text );
+		gxDrawFactoryPicture( centreX + step, footY, pictureH, gxPowerPicture( obj, charging->getSpecialPowerTemplate() ),
+			charging->getPercentReady(), text, owner->getPlayerColor() );
+	}
+}
+
+// ------------------------------------------------------------------------------------------------
 /** This is called as part of the "post draw" phase when drawable a drawable.  It is there
 	* that we should overlay on the screen any 2D elements for purposes of user interface
 	* information (such as a heatlh bar, veterency levels, etc.) */
@@ -3619,6 +3803,7 @@ void Drawable::drawIconUI()
 			return;
 		drawHealing( healthBarRegion );//call so dead things can kill their healing icons
 		drawBombed( healthBarRegion );
+		gxDrawFactoryPictures( obj, healthBarRegion );
 
 
 		//Disabled for multiplay!

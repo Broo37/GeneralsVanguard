@@ -115,6 +115,7 @@ protected:
 	void gxComputeStockCenter();	///< m_gxStockCenter from the placed stock spots (newMap)
 	Int getMyEnemyPlayerIndex();
 	void acquireEnemy();
+	Bool selectKeepBusyTeam();	///< GeneralsX: another copy of an allowed team instead of idling (BusierEnemyAI)
 
 protected:
 	Int m_curFrontBaseDefense; // First is 0.
@@ -130,6 +131,13 @@ protected:
 	std::map<const TeamPrototype*, Bool> m_hoardAttackTeams;	///< GeneralsX: aiTeamAttacks per team, filled on first use; pure, so not saved
 	UnsignedInt m_frameEnemyReviewed;	///< GeneralsX: when the enemy was last chosen or re-scored; like m_frameToCheckEnemy, not saved
 	Player			*m_currentEnemy;
+
+	// GeneralsX: BusierEnemyAI, not saved (a loaded game starts counting again): the teams of this selection that only hit
+	// their instance limit, and the frame since which there was nothing to build.
+	Bool m_keepBusy;
+	TeamPrototype *m_keepBusyCandidates[16];
+	Int m_numKeepBusyCandidates;
+	UnsignedInt m_keepBusyIdleSince;
 	GXRuleBank		*m_gxRules;	///< the AI rule bank (GXRules/GXRuleBank.h); saved in its own xfer block
 	// The STOCK base centre of a keyed list: the centroid of the stock spots its entries fall back to, placed as retail places the stock list.
 	// Set only when every entry carries a layout fallback (GXTurnLayout lists); FALSE for every other list, which ranks from m_baseCenter.

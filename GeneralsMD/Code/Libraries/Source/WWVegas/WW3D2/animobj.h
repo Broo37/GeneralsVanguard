@@ -143,6 +143,13 @@ public:
 	virtual bool					Pose_Is_Worker_Safe();
 	void							Build_Pose()									{ Update_Sub_Object_Transforms(); }
 
+	// GeneralsX: battlefield looks (ragdolls), from Zero Hour Remastered: one model-space matrix per pivot (relative to this
+	// object's transform) replaces the animated pivots 1..n-1 whenever the pose is built. nullptr clears it. Drawing only;
+	// while suspended it is not applied (the pristine bones, read by the simulation, must only ever see the animation).
+	void							Remaster_Set_Pose(const Matrix3D * model_space, int count);
+	bool							Remaster_Has_Pose() const			{ return RemasterPose != nullptr; }
+	void							Remaster_Suspend_Pose(bool on)	{ RemasterPoseSuspended = on; Set_Hierarchy_Valid(false); }
+
 protected:
 
 	// internally used to compute the current frame if the object is in ANIM_MODE_MANUAL
@@ -197,6 +204,10 @@ protected:
 
 	// Hierarchy Tree
 	HTreeClass *					HTree;
+
+	Matrix3D *						RemasterPose = nullptr;	// GeneralsX: see Remaster_Set_Pose; never copied with the object
+	int								RemasterPoseCount = 0;
+	bool								RemasterPoseSuspended = false;
 
 	// Animation state for the next frame.  When we add more flexible motion
 	// compositing, add a new state and its associated data to the union below

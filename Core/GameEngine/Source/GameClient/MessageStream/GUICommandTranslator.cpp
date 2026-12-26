@@ -42,6 +42,7 @@
 #include "Common/SpecialPower.h"
 #include "Common/ThingTemplate.h"
 #include "GameClient/ControlBar.h"
+#include "GameClient/GXAimCircle.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/GameText.h"
 #include "Common/Geometry.h"
@@ -147,6 +148,7 @@ static CommandStatus doFireWeaponCommand( const CommandButton *command, const IC
 			return COMMAND_COMPLETE;
 
 		// create the message and append arguments
+		GXAimCircle::land( GXAimCircle::state(), timeGetTime() );	// GeneralsX: the aim circle flashes
 		msg = TheMessageStream->appendMessage( GameMessage::MSG_DO_WEAPON_AT_LOCATION );
 		msg->appendIntegerArgument( command->getWeaponSlot() );
 		msg->appendLocationArgument( world );
@@ -176,6 +178,7 @@ static CommandStatus doFireWeaponCommand( const CommandButton *command, const IC
 		if( target )
 		{
 
+			GXAimCircle::land( GXAimCircle::state(), timeGetTime() );	// GeneralsX: the aim circle flashes
 			msg = TheMessageStream->appendMessage( GameMessage::MSG_DO_WEAPON_AT_OBJECT );
 			msg->appendIntegerArgument( command->getWeaponSlot() );
 			msg->appendObjectIDArgument( target->getID() );
@@ -221,6 +224,7 @@ static CommandStatus doGuardCommand( const CommandButton *command, GuardMode gua
 		Object* target = validUnderCursor( mouse, command, PICK_TYPE_SELECTABLE );
 		if( target )
 		{
+			GXAimCircle::land( GXAimCircle::state(), timeGetTime() );	// GeneralsX: the aim circle flashes
 			msg = TheMessageStream->appendMessage( GameMessage::MSG_DO_GUARD_OBJECT );
 			msg->appendObjectIDArgument( target->getID() );
 			msg->appendIntegerArgument(guardMode);
@@ -246,6 +250,7 @@ static CommandStatus doGuardCommand( const CommandButton *command, GuardMode gua
 		}
 
 		// create the message and append arguments
+		GXAimCircle::land( GXAimCircle::state(), timeGetTime() );	// GeneralsX: the aim circle flashes
 		msg = TheMessageStream->appendMessage( GameMessage::MSG_DO_GUARD_POSITION );
 		msg->appendLocationArgument(world);
 		msg->appendIntegerArgument(guardMode);

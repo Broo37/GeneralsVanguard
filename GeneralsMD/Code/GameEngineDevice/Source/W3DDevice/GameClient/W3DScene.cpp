@@ -104,6 +104,12 @@
 #include "WW3D2/dx8indexbuffer.h"
 #include "WW3D2/vertmaterial.h"
 
+// GeneralsX: battlefield looks
+#include "W3DDevice/GameClient/W3DRemasterRain.h"
+#include "W3DDevice/GameClient/W3DRemasterRotorWash.h"
+#include "W3DDevice/GameClient/W3DRemasterWakes.h"
+#include "W3DDevice/GameClient/W3DRemasterWrecks.h"
+
 ///////////////////////////////////////////////////////////////////////////////
 // DEFINITIONS ////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////
@@ -1188,6 +1194,7 @@ Bool RTS3DScene::prepareOneObject(RenderObjClass *robj, Int localPlayerIndex, Gx
 	p.drawableHidden = FALSE;
 	p.infantry = FALSE;
 	p.dynamicLights = FALSE;
+	p.wreckLit = FALSE;
 	p.sphValid = FALSE;
 	p.noSceneLights = FALSE;
 	p.image3d = robj->Class_ID() == RenderObjClass::CLASSID_IMAGE3D;
@@ -1255,6 +1262,7 @@ Bool RTS3DScene::prepareOneObject(RenderObjClass *robj, Int localPlayerIndex, Gx
 		p.heatOpacity = draw->getSecondMaterialPassOpacity();
 		p.stealthLook = draw->getStealthLook();
 		p.dynamicLights = draw->getReceivesDynamicLights();
+		p.wreckLit = draw->isKindOf(KINDOF_HULK) && W3DRemasterWrecks_LightFor(draw, p.wreckMul, p.wreckAdd);
 	}
 	else if (drawableHidden)
 	{
@@ -1387,6 +1395,22 @@ void RTS3DScene::renderPreparedObject(RenderInfoClass &rinfo, RenderObjClass *ro
 			sceneLights = m_infantryLight;
 		}
 
+		// GeneralsX: a charring wreck: the scene lights are dimmed while this light environment is built and put back
+		// below, as the tint does. Never on a collection worker (gxCollectBegin).
+		Vector3 wreckSaved[LightEnvironmentClass::MAX_LIGHTS];
+		if (p.wreckLit)
+		{
+			ambient.Set(ambient.X * p.wreckMul[0] + p.wreckAdd[0], ambient.Y * p.wreckMul[1] + p.wreckAdd[1], ambient.Z * p.wreckMul[2] + p.wreckAdd[2]);
+			for (Int globalLightIndex = 0; globalLightIndex < m_numGlobalLights; globalLightIndex++)
+			{
+				Vector3 diffuse;
+				sceneLights[globalLightIndex]->Get_Diffuse( &diffuse );
+				wreckSaved[globalLightIndex] = diffuse;
+				diffuse.Set(diffuse.X * p.wreckMul[0], diffuse.Y * p.wreckMul[1], diffuse.Z * p.wreckMul[2]);
+				sceneLights[globalLightIndex]->Set_Diffuse( diffuse );
+			}
+		}
+
 		lightEnv.Reset(sph.Center, ambient);
 
 
@@ -1426,7 +1450,7 @@ void RTS3DScene::renderPreparedObject(RenderInfoClass &rinfo, RenderObjClass *ro
 			lightEnvHasSceneLights = TRUE;
 
 		}
-		else if (sceneLights != m_globalLight) // no funny coloring going on, so just add the lights normally
+		else if (sceneLights != m_globalLight || p.wreckLit) // no funny coloring going on, so just add the lights normally
 		{
 			for (Int globalLightIndex = 0; globalLightIndex < m_numGlobalLights; globalLightIndex++)
 			{
@@ -1435,6 +1459,12 @@ void RTS3DScene::renderPreparedObject(RenderInfoClass &rinfo, RenderObjClass *ro
 			lightEnvHasSceneLights = TRUE;
 		}
 		// else: plain m_globalLight, added lazily below.
+
+		if (p.wreckLit)
+		{
+			for (Int globalLightIndex = 0; globalLightIndex < m_numGlobalLights; globalLightIndex++)
+				sceneLights[globalLightIndex]->Set_Diffuse( wreckSaved[globalLightIndex] );
+		}
 
 		//Apply custom render pass for any drawables with heatvision enabled
 		if (p.heatOpacity != 0 )
@@ -1660,6 +1690,13 @@ void RTS3DScene::Flush(RenderInfoClass & rinfo)
 	WW3D::Render_And_Clear_Static_Sort_Lists(rinfo);	//draws things like water
 	gxGfxSubMark(GXSUB_STATIC);
 
+	// GeneralsX: battlefield looks: the foam, splashes and rotor dust that lie on the ground and the finished water.
+	if (m_customPassMode == SCENE_PASS_DEFAULT && Get_Extra_Pass_Polygon_Mode() == EXTRA_PASS_DISABLE)
+	{
+		W3DRemasterRotorWash_AfterWater(rinfo);
+		W3DRemasterWakes_AfterWater(rinfo);
+	}
+
 	if (m_customPassMode == SCENE_PASS_DEFAULT && Get_Extra_Pass_Polygon_Mode() == EXTRA_PASS_DISABLE)
 		flushTranslucentObjects(rinfo);	//draw all translucent meshes which don't need per-polygon sorting.
 	gxGfxSubMark(GXSUB_TRANSL);
@@ -1669,7 +1706,10 @@ void RTS3DScene::Flush(RenderInfoClass & rinfo)
 
 		//don't draw transparent in this mode because they interfere with destination alpha
 		if (m_customPassMode == SCENE_PASS_DEFAULT && Get_Extra_Pass_Polygon_Mode() == EXTRA_PASS_DISABLE)
+		{
+			W3DRemasterRain_BeforeParticles(rinfo);
 			DoParticles(rinfo);	//queue up particles for rendering.
+		}
 		gxGfxSubMark(GXSUB_PARTQ);
 
 		SortingRendererClass::Flush();	//draw sorted translucent polygons like particles.
@@ -2129,7 +2169,10 @@ void RTS3DScene::Customized_Render( RenderInfoClass &rinfo )
 		// The normal pass only: not the mask, wireframe or mirrored (water reflection) passes.
 		if (m_customPassMode == SCENE_PASS_DEFAULT && Get_Extra_Pass_Polygon_Mode() == EXTRA_PASS_DISABLE
 			&& !ShaderClass::Is_Backface_Culling_Inverted())
+		{
 			gxDrawUnderworldFloor(rinfo);
+			W3DRemasterRain_AfterTerrain(rinfo);
+		}
 	}
 	gxGfxSubMark(GXSUB_TERR);
 
@@ -2787,7 +2830,7 @@ void RTS3DScene::gxCollectRun(RenderInfoClass &rinfo, Int localPlayerIndex)
 			ss = OBJECTSHROUD_CLEAR;
 #endif
 		const bool plain = !p.image3d && lit && p.drawInfo != nullptr && p.tintColor == nullptr && p.selectionColor == nullptr
-			&& p.heatOpacity == 0 && ss <= OBJECTSHROUD_CLEAR;
+			&& !p.wreckLit && p.heatOpacity == 0 && ss <= OBJECTSHROUD_CLEAR;
 		o.state = plain ? GXC_CAND : GXC_SERIAL;
 		if (lit && p.heatOpacity != 0)
 			emissive = p.heatOpacity;	// renderPreparedObject sets rinfo.materialPassEmissiveOverride and leaves it

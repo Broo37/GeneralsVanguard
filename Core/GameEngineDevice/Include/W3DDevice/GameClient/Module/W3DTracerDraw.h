@@ -79,4 +79,9 @@ protected:
 	// EXACTLY or the tracer no longer terminates where the weapon said it would.
 	UnsignedInt m_lastLogicFrameUpdated;
 
+	// GeneralsX: battlefield looks (GXHud.ini GlowTracers), from Zero Hour Remastered: a soft streak of light over the tracer.
+	RenderObjClass *m_glow;				///< the streak in the scene, or null
+	Real m_travelled;							///< how far the tracer has flown (the streak never reaches back past the muzzle)
+	Bool m_glowOn;								///< the switch, asked once per tracer
+
 };

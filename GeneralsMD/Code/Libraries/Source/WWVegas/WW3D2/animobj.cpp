@@ -183,6 +183,7 @@ Animatable3DObjClass::~Animatable3DObjClass()
 	Release();
 
 	delete HTree;
+	delete [] RemasterPose;
 }
 
 
@@ -987,6 +988,16 @@ void Animatable3DObjClass::Update_Sub_Object_Transforms()
 		default:
 			break;
 	}
+
+	// GeneralsX: battlefield looks (ragdolls): see Remaster_Set_Pose. The animation state itself is untouched.
+	if (RemasterPose != nullptr && !RemasterPoseSuspended && HTree != nullptr) {
+		const int n = (RemasterPoseCount < HTree->Num_Pivots()) ? RemasterPoseCount : HTree->Num_Pivots();
+		for (int i = 1; i < n; ++i) {
+			Matrix3D world;
+			Matrix3D::Multiply(Transform, RemasterPose[i], &world);
+			HTree->Remaster_Set_Pivot_Transform(i, world);
+		}
+	}
 	Set_Hierarchy_Valid(true);
 	PoseBuilt = true;
 }
@@ -1272,3 +1283,25 @@ void Animatable3DObjClass::Set_HTree(HTreeClass * new_htree)
 
 
 // EOF - animobj.cpp
+
+// GeneralsX: battlefield looks (ragdolls), from Zero Hour Remastered. Pivot 0 is ignored; nullptr / count 0 clears the pose.
+void Animatable3DObjClass::Remaster_Set_Pose(const Matrix3D * model_space, int count)
+{
+	if (model_space == nullptr || count <= 0) {
+		delete [] RemasterPose;
+		RemasterPose = nullptr;
+		RemasterPoseCount = 0;
+		RemasterPoseSuspended = false;
+		Set_Hierarchy_Valid(false);
+		return;
+	}
+	if (RemasterPose == nullptr || RemasterPoseCount != count) {
+		delete [] RemasterPose;
+		RemasterPose = W3DNEWARRAY Matrix3D[count];
+		RemasterPoseCount = count;
+	}
+	for (int i = 0; i < count; ++i) {
+		RemasterPose[i] = model_space[i];
+	}
+	Set_Hierarchy_Valid(false);
+}

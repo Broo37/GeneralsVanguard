@@ -128,6 +128,8 @@ public:
 		Bool image3d;
 		Bool infantry;
 		Bool dynamicLights;
+		Bool wreckLit;			///< a charring wreck (W3DRemasterWrecks): its lights times wreckMul, its ambient plus wreckAdd
+		float wreckMul[3], wreckAdd[3];
 		// Set by a collection batch only (gxCollectRun): the root's bounding sphere, computed on the main thread in its
 		// serial place (HLodClass::Get_Bounding_Sphere re-evaluates a bounding-box helper bone through the motion on every
 		// call, and a compressed motion's decode cache is shared), and "LightList was empty right after this object's own

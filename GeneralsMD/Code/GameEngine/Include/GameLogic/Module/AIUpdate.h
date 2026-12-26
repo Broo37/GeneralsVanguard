@@ -460,6 +460,14 @@ public:
 	void clearWaypointQueue();								///< reset the waypoint queue to empty
 	void executeWaypointQueue();							///< start moving along queued waypoints
 
+	// GeneralsX: patrol routes (GXPatrolRule.h) ---------------------------------------------
+	// A player's waypoint route, closed on its first point, becomes an attack move from point to point without an end.
+	Bool gxHasRoute() const;																			///< on a route its player clicked
+	Bool gxClosesPatrol( const Coord3D &click ) const;						///< reads only: would a click there close the route?
+	Bool gxClosePatrol();																				///< FALSE = there is no route to close
+	Bool gxOnPatrol( const StateMachine *machine = nullptr ) const;	///< a machine given has to be the unit's own
+	Bool friend_gxNextPatrolPoint() { return m_stateMachine->gxNextPatrolPoint(); }	///< AIAttackMoveToState::update
+
 	// GeneralsX: WAYPOINT ENTER ------------------------------------------------------------
 	// Waypoint mode + clicks on several containers: each unit keeps its OWN queue of containers, carried by its
 	// current AI_ENTER / AI_FOLLOW_PATH. When that state ends by itself the unit's update() boards the next one that
@@ -684,7 +692,7 @@ public:
 	Int friend_getWaypointGoalPathSize() const;
 
 	// this is intended for use ONLY by W3dWaypointBuffer.
-	Int friend_getCurrentGoalPathIndex() const { return m_nextGoalPathIndex; }
+	Int friend_getCurrentGoalPathIndex() const { return gxOnPatrol() ? 0 : m_nextGoalPathIndex; }
 
 	// this is intended for use ONLY by AIFollowPathState.
 	void friend_setCurrentGoalPathIndex( Int index ) { m_nextGoalPathIndex = index; }

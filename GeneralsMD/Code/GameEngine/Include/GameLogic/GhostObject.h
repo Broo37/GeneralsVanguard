@@ -31,6 +31,7 @@
 
 #include "Lib/BaseType.h"
 #include "Common/Snapshot.h"
+#include "GameLogic/GXFogOrder.h"	// GeneralsX: orders into the fog
 
 // #define DEBUG_FOG_MEMORY	///< this define is used to force object snapshots for all players, not just local player.
 
@@ -54,6 +55,7 @@ public:
 	Real getGeometryMinorRadius() const {return m_parentGeometryminorRadius;}
 	Real getParentAngle() const {return m_parentAngle;}
 	const Coord3D *getParentPosition() const {return &m_parentPosition;}
+	const GXFogSeen &gxFogSeen() const { return m_gxFogSeen; }	///< GeneralsX: orders into the fog. Client only, not saved
 
 protected:
 	virtual void crc( Xfer *xfer ) override;
@@ -68,6 +70,7 @@ protected:
 	Real m_parentAngle;
 	Coord3D m_parentPosition;
 	PartitionData	*m_partitionData;	///< our PartitionData
+	GXFogSeen m_gxFogSeen;		///< GeneralsX: what the local player last saw of m_parentObject, kept when it is gone
 };
 
 class GhostObjectManager : public Snapshot

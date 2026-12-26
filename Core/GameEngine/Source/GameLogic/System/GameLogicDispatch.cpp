@@ -61,6 +61,7 @@
 #if RTS_ZEROHOUR
 #include "GameLogic/GXCheatPower.h"	// GeneralsX: MSG_GX_CHEAT_FIRE_POWER
 #include "Common/GXProRules.h"		// GeneralsX: SHIFT_PLACE_BUILDINGS, onDozerConstruct
+#include "GameLogic/GXFogOrder.h"	// GeneralsX: orders into the fog
 #endif
 #include "GameLogic/GXStress.h"	// GeneralsX: the spawn lattice's step, shared with the stress keep-out
 #include "GameLogic/Locomotor.h"
@@ -1423,6 +1424,11 @@ bool GameLogic::onDoSpecialPowerAtObject(MAYBE_UNUSED GameMessage *msg, AIGroupP
 	// argument 2 is target object
 	ObjectID targetID = msg->getArgument(1)->objectID;
 	Object *target = findObjectByID( targetID );
+#if RTS_ZEROHOUR
+	if( currentlySelectedGroup && gxFogCapturePower( TheSpecialPowerStore->findSpecialPowerTemplateByID( specialPowerID ) )
+			&& gxFogSendToSpot( GXFogRule::CAPTURE, msg, 4, target, getMessagePlayer( msg ), currentlySelectedGroup->getAllIDs() ) )
+		return true;
+#endif
 	if( !target )
 	{
 		return false;
@@ -1430,6 +1436,10 @@ bool GameLogic::onDoSpecialPowerAtObject(MAYBE_UNUSED GameMessage *msg, AIGroupP
 
 	// Command button options -- special power may care about variance options
 	UnsignedInt options = msg->getArgument( 2 )->integer;
+#if RTS_ZEROHOUR
+	if( currentlySelectedGroup && gxFogCapture( msg, 4, target, specialPowerID, options, currentlySelectedGroup->getAllIDs() ) )
+		return true;
+#endif
 
 	// check for possible specific source, ignoring selection.
 	ObjectID sourceID = msg->getArgument(3)->objectID;
@@ -1521,6 +1531,31 @@ bool GameLogic::onAddWaypoint(MAYBE_UNUSED GameMessage *msg, AIGroupPtr &current
 	{
 		//DEBUG_LOG(("GameLogicDispatch - got a MSG_DO_MOVETO command"));
 		currentlySelectedGroup->releaseWeaponLockForGroup(LOCKED_TEMPORARILY);	// release any temporary locks.
+#if RTS_ZEROHOUR
+		// GeneralsX: patrol routes: the click closed the route (gxClosesPatrol in CommandXlat.cpp said so). A unit that has no
+		// route to close takes it as one more waypoint.
+		if( msg->getArgumentCount() > 1 && msg->getArgumentDataType( 1 ) == ARGUMENTDATATYPE_BOOLEAN && msg->getArgument( 1 )->boolean )
+		{
+			const VecObjectID ids = currentlySelectedGroup->getAllIDs();
+			Int patrols = 0, others = 0;
+			for( VecObjectID::const_iterator it = ids.begin(); it != ids.end(); ++it )
+			{
+				Object *unit = findObjectByID( *it );
+				AIUpdateInterface *ai = unit != nullptr ? unit->getAIUpdateInterface() : nullptr;
+				if( ai == nullptr || unit->isEffectivelyDead() || !unit->isMobile() || unit->getContainedBy() != nullptr )
+					continue;
+				if( ai->gxClosePatrol() )
+					++patrols;
+				else
+				{
+					ai->aiFollowPathAppend( &dest, CMD_FROM_PLAYER );
+					++others;
+				}
+			}
+			fprintf( stderr, "[GXPATROL] f=%u closed: %d units patrol, %d only go there\n", getFrame(), (int)patrols, (int)others );
+			return true;
+		}
+#endif
 		currentlySelectedGroup->groupMoveToPosition( &dest, true, CMD_FROM_PLAYER );
 	}
 
@@ -3178,6 +3213,10 @@ bool GameLogic::onGetRepaired(MAYBE_UNUSED GameMessage *msg, AIGroupPtr &current
 bool GameLogic::onDock(MAYBE_UNUSED GameMessage *msg, AIGroupPtr &currentlySelectedGroup)
 {
 	Object *dockBuilding = findObjectByID( msg->getArgument( 0 )->objectID );
+#if RTS_ZEROHOUR
+	if( currentlySelectedGroup && gxFogSendToSpot( GXFogRule::GATHER, msg, 1, dockBuilding, getMessagePlayer( msg ), currentlySelectedGroup->getAllIDs() ) )
+		return true;
+#endif
 
 	// sanity
 	if( dockBuilding == nullptr )
@@ -3292,6 +3331,10 @@ bool GameLogic::onDoSpecialPowerOverrideDestination(MAYBE_UNUSED GameMessage *ms
 bool GameLogic::onDoAttackObject(MAYBE_UNUSED GameMessage *msg, AIGroupPtr &currentlySelectedGroup)
 {
 	Object *enemy = findObjectByID( msg->getArgument( 0 )->objectID );
+#if RTS_ZEROHOUR
+	if( currentlySelectedGroup && gxFogSendToSpot( GXFogRule::ATTACK, msg, 1, enemy, getMessagePlayer( msg ), currentlySelectedGroup->getAllIDs() ) )
+		return true;
+#endif
 
 	// Check enemy, as it is possible that he died this frame.
 	if (enemy)

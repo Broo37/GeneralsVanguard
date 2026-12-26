@@ -77,10 +77,16 @@
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/Module/ProductionUpdate.h"
 #include "GameLogic/Object.h"
+#if RTS_ZEROHOUR
+#include "GameLogic/GXPatrol.h"	// GeneralsX: patrol routes
+#endif
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/ScriptEngine.h"
 #include "GameLogic/TerrainLogic.h"
 #include "GameLogic/GhostObject.h"
+#if RTS_ZEROHOUR
+#include "GameLogic/GXFogOrder.h"	// GeneralsX: orders into the fog
+#endif
 #include "GameLogic/Weapon.h"
 #include "GameLogic/Module/SpawnBehavior.h"
 #include "GameLogic/Module/SpecialPowerModule.h"
@@ -100,6 +106,7 @@
 #include "Common/GXKickTicket.h"
 #include "GameClient/GXKick.h"
 #include "GameClient/GXPickProbe.h"
+#include "GameClient/GXAimCircle.h"
 #include "GameClient/GXAttackAlert.h"
 #include "GameClient/GXRecorder.h"
 #include "GameClient/Display.h"
@@ -1172,6 +1179,24 @@ static Object *iNeedAHero()
 
 }
 
+#if RTS_ZEROHOUR
+// GeneralsX: patrol routes. A group's units each have their own first point, close together: any one of them will do.
+static Bool gxClosesPatrol( const Coord3D &click )
+{
+	if( !gxPatrolRoutesOn() )
+		return FALSE;
+	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
+	for( DrawableListCIt it = selected->begin(); it != selected->end(); ++it )
+	{
+		const Object *unit = (*it)->getObject();
+		const AIUpdateInterface *ai = unit != nullptr && unit->isLocallyControlled() ? unit->getAIUpdateInterface() : nullptr;
+		if( ai != nullptr && ai->gxClosesPatrol( click ) )
+			return TRUE;
+	}
+	return FALSE;
+}
+#endif
+
 //------------------------------------------------------------------------------------
 /**
  * Create DO_MOVE_TO messages for each selected object, instructing it to move to the given location.
@@ -1216,6 +1241,14 @@ GameMessage::Type CommandTranslator::issueMoveToLocationCommand( const Coord3D *
 				movemsg->appendObjectIDArgument( obj->getID() );
 			else
 				movemsg->appendLocationArgument( *pos );
+#if RTS_ZEROHOUR
+			// GeneralsX: patrol routes: on the first point of the route of any of them, the click closes the route
+			if( msgType == GameMessage::MSG_ADD_WAYPOINT && gxClosesPatrol( *pos ) )
+			{
+				movemsg->appendBooleanArgument( TRUE );
+				TheInGameUI->message( UnicodeString( L"Patrol route set" ) );
+			}
+#endif
 
 		}
 	}
@@ -1375,6 +1408,7 @@ GameMessage::Type CommandTranslator::issueSpecialPowerCommand( const CommandButt
 		msgType = GameMessage::MSG_DO_SPECIAL_POWER_AT_OBJECT;
 		if( commandType == DO_COMMAND )
 		{
+			GXAimCircle::land( GXAimCircle::state(), timeGetTime() );	// GeneralsX: the aim circle flashes
 			GameMessage *msg;
 			msg = TheMessageStream->appendMessage( msgType );
 			msg->appendIntegerArgument( command->getSpecialPowerTemplate()->getID() );
@@ -1396,6 +1430,7 @@ GameMessage::Type CommandTranslator::issueSpecialPowerCommand( const CommandButt
 		msgType = GameMessage::MSG_DO_SPECIAL_POWER_AT_LOCATION;
 		if( commandType == DO_COMMAND )
 		{
+			GXAimCircle::land( GXAimCircle::state(), timeGetTime() );	// GeneralsX: the aim circle flashes
 			gxPickLog( command, pos );	// GeneralsX: [GXPICK]
 			GameMessage *msg;
 			msg = TheMessageStream->appendMessage( msgType );
@@ -1533,6 +1568,7 @@ GameMessage::Type CommandTranslator::issueFireWeaponCommand( const CommandButton
 			msgType = GameMessage::MSG_DO_WEAPON_AT_LOCATION;
 			if( commandType == DO_COMMAND )
 			{
+				GXAimCircle::land( GXAimCircle::state(), timeGetTime() );	// GeneralsX: the aim circle flashes
 				GameMessage *msg;
 				msg = TheMessageStream->appendMessage( msgType );
 				msg->appendIntegerArgument( command->getWeaponSlot() );
@@ -1548,6 +1584,7 @@ GameMessage::Type CommandTranslator::issueFireWeaponCommand( const CommandButton
 			msgType = GameMessage::MSG_DO_WEAPON_AT_OBJECT;
 			if( commandType == DO_COMMAND )
 			{
+				GXAimCircle::land( GXAimCircle::state(), timeGetTime() );	// GeneralsX: the aim circle flashes
 				GameMessage *msg;
 				msg = TheMessageStream->appendMessage( msgType );
 				msg->appendIntegerArgument( command->getWeaponSlot() );
@@ -1569,6 +1606,7 @@ GameMessage::Type CommandTranslator::issueFireWeaponCommand( const CommandButton
 		msgType = GameMessage::MSG_DO_WEAPON_AT_LOCATION;
 		if( commandType == DO_COMMAND )
 		{
+			GXAimCircle::land( GXAimCircle::state(), timeGetTime() );	// GeneralsX: the aim circle flashes
 			GameMessage *msg;
 			msg = TheMessageStream->appendMessage( msgType );
 			msg->appendIntegerArgument( command->getWeaponSlot() );
@@ -1759,6 +1797,92 @@ static Bool gxSelectionCanQueueEnter( const Object *target )
 			return TRUE;
 	}
 	return FALSE;
+}
+#endif
+
+#if RTS_ZEROHOUR
+// ------------------------------------------------------------------------------------------------
+/** GeneralsX: orders into the fog (GXFogOrder.h). A click on the picture that the fog keeps of a building, or what the
+	* cursor says over one. The hint names no object, since there may be none. Reads only the picture and the selected units.
+	* FALSE leaves the click to the ground: no such picture is under the pixel, or the selection has nothing to do there. */
+// ------------------------------------------------------------------------------------------------
+static Bool gxOrderInFog( Bool teamExists, const ICoord2D *pixel, const Coord3D *ground, Bool command )
+{
+	const CommandButton *armed = TheInGameUI->getGUICommand();
+	if( ( armed != nullptr && ( armed->getCommandType() != GUI_COMMAND_SPECIAL_POWER || !gxFogCapturePower( armed->getSpecialPowerTemplate() ) ) )
+			|| !teamExists || !TheInGameUI->areSelectedObjectsControllable() || TheInGameUI->isInForceMoveToMode()
+			|| TheInGameUI->isInForceAttackMode() || TheInGameUI->isInAttackMoveToMode() || TheInGameUI->isInWaypointMode()
+			|| !gxFogOrdersOn() || TheInGameUI->canSelectedObjectsOverrideSpecialPowerDestination( ground, InGameUI::SELECTION_ANY, SPECIAL_INVALID ) )
+		return FALSE;
+
+	const GhostObject *ghost = TheTacticalView->gxPickGhost( pixel );
+	if( ghost == nullptr || ghost->gxFogSeen().player != ThePlayerList->getLocalPlayer()->getPlayerIndex() )
+		return FALSE;
+	const GXFogSeen seen = ghost->gxFogSeen();
+
+	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
+	std::vector<GXFogRule::Unit> units;
+	const Object *taker = nullptr;	// the first who can capture it
+	for( DrawableListCIt it = selected->begin(); it != selected->end(); ++it )
+	{
+		units.push_back( gxFogUnit( (*it)->getObject(), seen.thing ) );
+		if( taker == nullptr && GXFogRule::can( GXFogRule::CAPTURE, units.back(), seen.picture ) )
+			taker = (*it)->getObject();
+	}
+
+	const GXFogRule::Order order = GXFogRule::choose( units, seen.picture, armed != nullptr );
+	const CommandButton *capture = order == GXFogRule::CAPTURE ? armed : nullptr;
+	if( order == GXFogRule::CAPTURE && capture == nullptr )
+	{
+		const CommandSet *set = TheControlBar->findCommandSet( taker->getCommandSetString() );
+		for( Int i = 0; set != nullptr && capture == nullptr && i < MAX_COMMANDS_PER_SET; ++i )
+		{
+			const CommandButton *button = set->getCommandButton( i );
+			if( button != nullptr && button->getCommandType() == GUI_COMMAND_SPECIAL_POWER && gxFogCapturePower( button->getSpecialPowerTemplate() ) )
+				capture = button;
+		}
+	}
+	if( order == GXFogRule::NONE || ( order == GXFogRule::CAPTURE && capture == nullptr ) )
+		return FALSE;
+
+	if( !command )
+	{
+		GameMessage::Type hint = GameMessage::MSG_DOCK_HINT;
+		if( armed != nullptr )
+			hint = GameMessage::MSG_VALID_GUICOMMAND_HINT;
+		else if( order == GXFogRule::ATTACK )
+			hint = GameMessage::MSG_DO_ATTACK_OBJECT_HINT;
+		else if( order == GXFogRule::CAPTURE )
+			hint = capture->getSpecialPowerTemplate()->getSpecialPowerType() == SPECIAL_BLACKLOTUS_CAPTURE_BUILDING
+				? GameMessage::MSG_HACK_HINT : GameMessage::MSG_CAPTUREBUILDING_HINT;
+		TheMessageStream->appendMessage( hint )->appendObjectIDArgument( INVALID_ID );
+		return TRUE;
+	}
+
+	PickAndPlayInfo voice;
+	GameMessage *msg;
+	if( order == GXFogRule::CAPTURE )
+	{
+		msg = TheMessageStream->appendMessage( GameMessage::MSG_DO_SPECIAL_POWER_AT_OBJECT );
+		msg->appendIntegerArgument( capture->getSpecialPowerTemplate()->getID() );
+		msg->appendObjectIDArgument( seen.id );
+		msg->appendIntegerArgument( capture->getOptions() );
+		msg->appendObjectIDArgument( INVALID_ID );	// no specific source: the selection
+		voice.m_specialPowerType = capture->getSpecialPowerTemplate()->getSpecialPowerType();
+	}
+	else
+	{
+		msg = TheMessageStream->appendMessage( order == GXFogRule::GATHER ? GameMessage::MSG_DOCK : GameMessage::MSG_DO_ATTACK_OBJECT );
+		msg->appendObjectIDArgument( seen.id );
+	}
+	gxFogWriteSpot( msg, seen );
+	pickAndPlayUnitVoiceResponse( selected, msg->getType(), &voice );
+	fprintf( stderr, "[GXFOG] f=%u order %d at the picture of %s, %d selected\n", TheGameLogic->getFrame(), (int)order,
+		seen.thing->getName().str(), (int)units.size() );
+
+	if( armed != nullptr )
+		TheInGameUI->setGUICommand( nullptr );
+	return TRUE;
 }
 #endif
 
@@ -4252,7 +4376,13 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			//
 			if (TheInGameUI->isInForceAttackMode()) {
 				evaluateForceAttack( nullptr, &position, DO_HINT );
-			} else {
+			}
+#if RTS_ZEROHOUR
+			else if( gxOrderInFog( m_teamExists, &TheMouse->getMouseStatus()->pos, &position, FALSE ) ) {
+				// GeneralsX: orders into the fog: the cursor is over the picture of a building
+			}
+#endif
+			else {
 				evaluateContextCommand( nullptr, &position, DO_HINT );
 			}
 
@@ -4363,7 +4493,13 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 
 					if (TheInGameUI->isInForceAttackMode()) {
 						evaluateForceAttack( draw, &pos, DO_COMMAND );
-					} else {
+					}
+#if RTS_ZEROHOUR
+					else if( draw == nullptr && gxOrderInFog( m_teamExists, &msg->getArgument(0)->pixelRegion.lo, &pos, TRUE ) ) {
+						// GeneralsX: orders into the fog
+					}
+#endif
+					else {
 						evaluateContextCommand( draw, &pos, DO_COMMAND );
 					}
 
@@ -4446,7 +4582,13 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 
 				if (TheInGameUI->isInForceAttackMode()) {
 					evaluateForceAttack( draw, &pos, DO_COMMAND );
-				} else {
+				}
+#if RTS_ZEROHOUR
+				else if( draw == nullptr && gxOrderInFog( m_teamExists, &msg->getArgument(0)->pixelRegion.lo, &pos, TRUE ) ) {
+					// GeneralsX: orders into the fog
+				}
+#endif
+				else {
 					evaluateContextCommand( draw, &pos, DO_COMMAND );
 				}
 

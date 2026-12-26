@@ -139,7 +139,7 @@ public:
 	}
 
 	/// GeneralsX: trade contents with another list (FXListStore's map.ini backup); nuggets are owned, so never copy a list.
-	void swapNuggets(FXList &other) { m_nuggets.swap(other.m_nuggets); }
+	void swapNuggets(FXList &other) { m_nuggets.swap(other.m_nuggets); std::swap(m_looks, other.m_looks); }
 
 	/// inline convenience method to avoid having to check for null.
 	inline static void doFXPos(const FXList* fx, const Coord3D *primary, const Matrix3D* primaryMtx = nullptr, const Real primarySpeed = 0.0f, const Coord3D *secondary = nullptr, const Real overrideRadius = 0.0f)
@@ -161,6 +161,21 @@ public:
 	}
 
 
+	/// GeneralsX: battlefield looks (0 Hour Remastered's): what the drawing code wants to know about a blast, worked out
+	/// when the list is read (parseFXListDefinition). Never read by the simulation.
+	struct Looks
+	{
+		UnsignedInt nameKey = 0;
+		Real scorchRadius = 0.0f;	///< the largest TerrainScorch
+		Int shake = 0;				///< the strongest ViewShake: 0 none, 1 subtle ... 5 cinematic
+		Real autoRadius = 0.0f;		///< the scar a list without a scorch of its own leaves (0 = none)
+		Real autoProjection = 0.0f;	///< above 0: that scar goes on the ground below an effect up to this high
+		Bool autoWreck = FALSE;		///< that scar is a wreck's burnt patch
+	};
+	Looks m_looks;
+	typedef void (*BlastHook)(UnsignedInt nameKey, Real scorchRadius, Int shake, const Coord3D *pos);
+	static BlastHook s_remasterBlastHook;		///< set by W3DRemasterCraters when it is on
+	static BlastHook s_remasterShockwaveHook;	///< set by W3DRemasterShockwaves when it is on
 
 protected:
 

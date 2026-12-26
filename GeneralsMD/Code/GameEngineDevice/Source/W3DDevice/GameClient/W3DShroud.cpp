@@ -573,7 +573,6 @@ void W3DShroud::fillBorderShroudData(W3DShroudLevel level, SurfaceClass* pDestSu
 
 // GeneralsX: a mission can play on a part of its map only. The ground past that part is under the shroud for ever, a black
 // band between the hills and the border. Copies the border's own row of texels (fillBorderShroudData) over those cells.
-extern Int s_probe;
 void W3DShroud::gxShowPastPlayable(SurfaceClass *pDestSurface)
 {
 	if (TheTerrainLogic == nullptr)
@@ -582,14 +581,6 @@ void W3DShroud::gxShowPastPlayable(SurfaceClass *pDestSurface)
 	TheTerrainLogic->getExtent(&playable);
 	const Int endX = std::min<Int>(REAL_TO_INT_CEIL(playable.hi.x / m_cellWidth), m_numCellsX);
 	const Int endY = std::min<Int>(REAL_TO_INT_CEIL(playable.hi.y / m_cellHeight), m_numCellsY);
-	static Int told = 0;
-	if (++told % 50 == 1)
-		fprintf(stderr, "[SKYPROBE] playable %.0f %.0f active %d end %d %d cells %d %d of %.0f border level %d\n", playable.hi.x, playable.hi.y, TheTerrainLogic->getActiveBoundary(), endX, endY, m_numCellsX, m_numCellsY, m_cellWidth, (int)m_boderShroudLevel);
-	if (s_probe == 1)
-	{
-		fillBorderShroudData(255, pDestSurface);
-		return;
-	}
 	if (endX <= 0 || endY <= 0)
 		return;		// no map
 	std::vector<RECT> from;
@@ -827,7 +818,7 @@ void W3DShroud::render(CameraClass *cam)
 		fillBorderShroudData(m_gxBorderShown ? (W3DShroudLevel)TheGlobalData->m_clearAlpha : m_boderShroudLevel, pDestSurface);
 	}
 
-	if (copyNeeded || s_probe == 1)
+	if (copyNeeded)
 	{
 		//USE_PERF_TIMER(shroudCopy)
 		DX8Wrapper::_Copy_DX8_Rects(

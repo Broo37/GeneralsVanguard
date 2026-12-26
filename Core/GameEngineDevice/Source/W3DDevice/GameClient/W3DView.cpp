@@ -1150,7 +1150,6 @@ void W3DView::gxPhotoAim()
 // TheSuperHackers @tweak The far clip plane is now generally aligned with the actual terrain
 // draw size. This is most useful for low camera angles.
 //-------------------------------------------------------------------------------------------------
-extern Int s_probe;
 void W3DView::updateCameraClipPlanes(const Matrix3D &transform)
 {
 	Real farZ;
@@ -1162,7 +1161,7 @@ void W3DView::updateCameraClipPlanes(const Matrix3D &transform)
 		const Region2D region = TheTerrainRenderObject->getMap()->getDrawRegion2D();
 		farZ = GXPhotoRule::farthest(s_gxPhoto, region.lo.x, region.lo.y, region.hi.x, region.hi.y, TheTerrainRenderObject->getMinHeight());
 		m_3DCamera->Set_Clip_Planes(gxEyesOn() ? GXEyesRule::NEAR_PLANE
-			: GXPhotoRule::nearPlane(s_gxPhoto.z - TheTerrainLogic->getGroundHeight(s_gxPhoto.x, s_gxPhoto.y)), (farZ + 200.0f) * (s_probe == 2 ? 3.0f : 1.0f));
+			: GXPhotoRule::nearPlane(s_gxPhoto.z - TheTerrainLogic->getGroundHeight(s_gxPhoto.x, s_gxPhoto.y)), farZ + 200.0f);
 		return;
 	}
 #endif

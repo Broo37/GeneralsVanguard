@@ -2470,8 +2470,129 @@ void gxFogBuildingGone( const Object *building )
 	}
 }
 
+
+// THROWAWAY PROBE, never merged
+#include "GameLogic/TerrainLogic.h"
+static ObjectID s_pT1, s_pT2, s_pL, s_pC, s_pJ, s_pA, s_pB, s_pE, s_pD;
+static GXFogSeen s_pSeen[4];
+static Object *pNew( const char *name, Player *owner, const Coord3D &at )
+{
+	const ThingTemplate *t = TheThingFactory->findTemplate( name );
+	if( t == nullptr ) { fprintf( stderr, "[PROBE] no template %s\n", name ); return nullptr; }
+	Object *o = TheThingFactory->newObject( t, owner->getDefaultTeam() );
+	Coord3D p = at; p.z = TheTerrainLogic->getGroundHeight( p.x, p.y );
+	o->setPosition( &p );
+	return o;
+}
+static void pSelect( ObjectID id )
+{
+	GameMessage *m = TheMessageStream->appendMessage( GameMessage::MSG_CREATE_SELECTED_GROUP );
+	m->appendBooleanArgument( TRUE ); m->appendObjectIDArgument( id );
+}
+static void pShow( const char *when, const char *what, ObjectID id )
+{
+	Object *o = TheGameLogic->findObjectByID( id );
+	if( o == nullptr || o->getAIUpdateInterface() == nullptr ) { fprintf( stderr, "[PROBE] %s %s: gone\n", when, what ); return; }
+	AIUpdateInterface *ai = o->getAIUpdateInterface();
+	const Object *g = ai->getGoalObject();
+	const Coord3D *gp = ai->getGoalPosition();
+	const SpecialAbilityUpdate *sa = o->findSpecialAbilityUpdate( SPECIAL_BLACKLOTUS_CAPTURE_BUILDING );
+	fprintf( stderr, "[PROBE] %s %s: state %d%s goal %d (%.0f,%.0f) at (%.0f,%.0f) moving %d capture target %d\n", when, what, (int)ai->getCurrentStateID(),
+		ai->isIdle() ? " idle" : "", g ? (int)g->getID() : 0, gp ? gp->x : -1.0f, gp ? gp->y : -1.0f, o->getPosition()->x, o->getPosition()->y,
+		(int)ai->isMoving(), sa ? (int)sa->gxTargetID() : -1 );
+}
+static void pAll( const char *when )
+{
+	pShow( when, "tank1->A", s_pT1 ); pShow( when, "tank2->gone B", s_pT2 ); pShow( when, "lotus->E", s_pL ); pShow( when, "chinook->D", s_pC ); pShow( when, "jet->gone B", s_pJ );
+	fflush( stderr );
+}
+static void gxFogProbe()
+{
+	static Int n = -1;
+	if( getenv( "GX_FOGPROBE" ) == nullptr || !TheGameLogic->isInGame() || TheGameLogic->isInShellGame() )
+		return;
+	++n;
+	Player *me = ThePlayerList->getLocalPlayer();
+	if( n == 0 )
+	{
+		Player *foe = nullptr;
+		for( Int i = 0; i < ThePlayerList->getPlayerCount(); ++i )
+			if( me->getRelationship( ThePlayerList->getNthPlayer( i )->getDefaultTeam() ) == ENEMIES ) { foe = ThePlayerList->getNthPlayer( i ); break; }
+		const Object *home = nullptr;
+		for( const Object *o = TheGameLogic->getFirstObject(); o; o = o->getNextObject() )
+			if( o->getControllingPlayer() == me && o->isKindOf( KINDOF_STRUCTURE ) ) { home = o; break; }
+		if( !foe || !home ) { fprintf( stderr, "[PROBE] no foe %d or home %d\n", foe != nullptr, home != nullptr ); return; }
+		Region3D e; TheTerrainLogic->getExtent( &e );
+		Coord3D h = *home->getPosition();
+		Coord3D away = { h.x < ( e.lo.x + e.hi.x ) / 2 ? e.hi.x - 400 : e.lo.x + 400, h.y < ( e.lo.y + e.hi.y ) / 2 ? e.hi.y - 400 : e.lo.y + 400, 0 };
+		Coord3D c = h; c.x += 150;
+		Object *o;
+		if( ( o = pNew( "AmericaTankCrusader", me, c ) ) != nullptr ) s_pT1 = o->getID(); c.y += 40;
+		if( ( o = pNew( "AmericaTankCrusader", me, c ) ) != nullptr ) s_pT2 = o->getID(); c.y += 40;
+		if( ( o = pNew( "ChinaInfantryBlackLotus", me, c ) ) != nullptr ) s_pL = o->getID(); c.y += 40;
+		if( ( o = pNew( "AmericaVehicleChinook", me, c ) ) != nullptr ) s_pC = o->getID(); c.y += 40;
+		if( ( o = pNew( "AmericaVehicleComanche", me, c ) ) != nullptr ) s_pJ = o->getID();
+		if( ( o = pNew( "ChinaPowerPlant", foe, away ) ) != nullptr ) s_pA = o->getID(); away.x += away.x > h.x ? -200 : 200;
+		if( ( o = pNew( "ChinaPowerPlant", foe, away ) ) != nullptr ) s_pB = o->getID(); away.x += away.x > h.x ? -200 : 200;
+		if( ( o = pNew( "ChinaPowerPlant", foe, away ) ) != nullptr ) s_pE = o->getID(); away.x += away.x > h.x ? -200 : 200;
+		if( ( o = pNew( "SupplyWarehouse", ThePlayerList->getNeutralPlayer(), away ) ) != nullptr ) s_pD = o->getID();
+		fprintf( stderr, "[PROBE] f=%u player %d (type %d) foe %d; A %d B %d E %d D %d\n", TheGameLogic->getFrame(), me->getPlayerIndex(), (int)me->getPlayerType(), foe->getPlayerIndex(), (int)s_pA, (int)s_pB, (int)s_pE, (int)s_pD );
+	}
+	const ObjectID ids[4] = { s_pA, s_pB, s_pE, s_pD };
+	if( n == 30 )
+	{
+		const ObjectID us[5] = { s_pT1, s_pT2, s_pL, s_pC, s_pJ };
+		for( int b = 0; b < 4; ++b )
+		{
+			const Object *o = TheGameLogic->findObjectByID( ids[b] );
+			if( !o ) { fprintf( stderr, "[PROBE] building %d missing\n", b ); continue; }
+			gxFogRemember( o, me->getPlayerIndex(), &s_pSeen[b] );
+			fprintf( stderr, "[PROBE] building %d at (%.0f,%.0f) in sight %d side %d supplies %d; click by tank/tank/lotus/chinook/heli:", b, o->getPosition()->x, o->getPosition()->y,
+				(int)o->friend_getPartitionData()->isAnyCellClearForPlayer( me->getPlayerIndex() ), (int)s_pSeen[b].picture.side, (int)s_pSeen[b].picture.supplies );
+			for( int u = 0; u < 5; ++u )
+			{
+				std::vector<GXFogRule::Unit> one( 1, gxFogUnit( TheGameLogic->findObjectByID( us[u] ), s_pSeen[b].thing ) );
+				fprintf( stderr, " %d", (int)GXFogRule::choose( one, s_pSeen[b].picture, false ) );
+			}
+			fprintf( stderr, "\n" );
+		}
+		pAll( "before" );
+		if( Object *b = TheGameLogic->findObjectByID( s_pB ) ) TheGameLogic->destroyObject( b );
+	}
+	if( n == 60 && s_pSeen[0].thing && s_pSeen[1].thing && s_pSeen[2].thing && s_pSeen[3].thing )
+	{
+		GameMessage *m;
+		pSelect( s_pT1 ); m = TheMessageStream->appendMessage( GameMessage::MSG_DO_ATTACK_OBJECT ); m->appendObjectIDArgument( s_pA ); gxFogWriteSpot( m, s_pSeen[0] );
+		pSelect( s_pT2 ); m = TheMessageStream->appendMessage( GameMessage::MSG_DO_ATTACK_OBJECT ); m->appendObjectIDArgument( s_pB ); gxFogWriteSpot( m, s_pSeen[1] );
+		pSelect( s_pJ ); m = TheMessageStream->appendMessage( GameMessage::MSG_DO_ATTACK_OBJECT ); m->appendObjectIDArgument( s_pB ); gxFogWriteSpot( m, s_pSeen[1] );
+		pSelect( s_pC ); m = TheMessageStream->appendMessage( GameMessage::MSG_DOCK ); m->appendObjectIDArgument( s_pD ); gxFogWriteSpot( m, s_pSeen[3] );
+	}
+	const SpecialPowerTemplate *cap = nullptr;
+	if( const Object *l = TheGameLogic->findObjectByID( s_pL ) )
+		if( const SpecialPowerModuleInterface *sp = l->findSpecialPowerModuleInterface( SPECIAL_BLACKLOTUS_CAPTURE_BUILDING ) )
+			cap = sp->getSpecialPowerTemplate();
+	if( ( n == 60 || n == 90 ) && cap && s_pSeen[2].thing )
+	{
+		pSelect( s_pL ); GameMessage *m = TheMessageStream->appendMessage( GameMessage::MSG_DO_SPECIAL_POWER_AT_OBJECT );
+		m->appendIntegerArgument( cap->getID() ); m->appendObjectIDArgument( s_pE ); m->appendIntegerArgument( 0 ); m->appendObjectIDArgument( INVALID_ID );
+		if( n == 90 ) gxFogWriteSpot( m, s_pSeen[2] );	// 60: the old order, refused in the fog
+	}
+	if( n == 85 ) pAll( "ordered (lotus: old order)" );
+	if( n == 120 ) pAll( "ordered (lotus: new order)" );
+	if( n == 125 )
+	{
+		if( Object *o = TheGameLogic->findObjectByID( s_pA ) ) o->kill();
+		if( Object *o = TheGameLogic->findObjectByID( s_pE ) ) o->kill();
+		if( Object *o = TheGameLogic->findObjectByID( s_pD ) ) TheGameLogic->destroyObject( o );
+		pAll( "same frame as the fall" );
+	}
+	if( n == 150 ) pAll( "after they fell unseen" );
+	if( n == 400 ) { pAll( "later" ); fprintf( stderr, "[PROBE] done\n" ); fflush( stderr ); }
+}
+
 void gxFogEndOfFrame()
 {
+	gxFogProbe();
 	if( s_gxFogTravellers.empty() )
 		return;
 	std::vector<GXFogTraveller> travellers;

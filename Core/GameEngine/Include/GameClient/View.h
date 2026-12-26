@@ -45,6 +45,7 @@
 
 // FORWARD DECLARATIONS ///////////////////////////////////////////////////////////////////////////
 class Drawable;
+class GhostObject;
 class ViewLocation;
 class Thing;
 class Waypoint;
@@ -161,6 +162,9 @@ public:
 
 	/// pick drawable given the screen pixel coords.  If force attack, picks bridges as well.
 	virtual Drawable *pickDrawable( const ICoord2D *screen, Bool forceAttack, PickType pickType ) = 0;
+
+	/// GeneralsX: the building whose picture in the fog is under the pixel (GXFogOrder.h), nullptr for none
+	virtual const GhostObject *gxPickGhost( const ICoord2D *screen ) { return nullptr; }
 
 	/// all drawables in the 2D screen region will call the 'callback'
 	virtual Int iterateDrawablesInRegion( IRegion2D *screenRegion,

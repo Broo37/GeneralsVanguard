@@ -182,6 +182,7 @@ public:
 	virtual Bool isSpecialAbility() const override { return true; }
 	virtual Bool isSpecialPower() const override { return false; }
 	virtual Bool isActive() const override { return m_active; }
+	ObjectID gxTargetID() const { return m_active ? m_targetID : INVALID_ID; }	///< GeneralsX: orders into the fog
 	virtual Bool doesSpecialPowerHaveOverridableDestinationActive() const override { return false; } //Is it active now?
 	virtual Bool doesSpecialPowerHaveOverridableDestination() const override { return false; }	//Does it have it, even if it's not active?
 	virtual void setSpecialPowerOverridableDestination( const Coord3D *loc ) override {}

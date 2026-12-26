@@ -105,6 +105,7 @@
 #include "GameLogic/Weapon.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/GameLogic.h"
+#include "GameLogic/GXFogOrder.h"	// GeneralsX: orders into the fog
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/ScriptEngine.h"
 #include "GameLogic/Module/ContainModule.h"
@@ -3147,8 +3148,22 @@ Bool GXSubtitlesOn( void )
 	return s_gxSubtitlesOn == 1;
 }
 
+// GeneralsX: orders into the fog (GXFogOrder.h). `FogOrders = 0` in GXHud.ini gives the old click, which only moves there.
+static Int s_gxFogOrdersOn = -1;	// -1 = not read yet for this match
+
+Bool gxFogOrdersOn()
+{
+	if (s_gxFogOrdersOn < 0)
+	{
+		s_gxFogOrdersOn = gxHudSetting( "FogOrders", 1 ) != 0 ? 1 : 0;
+		fprintf( stderr, "[GXFOG] orders into the fog %d\n", s_gxFogOrdersOn );
+	}
+	return s_gxFogOrdersOn == 1;
+}
+
 static void gxSubtitleReset()
 {
+	s_gxFogOrdersOn = -1;
 	for (Int i = 0; i < GXSubtitle::SLOTS; ++i)
 	{
 		if (s_gxSubtitles[i].text != nullptr && TheDisplayStringManager != nullptr)
@@ -4247,6 +4262,8 @@ void InGameUI::createAttackHint( const GameMessage *msg )
 	// GeneralsX: the target flashes on the click, as a building being garrisoned does, instead of showing nothing until
 	// logic runs the order a run-ahead later (Reforged 44d69189, Olcay Seygan). A force attack on the ground names no object.
 	if( msg->getArgumentCount() < 1 || msg->getArgumentDataType( 0 ) != ARGUMENTDATATYPE_OBJECTID )
+		return;
+	if( msg->getArgumentCount() > 1 )	// into the fog: nothing may tell whether the building is still there
 		return;
 	const Object *target = TheGameLogic->findObjectByID( msg->getArgument( 0 )->objectID );
 	Drawable *draw = target != nullptr ? target->getDrawable() : nullptr;

@@ -3413,8 +3413,20 @@ Int W3DView::iterateDrawablesInRegion( IRegion2D *screenRegion,
 //-------------------------------------------------------------------------------------------------
 Drawable *W3DView::pickDrawable( const ICoord2D *screen, Bool forceAttack, PickType pickType )
 {
+	const DrawableInfo *drawInfo = gxPickInfo( screen, forceAttack, pickType );
+	return drawInfo ? drawInfo->m_drawable : nullptr;
+}
+
+// GeneralsX: orders into the fog. A building under the fog is drawn by its GhostObject and has no drawable there.
+const GhostObject *W3DView::gxPickGhost( const ICoord2D *screen )
+{
+	const DrawableInfo *drawInfo = gxPickInfo( screen, FALSE, PICK_TYPE_SELECTABLE );
+	return drawInfo ? drawInfo->m_ghostObject : nullptr;
+}
+
+const DrawableInfo *W3DView::gxPickInfo( const ICoord2D *screen, Bool forceAttack, PickType pickType )
+{
 	RenderObjClass *renderObj = nullptr;
-	Drawable *draw = nullptr;
 	DrawableInfo *drawInfo = nullptr;
 
 	// sanity
@@ -3458,10 +3470,8 @@ Drawable *W3DView::pickDrawable( const ICoord2D *screen, Bool forceAttack, PickT
 	/// @todo terrain and picking!
 	if( renderObj )
 		drawInfo = (DrawableInfo *)renderObj->Get_User_Data();
-	if (drawInfo)
-		draw=drawInfo->m_drawable;
 
-	return draw;
+	return drawInfo;
 
 }
 

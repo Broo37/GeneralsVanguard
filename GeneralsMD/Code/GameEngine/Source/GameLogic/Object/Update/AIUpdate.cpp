@@ -54,6 +54,7 @@
 
 #include "GameLogic/AI.h"
 #include "GameLogic/AIPathfind.h"
+#include "GameLogic/GXPatrolRule.h"	// GeneralsX: patrol routes
 #include "GameLogic/Locomotor.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/BodyModule.h"
@@ -5933,10 +5934,50 @@ Int AIUpdateInterface::friend_getWaypointGoalPathSize() const
 			// the goalpath should really be completely private, but at this point, this ugly scheme
 			// has to be lived with. (srj)
 			//
-	if (getAIStateType() != AI_FOLLOW_PATH)
+	if (getAIStateType() != AI_FOLLOW_PATH && !gxOnPatrol())
 		return 0;
 
 	return getStateMachine()->getGoalPathSize();
+}
+
+// ------------------------------------------------------------------------------------------------
+// GeneralsX: patrol routes
+// ------------------------------------------------------------------------------------------------
+Bool AIUpdateInterface::gxHasRoute() const
+{
+	return m_gxPlayerPath && getAIStateType() == AI_FOLLOW_PATH;
+}
+
+Bool AIUpdateInterface::gxClosesPatrol( const Coord3D &click ) const
+{
+	return gxHasRoute() && getObject()->isMobile() && GXPatrolRule::closes( getStateMachine()->gxGoalPath(), click );
+}
+
+Bool AIUpdateInterface::gxClosePatrol()
+{
+	if (!gxHasRoute() || m_isAiDead || !getObject()->isMobile() || !GXPatrolRule::canClose( getStateMachine()->gxGoalPath() ))
+		return FALSE;
+
+	std::vector<Coord3D> ring = GXPatrolRule::makeRing( getStateMachine()->gxGoalPath(), m_nextGoalPathIndex );
+	const Coord3D first = ring.front();
+
+	// as in privateAttackMoveToPosition
+	gxClearEnterQueue();
+	getStateMachine()->clear();
+	m_gxPlayerPath = FALSE;
+	getStateMachine()->setGoalPosition( &first );
+	getStateMachine()->setGoalPath( &ring );
+	setLastCommandSource( CMD_FROM_PLAYER );
+	getStateMachine()->setState( AI_ATTACK_MOVE_TO );
+	if (Weapon *weapon = getObject()->getCurrentWeapon())
+		weapon->setMaxShotCount( NO_MAX_SHOTS_LIMIT );
+	return TRUE;
+}
+
+Bool AIUpdateInterface::gxOnPatrol( const StateMachine *machine ) const
+{
+	return ( machine == nullptr || machine == m_stateMachine ) && getAIStateType() == AI_ATTACK_MOVE_TO
+		&& GXPatrolRule::isRing( getStateMachine()->gxGoalPath() );
 }
 
 // ------------------------------------------------------------------------------------------------

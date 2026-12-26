@@ -145,6 +145,8 @@ public:
 	void addToGoalPath( const Coord3D *pathPoint );
 	const Coord3D *getGoalPathPosition( Int i ) const;		///< return path position at index "i"
 	Int getGoalPathSize() const { return m_goalPath.size(); }
+	const std::vector<Coord3D> &gxGoalPath() const { return m_goalPath; }
+	Bool gxNextPatrolPoint();		///< GeneralsX: patrol routes: on to the next point; FALSE = the path is not a closed route
 
 
 	void setGoalWaypoint( const Waypoint *way );		///< move toward this waypoint, continue if connected

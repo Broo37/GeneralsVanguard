@@ -104,6 +104,7 @@
 #include "GameLogic/AIGuard.h"
 #include "GameLogic/Weapon.h"
 #include "GameLogic/Object.h"
+#include "GameLogic/GXPatrol.h"	// GeneralsX: patrol routes
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/ScriptEngine.h"
@@ -3147,8 +3148,22 @@ Bool GXSubtitlesOn( void )
 	return s_gxSubtitlesOn == 1;
 }
 
+// GeneralsX: patrol routes (GXPatrol.h). `PatrolRoutes = 0` in GXHud.ini: a click on the first point is one more waypoint.
+static Int s_gxPatrolRoutesOn = -1;	// -1 = not read yet for this match
+
+Bool gxPatrolRoutesOn()
+{
+	if (s_gxPatrolRoutesOn < 0)
+	{
+		s_gxPatrolRoutesOn = gxHudSetting( "PatrolRoutes", 1 ) != 0 ? 1 : 0;
+		fprintf( stderr, "[GXPATROL] patrol routes %d\n", s_gxPatrolRoutesOn );
+	}
+	return s_gxPatrolRoutesOn == 1;
+}
+
 static void gxSubtitleReset()
 {
+	s_gxPatrolRoutesOn = -1;
 	for (Int i = 0; i < GXSubtitle::SLOTS; ++i)
 	{
 		if (s_gxSubtitles[i].text != nullptr && TheDisplayStringManager != nullptr)

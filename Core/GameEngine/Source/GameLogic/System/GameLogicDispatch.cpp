@@ -1521,6 +1521,31 @@ bool GameLogic::onAddWaypoint(MAYBE_UNUSED GameMessage *msg, AIGroupPtr &current
 	{
 		//DEBUG_LOG(("GameLogicDispatch - got a MSG_DO_MOVETO command"));
 		currentlySelectedGroup->releaseWeaponLockForGroup(LOCKED_TEMPORARILY);	// release any temporary locks.
+#if RTS_ZEROHOUR
+		// GeneralsX: patrol routes: the click closed the route (gxClosesPatrol in CommandXlat.cpp said so). A unit that has no
+		// route to close takes it as one more waypoint.
+		if( msg->getArgumentCount() > 1 && msg->getArgumentDataType( 1 ) == ARGUMENTDATATYPE_BOOLEAN && msg->getArgument( 1 )->boolean )
+		{
+			const VecObjectID ids = currentlySelectedGroup->getAllIDs();
+			Int patrols = 0, others = 0;
+			for( VecObjectID::const_iterator it = ids.begin(); it != ids.end(); ++it )
+			{
+				Object *unit = findObjectByID( *it );
+				AIUpdateInterface *ai = unit != nullptr ? unit->getAIUpdateInterface() : nullptr;
+				if( ai == nullptr || unit->isEffectivelyDead() || !unit->isMobile() || unit->getContainedBy() != nullptr )
+					continue;
+				if( ai->gxClosePatrol() )
+					++patrols;
+				else
+				{
+					ai->aiFollowPathAppend( &dest, CMD_FROM_PLAYER );
+					++others;
+				}
+			}
+			fprintf( stderr, "[GXPATROL] f=%u closed: %d units patrol, %d only go there\n", getFrame(), (int)patrols, (int)others );
+			return true;
+		}
+#endif
 		currentlySelectedGroup->groupMoveToPosition( &dest, true, CMD_FROM_PLAYER );
 	}
 

@@ -539,6 +539,7 @@ void Eva::processPlayingMessages(UnsignedInt currentFrame)
 	m_evaSpeech.setPlayerIndex(m_localPlayer->getPlayerIndex());
 
 	m_evaSpeech.setPlayingHandle(TheAudio->addAudioEvent(&m_evaSpeech));
+	fprintf( stderr, "[STEPS] eva says '%s' for side %s\n", m_evaSpeech.getEventName().str(), side.str() );
 	GXSubtitleShowEva( m_evaSpeech.getEventName() );	// GeneralsX: her words on the screen (Common/GXSubtitle.h)
 }
 

@@ -230,19 +230,14 @@ inline void addRing( Frame &frame, const Coord3D &center, Real radius, const Vec
 
 inline const GXRingMath::Settings &settings( void );
 
-/// The local player's side, for its own ring look: looked up again when the local player changes.
+/// The local player's side, for its own ring look. Asked every time: the game keeps its player objects from one
+/// match to the next and only gives them another side.
 inline Int localSide( const Player *local )
 {
-	static const Player *s_for = nullptr;
-	static Int s_side = GXRingMath::SIDE_NONE;
-	if( local == s_for )
-		return s_side;
-	s_for = local;
-	s_side = GXRingMath::SIDE_NONE;
 	const PlayerTemplate *pt = local != nullptr ? local->getPlayerTemplate() : nullptr;
-	if( pt != nullptr )
-		s_side = GXRingMath::sideOf( pt->getBaseSide().isNotEmpty() ? pt->getBaseSide().str() : pt->getSide().str() );
-	return s_side;
+	if( pt == nullptr )
+		return GXRingMath::SIDE_NONE;
+	return GXRingMath::sideOf( pt->getBaseSide().isNotEmpty() ? pt->getBaseSide().str() : pt->getSide().str() );
 }
 
 /// The one or two rings of a reach: solid for ground, dashed for air.
@@ -538,7 +533,7 @@ inline TextureClass *lookPicture( Int index )
 	for( Int other = 0; other < index; ++other )			// the same file twice: one picture, held twice
 	{
 		const GXRingMath::Layer &before = files.layers.layers[other];
-		if( files.picture[other] != nullptr && before.marks == layer.marks && strcmp( before.picture, layer.picture ) == 0 )
+		if( files.picture[other] != nullptr && strcmp( before.picture, layer.picture ) == 0 )
 		{
 			files.picture[index] = files.picture[other];
 			files.picture[index]->Add_Ref();
@@ -556,8 +551,10 @@ inline TextureClass *lookPicture( Int index )
 	TextureClass *picture = WW3DAssetManager::Get_Instance()->Get_Texture( layer.picture, MIP_LEVELS_1 );
 	if( picture != nullptr )
 	{
+		// one picture may be a pattern in one layer and a mark in another: it repeats along the ring for both, and a
+		// mark stays inside one repeat
 		picture->Get_Filter().Set_U_Addr_Mode( TextureFilterClass::TEXTURE_ADDRESS_CLAMP );
-		picture->Get_Filter().Set_V_Addr_Mode( layer.marks ? TextureFilterClass::TEXTURE_ADDRESS_CLAMP : TextureFilterClass::TEXTURE_ADDRESS_REPEAT );
+		picture->Get_Filter().Set_V_Addr_Mode( TextureFilterClass::TEXTURE_ADDRESS_REPEAT );
 	}
 	files.picture[index] = picture;
 	return picture;
@@ -616,6 +613,9 @@ inline Bool drawLook( SegmentedLineClass *line, RenderInfoClass &rinfo, const Ri
 			line->Set_Shader( blend );
 			line->Set_Color( Vector3( 1.0f, 1.0f, 1.0f ) );
 			line->Set_Opacity( ring.brightness );
+			// drawn at once, in the order of the layers: left to the sorter, which layer lies on which would change
+			// with the camera
+			line->Set_Disable_Sorting( TRUE );
 			drawn = TRUE;
 		}
 		line->Set_Texture( picture );
@@ -648,7 +648,7 @@ inline Bool drawLook( SegmentedLineClass *line, RenderInfoClass &rinfo, const Ri
 			{
 				const Real part = (Real)p / (Real)( GXRingMath::MAX_MARK_POINTS - 1 );
 				pointAt( ring.center, radius, middle + covers * ( part - 0.5f ), points[p] );
-				along[p] = 0.01f + 0.98f * part;
+				along[p] = 0.02f + 0.96f * part;
 			}
 			line->Set_Points( GXRingMath::MAX_MARK_POINTS, points );
 			line->Set_Point_V_Coords( GXRingMath::MAX_MARK_POINTS, along );
@@ -691,6 +691,7 @@ inline void draw( SegmentedLineClass *line, RenderInfoClass &rinfo )
 				line->Set_Shader( plainShader );
 				line->Set_Texture( plain );
 				line->Set_Opacity( 1.0f );
+				line->Set_Disable_Sorting( FALSE );
 				continue;
 			}
 		}

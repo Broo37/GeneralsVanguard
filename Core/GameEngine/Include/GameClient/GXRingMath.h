@@ -293,9 +293,11 @@ inline bool firstOfKind( Kinds &kinds, const void *kind )
 //   width     how wide the layer is, across the ring
 //   length    PATTERN: how much of the ring one repeat covers. MARKS: how long one mark is
 //   count     PATTERN: the repeats are made a multiple of this, so the pattern meets the marks (0 = any number)
-//             MARKS: how many, spread evenly round the ring
+//             MARKS: how many, spread evenly round the ring (1 to 64)
 //   turn      where the first mark or repeat starts, in degrees from east, going over north
-//   spin      PATTERN: turns round the ring per minute (0 = still)
+//   spin      PATTERN: turns round the ring per minute, kept to tenths (0 = still)
+//
+// The layers of a ring are drawn in the order of their lines: a later one lies on an earlier one.
 //
 // Offset, width and length are in world units for a ring of radius SIZE_RADIUS; smaller and bigger rings shrink and
 // grow them, within limits.
@@ -396,6 +398,8 @@ inline bool numberIn( const char *word, float &out )
 	bool digits = false, dot = false;
 	for( ; *p != 0; ++p )
 	{
+		if( value > 1000000.0f )		// no layer number is this big: stop before it stops being a number at all
+			return false;
 		if( *p == '.' && !dot )
 		{
 			dot = true;
@@ -463,12 +467,18 @@ inline bool layerIn( const char *line, Layer &layer )
 	else
 		return false;
 
-	p = wordIn( p, layer.picture, sizeof( layer.picture ) );
+	char name[MAX_PICTURE_NAME + 8];
+	p = wordIn( p, name, sizeof( name ) );
 	if( p == nullptr )
 		return false;
-	for( const char *c = layer.picture; *c != 0; ++c )		// a plain file name: no folders
+	int letters = 0;
+	for( const char *c = name; *c != 0; ++c, ++letters )		// a plain file name: no folders
 		if( *c == '/' || *c == '\\' || *c == ':' )
 			return false;
+	if( letters >= MAX_PICTURE_NAME )		// too long a name is no layer: cut short it would name another file
+		return false;
+	for( int i = 0; i <= letters; ++i )
+		layer.picture[i] = name[i];
 
 	float numbers[6];
 	for( int i = 0; i < 6; ++i )
@@ -477,16 +487,22 @@ inline bool layerIn( const char *line, Layer &layer )
 		if( p == nullptr || !numberIn( word, numbers[i] ) )
 			return false;
 	}
+	if( numbers[3] < 0.0f || numbers[3] > 64.0f )
+		return false;
+	if( numbers[4] < -3600.0f || numbers[4] > 3600.0f || numbers[5] < -600.0f || numbers[5] > 600.0f )
+		return false;
 	layer.offset = numbers[0];
 	layer.width = numbers[1];
 	layer.length = numbers[2];
 	layer.count = (int)( numbers[3] + 0.5f );
 	layer.turn = numbers[4];
-	layer.spin = numbers[5];
+	// in tenths of a turn a minute: the game's clock for it starts again every ten minutes, and the pattern must then
+	// be where it was
+	layer.spin = floorf( numbers[5] * 10.0f + 0.5f ) / 10.0f;
 
-	if( layer.width <= 0.0f || layer.width > 400.0f || layer.length <= 0.0f || layer.length > 4000.0f )
+	if( layer.width <= 0.0f || layer.width > 400.0f || layer.length < 1.0f || layer.length > 4000.0f )
 		return false;
-	if( layer.offset < -400.0f || layer.offset > 400.0f || numbers[3] < 0.0f || layer.count > 64 )
+	if( layer.offset < -400.0f || layer.offset > 400.0f )
 		return false;
 	if( layer.marks && layer.count < 1 )
 		return false;
@@ -497,6 +513,8 @@ inline bool layerIn( const char *line, Layer &layer )
 inline void layersIn( const char *text, Layers &out )
 {
 	out.count = 0;
+	if( text != nullptr && (unsigned char)text[0] == 0xEF && (unsigned char)text[1] == 0xBB && (unsigned char)text[2] == 0xBF )
+		text += 3;		// the mark some editors put at the start of a file
 	for( const char *line = text; line != nullptr && *line != 0; )
 	{
 		if( out.count < MAX_LAYERS && layerIn( line, out.layers[out.count] ) )
@@ -525,21 +543,25 @@ inline float sizeOf( float radius )
 	return size;
 }
 
-/// How many times a pattern repeats round a ring of `radius`: about one per `length`, at least one, and a multiple
-/// of `multiple` when that is given.
+const int MAX_REPEATS = 2048;
+
+/// How many times a pattern repeats round a ring of `radius`: about one per `length`, at least one, no more than
+/// MAX_REPEATS, and a multiple of `multiple` when that is given.
 inline int repeatsOf( float radius, float length, int multiple )
 {
-	if( length <= 0.0f )
-		return 1;
-	const float around = 6.2831853f * radius;
+	if( length <= 0.0f || radius <= 0.0f )
+		return multiple > 0 ? multiple : 1;
+	float wanted = 6.2831853f * radius / length;
+	if( wanted > (float)MAX_REPEATS )
+		wanted = (float)MAX_REPEATS;
 	if( multiple > 0 )
 	{
-		int groups = (int)( around / ( length * (float)multiple ) + 0.5f );
+		int groups = (int)( wanted / (float)multiple + 0.5f );
 		if( groups < 1 )
 			groups = 1;
 		return groups * multiple;
 	}
-	const int repeats = (int)( around / length + 0.5f );
+	const int repeats = (int)( wanted + 0.5f );
 	return repeats < 1 ? 1 : repeats;
 }
 

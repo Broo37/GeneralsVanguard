@@ -112,6 +112,9 @@ static GXChord s_gxPhotoKey = { MK_P, CTRL };
 /// Next ready aircraft (GXIdleJets.h). Ctrl+J: retail's CommandMap binds nothing to J. A chord another record holds wins
 /// (generateMetaMap).
 static GXChord s_gxIdleJet = { MK_J, CTRL };
+/// A unit's eyes (GXPhotoMode.h). Ctrl+E: retail's CommandMap binds E only without a modifier. A chord another record holds
+/// wins (generateMetaMap).
+static GXChord s_gxEyesKey = { MK_E, CTRL };
 /// The idle-worker record's key as generateMetaMap left it (the GENERAL override, a CommandMap binding or the
 /// default). The meta map fires it; onKeyEvent only guards its key-up.
 static GXChord s_gxIdleWorker = { MK_I, SHIFT_CTRL };
@@ -187,6 +190,8 @@ static Bool gxLoadGeneralKeys(GXChord *idle)
 	s_gxPhotoKey.mods = CTRL;
 	s_gxIdleJet.key = MK_J;
 	s_gxIdleJet.mods = CTRL;
+	s_gxEyesKey.key = MK_E;
+	s_gxEyesKey.mods = CTRL;
 	UserPreferences prefs;
 	if (!prefs.load("CommandButtonHotKeys.ini"))
 		return FALSE;
@@ -202,6 +207,7 @@ static Bool gxLoadGeneralKeys(GXChord *idle)
 #if RTS_ZEROHOUR
 		{ "GXPhotoModeKey", &s_gxPhotoKey, nullptr, FALSE },
 		{ "GXIdleAircraftKey", &s_gxIdleJet, nullptr, FALSE },
+		{ "GXUnitEyesKey", &s_gxEyesKey, nullptr, FALSE },
 #endif
 #if GX_REMASTERED_UI	// the launcher offers the row only to an engine whose binary names it
 		{ "GXRemasteredKey", &s_gxRemastered, nullptr, FALSE },
@@ -761,6 +767,11 @@ Bool gxPhotoKeyIs(Int key, Int state)
 	return s_gxPhotoKey.key != MK_NONE && key == s_gxPhotoKey.key && gxModsOf(state) == s_gxPhotoKey.mods;
 }
 
+Bool gxEyesKeyIs(Int key, Int state)
+{
+	return s_gxEyesKey.key != MK_NONE && key == s_gxEyesKey.key && gxModsOf(state) == s_gxEyesKey.mods;
+}
+
 Bool gxPhotoShotKeyIs(Int key, Int state)
 {
 	const Int mods = gxModsOf(state);
@@ -774,6 +785,7 @@ Bool gxPhotoShotKeyIs(Int key, Int state)
 static const char *gxLoadUp() { return "Zero Hour only"; }
 static const char *gxNextIdleJet() { return "Zero Hour only"; }
 static const char *gxPhotoToggle() { return "Zero Hour only"; }
+static const char *gxEyesToggle() { return "Zero Hour only"; }
 #endif
 
 // Otherwise the chord held now is asked of the same records and usability onKeyEvent fires from.
@@ -791,7 +803,8 @@ Bool GXMetaOwnsChord(Int key, Int modState)
 			|| (s_gxGuardClose.key != MK_NONE && key == s_gxGuardClose.key && modState == s_gxGuardClose.mods)
 			|| (s_gxLoadUp.key != MK_NONE && key == s_gxLoadUp.key && modState == s_gxLoadUp.mods)
 			|| (s_gxPhotoKey.key != MK_NONE && key == s_gxPhotoKey.key && modState == s_gxPhotoKey.mods)
-			|| (s_gxIdleJet.key != MK_NONE && key == s_gxIdleJet.key && modState == s_gxIdleJet.mods)))
+			|| (s_gxIdleJet.key != MK_NONE && key == s_gxIdleJet.key && modState == s_gxIdleJet.mods)
+			|| (s_gxEyesKey.key != MK_NONE && key == s_gxEyesKey.key && modState == s_gxEyesKey.mods)))
 		return TRUE;
 	for (const MetaMapRec *map = TheMetaMap->getFirstMetaMapRec(); map; map = map->m_next)
 		if (map->m_key == key && map->m_modState == modState && isMessageUsable(map->m_usableIn))
@@ -1015,6 +1028,8 @@ void MetaEventTranslator::onKeyEvent(const GameMessage *msg, GameMessageDisposit
 			&& usable && isDown;
 		const Bool idleJet = s_gxIdleJet.key != MK_NONE && key == s_gxIdleJet.key && newModState == s_gxIdleJet.mods
 			&& usable && isDown;
+		const Bool eyes = s_gxEyesKey.key != MK_NONE && key == s_gxEyesKey.key && newModState == s_gxEyesKey.mods
+			&& usable && isDown;
 		const Bool isUp = (systemKeyState & KEY_STATE_UP) != 0;
 		const Bool isPress = (systemKeyState & KEY_STATE_DOWN) && !(systemKeyState & KEY_STATE_AUTOREPEAT);
 		const Int slot = ((UnsignedInt)key < 256u) ? (Int)key : -1;
@@ -1022,13 +1037,13 @@ void MetaEventTranslator::onKeyEvent(const GameMessage *msg, GameMessageDisposit
 		// A fresh press decides again, so a key-up lost to a focus change cannot linger.
 		if (isPress && slot >= 0)
 		{
-			if (fire || idle || remastered || cameraReset || guardClose || loadUp || photo || idleJet)
+			if (fire || idle || remastered || cameraReset || guardClose || loadUp || photo || idleJet || eyes)
 				m_gxChordHeld[slot >> 3] |= bit;
 			else
 				m_gxChordHeld[slot >> 3] &= (UnsignedByte)~bit;
 		}
 		const Bool held = slot >= 0 && (m_gxChordHeld[slot >> 3] & bit) != 0;
-		if (fire || remastered || cameraReset || guardClose || loadUp || photo || idleJet || (isUp && held))
+		if (fire || remastered || cameraReset || guardClose || loadUp || photo || idleJet || eyes || (isUp && held))
 		{
 			if (fire && isPress)
 			{
@@ -1045,7 +1060,8 @@ void MetaEventTranslator::onKeyEvent(const GameMessage *msg, GameMessageDisposit
 				gxObserveMeta(GameMessage::MSG_META_CAMERA_RESET, systemKey);
 			}
 			const char *guardDid = (guardClose && isPress) ? gxArmGuardClose() : (loadUp && isPress) ? gxLoadUp()
-				: (photo && isPress) ? gxPhotoToggle() : (idleJet && isPress) ? gxNextIdleJet() : nullptr;
+				: (photo && isPress) ? gxPhotoToggle() : (idleJet && isPress) ? gxNextIdleJet()
+				: (eyes && isPress) ? gxEyesToggle() : nullptr;
 			if (GXKeyTraceEnabled())
 			{
 				fprintf(stderr, "[GXKEY] select-chord: key=0x%02x state=0x%x mods=%d -> %s\n", systemKey, systemKeyState, newModState,
@@ -1339,6 +1355,7 @@ static void gxWriteKeyList(const MetaMapRec *first)
 #if RTS_ZEROHOUR
 		{ "GXPhotoModeKey", s_gxPhotoKey.key, s_gxPhotoKey.mods, "Photo mode", "The interface goes, the battle stands still and the camera flies free. F12 takes the picture, Esc goes back." },
 		{ "GXIdleAircraftKey", s_gxIdleJet.key, s_gxIdleJet.mods, "Next ready aircraft", "Selects a parked jet that is loaded and has nothing to do, or anything that hovers and has no order. Again: the next one." },
+		{ "GXUnitEyesKey", s_gxEyesKey.key, s_gxEyesKey.mods, "A unit's eyes", "See the battle from the selected unit while it goes on. Left click: the next one you selected. Esc goes back." },
 #endif
 		{ "GXRemasteredKey", s_gxRemastered.mods != NONE ? s_gxRemastered.key : MK_NONE, s_gxRemastered.mods, "Remastered graphics on or off", "" },
 #if RTS_ZEROHOUR
@@ -1790,6 +1807,40 @@ void MetaMap::generateMetaMap()
 			fprintf(stderr, "[GXKEYS] GXIdleAircraftKey: that key is already %s's - it keeps it, and the ready-aircraft key is off\n", holder);
 			s_gxIdleJet.key = MK_NONE;
 			s_gxIdleJet.mods = NONE;
+		}
+	}
+
+	// GeneralsX: The chord of a unit's eyes gives way the same way.
+	if (s_gxEyesKey.key != MK_NONE)
+	{
+		const struct { const char *name; GXChord chord; } ours[] =
+		{
+			{ "GXSelectInfantryKey", s_gxSelectInfantry },
+			{ "GXSelectAllKey", s_gxSelectAllUnits },
+			{ "GXRemasteredKey", s_gxRemastered },
+			{ "GXIdleWorkerKey", s_gxIdleWorker },
+			{ "GXCameraResetKey", s_gxCameraReset },
+			{ "GXGuardCloseKey", s_gxGuardClose },
+			{ "GXLoadUpKey", s_gxLoadUp },
+			{ "GXPhotoModeKey", s_gxPhotoKey },
+			{ "GXIdleAircraftKey", s_gxIdleJet },
+		};
+		const char *holder = nullptr;
+		for (size_t i = 0; holder == nullptr && i < ARRAY_SIZE(ours); ++i)
+		{
+			if (ours[i].chord.key == s_gxEyesKey.key && ours[i].chord.mods == s_gxEyesKey.mods)
+				holder = ours[i].name;
+		}
+		for (const MetaMapRec *r = getFirstMetaMapRec(); holder == nullptr && r != nullptr; r = r->m_next)
+		{
+			if (r->m_key == s_gxEyesKey.key && r->m_modState == s_gxEyesKey.mods)
+				holder = GameMessage::getCommandTypeAsString(r->m_meta);
+		}
+		if (holder != nullptr)
+		{
+			fprintf(stderr, "[GXKEYS] GXUnitEyesKey: that key is already %s's - it keeps it, and the key of a unit's eyes is off\n", holder);
+			s_gxEyesKey.key = MK_NONE;
+			s_gxEyesKey.mods = NONE;
 		}
 	}
 

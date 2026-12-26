@@ -66,6 +66,9 @@
 #include "GameClient/ControlBar.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/View.h"
+#if RTS_ZEROHOUR
+#include "GameClient/GXPhotoMode.h"
+#endif
 
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/TerrainLogic.h"
@@ -383,6 +386,18 @@ void AudioManager::noteOverrideLoad( AudioEventInfo *eventInfo, Bool created )
 //-------------------------------------------------------------------------------------------------
 void AudioManager::update()
 {
+#if RTS_ZEROHOUR
+	if (gxEyesOn())
+	{
+		// GeneralsX: in a unit's eyes the battle is heard from there, not from the player's own camera
+		const Coord3D eye = TheTacticalView->get3DCameraPosition();
+		const Coord3D ahead = TheTacticalView->get3DCameraDirection();
+		setListenerPosition( &eye, &ahead );
+		m_zoomVolume = 1.0f;
+		set3DVolumeAdjustment( m_zoomVolume );
+		return;
+	}
+#endif
 	Coord3D cameraPivot = TheTacticalView->getPosition();
 	Real angle = TheTacticalView->getAngle();
 	Matrix3D rot = Matrix3D::Identity;

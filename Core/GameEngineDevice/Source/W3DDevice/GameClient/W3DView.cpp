@@ -73,6 +73,7 @@
 #if RTS_ZEROHOUR
 #include "GameClient/GXPhotoMode.h"
 #include "GameClient/GXPhotoRule.h"
+#include "GameClient/GXEyesRule.h"
 #include "GameClient/Mouse.h"
 #endif
 #include "GameClient/Image.h"
@@ -1022,6 +1023,7 @@ static Bool s_gxPhotoEntire = FALSE;
 static double s_gxPhotoLast = 0.0;
 static Bool s_gxPhotoMouse = FALSE;				// the pointer rests where the last step put it
 static Int s_gxPhotoMouseX = 0, s_gxPhotoMouseY = 0;
+static Real s_gxEyesFollowed = 0.0f;			// the heading of the unit the picture is at (GXEyesRule.h)
 
 static double gxPhotoNow()
 {
@@ -1040,7 +1042,7 @@ static void gxPhotoLook()
 		return;
 	}
 	if (s_gxPhotoMouse && (at.x != s_gxPhotoMouseX || at.y != s_gxPhotoMouseY))
-		GXPhotoRule::turn(s_gxPhoto, (Real)(at.x - s_gxPhotoMouseX), (Real)(at.y - s_gxPhotoMouseY), s_gxPhotoLens);
+		GXPhotoRule::turn(s_gxPhoto, (Real)(at.x - s_gxPhotoMouseX), (Real)(at.y - s_gxPhotoMouseY), gxEyesOn() ? GXEyesRule::LENS : s_gxPhotoLens);
 	RECT client;
 	if (!::GetClientRect(ApplicationHWnd, &client))
 		return;
@@ -1071,7 +1073,7 @@ Bool W3DView::gxPhotoFrame()
 		s_gxPhoto.z = eye.Z;
 		GXPhotoRule::lookAlong(s_gxPhoto, ahead.X, ahead.Y, ahead.Z);
 		s_gxPhotoLens = m_3DCamera->Get_Horizontal_FOV();
-		s_gxPhoto.lens = s_gxPhotoLens;
+		s_gxPhoto.lens = gxEyesOn() ? GXEyesRule::LENS : s_gxPhotoLens;
 		s_gxPhotoHeight = getHeight();
 		s_gxPhotoEntire = TheGlobalData->m_drawEntireTerrain;
 		s_gxPhotoLast = gxPhotoNow();
@@ -1097,6 +1099,24 @@ Bool W3DView::gxPhotoFrame()
 	s_gxPhotoLast = now;
 	gxPhotoLook();
 	const Real spin = gxPhotoTakeSpin();
+	if (gxEyesOn())
+	{
+		Coord3D eye;
+		Real heading = 0.0f;
+		Bool other = FALSE;
+		const Real back = gxEyesBack(spin);
+		GXEyesRule::ease(s_gxPhoto.lens, gxEyesCloser() ? GXEyesRule::LENS_CLOSER : GXEyesRule::LENS, seconds);
+		if (gxEyesSeat(&eye, &heading, &other))		// else it is lost: the camera stays where it was
+		{
+			if (other)
+				GXEyesRule::lookAhead(s_gxPhoto, s_gxEyesFollowed, heading);
+			GXEyesRule::turnAlong(s_gxPhoto, s_gxEyesFollowed, heading, seconds);
+			GXEyesRule::sit(s_gxPhoto, eye.x, eye.y, eye.z, back);
+			if (back > 0.0f)
+				GXPhotoRule::keepOver(s_gxPhoto, TheTerrainLogic->getGroundHeight(s_gxPhoto.x, s_gxPhoto.y));
+		}
+		return TRUE;
+	}
 	if (spin != 0.0f)
 		GXPhotoRule::zoom(s_gxPhoto, spin);
 	Int ahead = 0, right = 0, up = 0;
@@ -1140,7 +1160,8 @@ void W3DView::updateCameraClipPlanes(const Matrix3D &transform)
 		// photo mode: the whole map from wherever the camera is, and the ground right under it
 		const Region2D region = TheTerrainRenderObject->getMap()->getDrawRegion2D();
 		farZ = GXPhotoRule::farthest(s_gxPhoto, region.lo.x, region.lo.y, region.hi.x, region.hi.y, TheTerrainRenderObject->getMinHeight());
-		m_3DCamera->Set_Clip_Planes(GXPhotoRule::nearPlane(s_gxPhoto.z - TheTerrainLogic->getGroundHeight(s_gxPhoto.x, s_gxPhoto.y)), farZ + 200.0f);
+		m_3DCamera->Set_Clip_Planes(gxEyesOn() ? GXEyesRule::NEAR_PLANE
+			: GXPhotoRule::nearPlane(s_gxPhoto.z - TheTerrainLogic->getGroundHeight(s_gxPhoto.x, s_gxPhoto.y)), farZ + 200.0f);
 		return;
 	}
 #endif

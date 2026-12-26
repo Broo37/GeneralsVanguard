@@ -171,7 +171,9 @@ const ParticleSystemTemplate* findFirst(const char* const* names)
 // Reads client-only counters; the logic never sees particles.
 const float kBudgetMinor = 0.55f;	// dust, smoke trails, fire on the landed turret
 const float kBudgetBlast = 0.70f;	// secondary blasts, cook-off flame
-const float kBudgetWreck = 0.80f;	// fire + smoke on the wreck (the main effect)
+// GeneralsX: was 0.80. A big base holds the count at the cap all match long, so no vehicle ever burned there. The engine keeps
+// the cap itself (it drops the oldest lesser particles), and MAX_ACTIVE_DEATHS keeps these few.
+const float kBudgetWreck = 1.00f;	// fire + smoke on the wreck (the main effect): always
 int s_budgetSkips = 0;
 
 bool particleBudgetOk(float share)
@@ -181,7 +183,7 @@ bool particleBudgetOk(float share)
 	const Int maxCount = TheGlobalData->m_maxParticleCount;
 	if (maxCount <= 0)
 		return false;	// particles off
-	if ((float)TheParticleSystemManager->getParticleCount() <= share * (float)maxCount)
+	if (share >= 1.0f || (float)TheParticleSystemManager->getParticleCount() <= share * (float)maxCount)
 		return true;
 	if (++s_budgetSkips <= 6 || (s_logAll && (s_budgetSkips % 200) == 0))	// perf: the repeats only with -remasterTankDeaths log
 		gxLooksLog("RemasterTankDeaths: particle budget full (%u of %d), extra effect skipped (%d skips)",

@@ -77,6 +77,9 @@
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/Module/ProductionUpdate.h"
 #include "GameLogic/Object.h"
+#if RTS_ZEROHOUR
+#include "GameLogic/GXPatrol.h"	// GeneralsX: patrol routes
+#endif
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/ScriptEngine.h"
 #include "GameLogic/TerrainLogic.h"
@@ -1176,6 +1179,24 @@ static Object *iNeedAHero()
 
 }
 
+#if RTS_ZEROHOUR
+// GeneralsX: patrol routes. A group's units each have their own first point, close together: any one of them will do.
+static Bool gxClosesPatrol( const Coord3D &click )
+{
+	if( !gxPatrolRoutesOn() )
+		return FALSE;
+	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
+	for( DrawableListCIt it = selected->begin(); it != selected->end(); ++it )
+	{
+		const Object *unit = (*it)->getObject();
+		const AIUpdateInterface *ai = unit != nullptr && unit->isLocallyControlled() ? unit->getAIUpdateInterface() : nullptr;
+		if( ai != nullptr && ai->gxClosesPatrol( click ) )
+			return TRUE;
+	}
+	return FALSE;
+}
+#endif
+
 //------------------------------------------------------------------------------------
 /**
  * Create DO_MOVE_TO messages for each selected object, instructing it to move to the given location.
@@ -1220,6 +1241,14 @@ GameMessage::Type CommandTranslator::issueMoveToLocationCommand( const Coord3D *
 				movemsg->appendObjectIDArgument( obj->getID() );
 			else
 				movemsg->appendLocationArgument( *pos );
+#if RTS_ZEROHOUR
+			// GeneralsX: patrol routes: on the first point of the route of any of them, the click closes the route
+			if( msgType == GameMessage::MSG_ADD_WAYPOINT && gxClosesPatrol( *pos ) )
+			{
+				movemsg->appendBooleanArgument( TRUE );
+				TheInGameUI->message( UnicodeString( L"Patrol route set" ) );
+			}
+#endif
 
 		}
 	}

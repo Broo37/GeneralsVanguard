@@ -57,6 +57,7 @@
 #include "GameLogic/AIStateMachine.h"
 #include "GameLogic/AIPlayer.h"	// gxAirWatchTeamMemberSkips
 #include "GameLogic/AIPathfind.h"
+#include "GameLogic/GXPatrolRule.h"	// GeneralsX: patrol routes
 #include "GameLogic/Locomotor.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/PolygonTrigger.h"
@@ -1018,6 +1019,17 @@ const Coord3D *AIStateMachine::getGoalPathPosition( Int i ) const
 		return nullptr;
 
 	return &m_goalPath[i];
+}
+
+//----------------------------------------------------------------------------------------------------------
+Bool AIStateMachine::gxNextPatrolPoint()
+{
+	if (!GXPatrolRule::isRing( m_goalPath ))
+		return FALSE;
+	GXPatrolRule::advance( m_goalPath );
+	const Coord3D next = m_goalPath.front();
+	setGoalPosition( &next );
+	return TRUE;
 }
 
 //----------------------------------------------------------------------------------------------------------
@@ -3811,11 +3823,23 @@ StateReturnType AIAttackMoveToState::update()
 
 	StateReturnType ret = AIMoveToState::update();
 	if (ret != STATE_CONTINUE) {
-		if (m_retryCount<1) return ret;
+		// GeneralsX: patrol routes: a patrol is an attack move that sets off for its next point whenever one is over
+		const Bool gxPatrols = ai->gxOnPatrol( getMachine() );
+		auto gxLegIsOver = [&]( StateReturnType over ) -> StateReturnType
+		{
+			if (!gxPatrols || !ai->friend_gxNextPatrolPoint())
+				return over;
+			m_retryCount = ATTACK_RETRY_COUNT;
+			m_frameToSleepUntil = 0;
+			AIMoveToState::onEnter();
+			forceRepath();
+			return STATE_CONTINUE;
+		};
+		if (m_retryCount<1) return gxLegIsOver( ret );
 		/* check for close enough. */
 		Real distSqr = sqr(owner->getPosition()->x - m_pathGoalPosition.x) + sqr(owner->getPosition()->y-m_pathGoalPosition.y);
 		if (distSqr < sqr(static_cast<float>(ATTACK_CLOSE_ENOUGH_CELLS)*PATHFIND_CELL_SIZE_F)) {
-			return ret;
+			return gxLegIsOver( ret );
 		}
 		DEBUG_LOG(("AIAttackMoveToState::update Distance from goal %f, retrying.", sqrt(distSqr)));
 

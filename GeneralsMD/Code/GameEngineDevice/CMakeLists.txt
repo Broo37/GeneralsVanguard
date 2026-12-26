@@ -67,12 +67,18 @@ set(GAMEENGINEDEVICE_SRC
     Include/W3DDevice/GameClient/W3DRemasterBattleScarsMath.h
     Include/W3DDevice/GameClient/W3DRemasterCraters.h
     Include/W3DDevice/GameClient/W3DRemasterCratersSim.h
+    Include/W3DDevice/GameClient/W3DRemasterGroundParticles.h
+    Include/W3DDevice/GameClient/W3DRemasterGroundParticlesMath.h
+    Include/W3DDevice/GameClient/W3DRemasterNewFireMath.h
+    Include/W3DDevice/GameClient/W3DRemasterRagdollSim.h
     Include/W3DDevice/GameClient/W3DRemasterRain.h
     Include/W3DDevice/GameClient/W3DRemasterRainPick.h
     Include/W3DDevice/GameClient/W3DRemasterRotorWash.h
     Include/W3DDevice/GameClient/W3DRemasterRotorWashSim.h
     Include/W3DDevice/GameClient/W3DRemasterShockwaves.h
     Include/W3DDevice/GameClient/W3DRemasterShockwavesSim.h
+    Include/W3DDevice/GameClient/W3DRemasterSmokeShadowMath.h
+    Include/W3DDevice/GameClient/W3DRemasterSmoothShroud.h
     Include/W3DDevice/GameClient/W3DRemasterSnow.h
     Include/W3DDevice/GameClient/W3DRemasterSnowSim.h
     Include/W3DDevice/GameClient/W3DRemasterTankDeathPoints.h
@@ -83,6 +89,9 @@ set(GAMEENGINEDEVICE_SRC
     Include/W3DDevice/GameClient/W3DRemasterTankDeathsMath.h
     Include/W3DDevice/GameClient/W3DRemasterWakes.h
     Include/W3DDevice/GameClient/W3DRemasterWakesSim.h
+    Include/W3DDevice/GameClient/W3DRemasterWind.h
+    Include/W3DDevice/GameClient/W3DRemasterWindDriftMath.h
+    Include/W3DDevice/GameClient/W3DRemasterWindMath.h
     Include/W3DDevice/GameClient/W3DRemasterWrecks.h
     Include/W3DDevice/GameClient/W3DRemasterWrecksMath.h
 #    Include/W3DDevice/GameClient/W3DSnow.h
@@ -187,12 +196,18 @@ set(GAMEENGINEDEVICE_SRC
 #    Source/W3DDevice/GameClient/W3DPropBuffer.cpp
     Source/W3DDevice/GameClient/W3DRemasterBattleScars.cpp
     Source/W3DDevice/GameClient/W3DRemasterCraters.cpp
+    Source/W3DDevice/GameClient/W3DRemasterGroundParticles.cpp
+    Source/W3DDevice/GameClient/W3DRemasterNewFire.cpp
+    Source/W3DDevice/GameClient/W3DRemasterRagdoll.cpp
     Source/W3DDevice/GameClient/W3DRemasterRain.cpp
     Source/W3DDevice/GameClient/W3DRemasterRotorWash.cpp
     Source/W3DDevice/GameClient/W3DRemasterShockwaves.cpp
+    Source/W3DDevice/GameClient/W3DRemasterSmokeShadow.cpp
     Source/W3DDevice/GameClient/W3DRemasterSnow.cpp
     Source/W3DDevice/GameClient/W3DRemasterTankDeaths.cpp
     Source/W3DDevice/GameClient/W3DRemasterWakes.cpp
+    Source/W3DDevice/GameClient/W3DRemasterWind.cpp
+    Source/W3DDevice/GameClient/W3DRemasterWindDrift.cpp
     Source/W3DDevice/GameClient/W3DRemasterWrecks.cpp
     Source/W3DDevice/GameClient/W3DRoadBuffer.cpp
     Source/W3DDevice/GameClient/W3DScene.cpp

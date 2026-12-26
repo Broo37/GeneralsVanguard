@@ -71,6 +71,7 @@
 #if RTS_ZEROHOUR	// GeneralsX: battlefield looks
 #include "W3DDevice/GameClient/W3DRemasterBattleScars.h"
 #include "W3DDevice/GameClient/W3DRemasterCraters.h"
+#include "GameClient/RemasterNewFire.h"
 #endif
 
 
@@ -738,6 +739,7 @@ Bool W3DTerrainVisual::load( AsciiString filename )
 	// GeneralsX: battlefield looks: their pictures are painted on worker threads during the rest of the loading.
 	W3DRemasterBattleScars_Prepare();
 	W3DRemasterCraters_Prepare();
+	RemasterNewFire_Prepare();
 #endif
 
 #if defined(RTS_DEBUG)

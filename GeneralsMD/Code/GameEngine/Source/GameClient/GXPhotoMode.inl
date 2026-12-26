@@ -410,16 +410,19 @@ static Bool gxEyesOwnModelAway( const Object *obj )
 	return obj->isKindOf( KINDOF_INFANTRY ) || obj->isKindOf( KINDOF_AIRCRAFT );
 }
 
+static Bool gxGunTurns( const Object *obj )
+{
+	const AIUpdateInterface *ai = obj->getAIUpdateInterface();
+	const WhichTurretType turret = ai != nullptr ? ai->getWhichTurretForCurWeapon() : TURRET_INVALID;
+	return turret != TURRET_INVALID && ai->getTurretTurnRate( turret ) > 0.0f;
+}
+
 /// How tall it looks. One whose gun cannot turn has it, or its rider, right in front of the eyes: those sit over the model there,
 /// which is higher than the size the match counts with.
 static Real gxEyesTall( const Object *obj, Real feet )
 {
 	const Real tall = obj->getGeometryInfo().getMaxHeightAbovePosition();
-	const AIUpdateInterface *ai = obj->getAIUpdateInterface();
-	if (ai == nullptr || !obj->isKindOf( KINDOF_VEHICLE ) || obj->isKindOf( KINDOF_AIRCRAFT ))
-		return tall;
-	const WhichTurretType turret = ai->getWhichTurretForCurWeapon();
-	if (turret != TURRET_INVALID && ai->getTurretTurnRate( turret ) > 0.0f)
+	if (!obj->isKindOf( KINDOF_VEHICLE ) || obj->isKindOf( KINDOF_AIRCRAFT ) || gxGunTurns( obj ))
 		return tall;
 	DrawModule **draw = obj->getDrawable()->getDrawModules();
 	const ObjectDrawInterface *model = draw != nullptr && *draw != nullptr ? (*draw)->getObjectDrawInterface() : nullptr;
@@ -936,9 +939,16 @@ void gxPhotoDraw( const AsciiString &fontName )
 	const WideChar *lines[2] = { s_words, nullptr };
 	if (s_words == nullptr && s_play != INVALID_ID && s_drive)
 	{
-		lines[0] = setting( GXFirstPersonRule::DRIVE_LOOK ) != 0
-			? L"W S: drive where you look, back     Space: brake     Mouse: turret     Left button: shoot     Right button: the gunner's sight     Wheel: step back"
-			: L"W S: ahead, back     A D: turn     Space: brake     Mouse: turret     Left button: shoot     Right button: the gunner's sight     Wheel: step back";
+		const Object *driven = TheGameLogic->findObjectByID( s_play );
+		const Bool look = setting( GXFirstPersonRule::DRIVE_LOOK ) != 0;
+		if (driven != nullptr && gxGunTurns( driven ))
+			lines[0] = look
+				? L"W S: drive where you look, back     Space: brake     Mouse: turret     Left button: shoot     Right button: the gunner's sight     Wheel: step back"
+				: L"W S: ahead, back     A D: turn     Space: brake     Mouse: turret     Left button: shoot     Right button: the gunner's sight     Wheel: step back";
+		else
+			lines[0] = look
+				? L"W S: drive where you look, back     Space: brake     Left button: turn the gun there and shoot     Right button: the gunner's sight     Wheel: step back"
+				: L"W S: ahead, back     A D: turn     Space: brake     Left button: turn the gun there and shoot     Right button: the gunner's sight     Wheel: step back";
 		lines[1] = L"E: let the crew drive     P: stop the battle or let it run     F12: take a picture     H: this help     Esc: back to the game";
 	}
 	else if (s_words == nullptr && s_play != INVALID_ID)

@@ -361,6 +361,20 @@ public:
 
 	void setButtonImage( const Image *image ) { m_buttonImage = image; }
 
+	/// GeneralsX: a button the code makes itself (Common/GXFullSalvage.h): it researches this player upgrade.
+	void gxMakePlayerUpgrade( const UpgradeTemplate *upgrade, const AsciiString& textLabel,
+														const AsciiString& descriptionLabel, const Image *picture )
+	{
+		m_command = GUI_COMMAND_PLAYER_UPGRADE;
+		m_upgradeTemplate = upgrade;
+		m_textLabel = textLabel;
+		m_descriptionLabel = descriptionLabel;
+		m_purchasedLabel = descriptionLabel;
+		m_commandButtonBorder = COMMAND_BUTTON_BORDER_UPGRADE;
+		m_buttonImageName.clear();
+		m_buttonImage = picture;
+	}
+
 	// bleah. shouldn't be const, but is. sue me. (srj)
 	void copyImagesFrom( const CommandButton *button, Bool markUIDirtyIfChanged ) const;
 
@@ -438,6 +452,10 @@ public:
 	CommandSet* friend_getNext() { return m_next; }
 	const FieldParse* friend_getFieldParse() const { return m_commandSetFieldParseTable; }
 	void friend_addToList(CommandSet** listHead);
+
+	/// GeneralsX: put a button in the set's first free slot of the first `visible` ones (Common/GXFullSalvage.h).
+	/// FALSE when the set is full or holds the button already.
+	Bool gxPutInFreeSlot( const CommandButton *button, Int visible );
 
 private:
 
@@ -848,6 +866,7 @@ protected:
 
 	/// post process step, after all commands and command sets are loaded
 	void postProcessCommands();
+	void gxInstallFullSalvage();									///< GeneralsX: Common/GXFullSalvage.h
 
 	// the following methods are for resetting data for various contexts
 	void resetCommonCommandData();	/// reset shared command data

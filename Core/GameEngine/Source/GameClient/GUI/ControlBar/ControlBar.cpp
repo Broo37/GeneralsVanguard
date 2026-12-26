@@ -51,6 +51,8 @@
 #include "Common/ThingTemplate.h"
 #include "Common/ThingFactory.h"
 #include "Common/Upgrade.h"
+#include "Common/FileSystem.h"
+#include "Common/GXFullSalvageLoad.h"
 #include "Common/Recorder.h"
 
 #include "GameLogic/GameLogic.h"
@@ -87,6 +89,7 @@
 #include "GameClient/ControlBarResizer.h"
 #include "GameClient/GadgetListBox.h"
 #include "GameClient/HotKey.h"
+#include "GameClient/Image.h"
 #include "GameClient/GXPurchaseHotKeys.h"
 #include "GameClient/GXShortcutPower.h"
 #include "GameClient/Keyboard.h"
@@ -1806,6 +1809,9 @@ void ControlBar::init()
 	postProcessCommands();
 // GX-SIMID-END
 
+	// GeneralsX: the Full Salvage upgrade and its Black Market button (Common/GXFullSalvage.h)
+	gxInstallFullSalvage();
+
 	// Init the scheme manager, this will call its own INI init function.
 	m_controlBarSchemeManager = NEW ControlBarSchemeManager;
 	m_controlBarSchemeManager->init();
@@ -3442,6 +3448,93 @@ void ControlBar::postProcessCommands()
 	}
 }
 // GX-SIMID-END
+
+//-------------------------------------------------------------------------------------------------
+/** GeneralsX: see ControlBar.h */
+//-------------------------------------------------------------------------------------------------
+Bool CommandSet::gxPutInFreeSlot( const CommandButton *button, Int visible )
+{
+	bool used[ MAX_COMMANDS_PER_SET ];
+	for( Int i = 0; i < MAX_COMMANDS_PER_SET; i++ )
+	{
+		if( m_command[ i ] == button )
+			return FALSE;
+		used[ i ] = m_command[ i ] != nullptr;
+	}
+	const Int slot = GXFullSalvage::freeSlot( used, MAX_COMMANDS_PER_SET, visible );
+	if( slot < 0 )
+		return FALSE;
+	m_command[ slot ] = button;
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** GeneralsX: the picture of the Full Salvage button: the user's own file in the user-data Textures folder, a 256 x
+	* 256 picture whose top left 250 x 200 is the drawing (a button is 5 wide to 4 high). Null when it is not there. */
+//-------------------------------------------------------------------------------------------------
+static const Image *gxFullSalvagePicture( void )
+{
+	static Image *s_picture = nullptr;
+	static Bool s_looked = FALSE;
+	if( !s_looked )
+	{
+		s_looked = TRUE;
+		AsciiString path;
+		path.format( USER_TGA_DIR_PATH, TheGlobalData ? TheGlobalData->getPath_UserData().str() : "" );
+		path.concat( GX_FULL_SALVAGE_PICTURE );
+		if( TheFileSystem != nullptr && TheFileSystem->doesFileExist( path.str() ) )
+		{
+			s_picture = newInstance( Image );
+			ICoord2D size = { 250, 200 };
+			Region2D uv;
+			uv.lo.x = 0.0f;
+			uv.lo.y = 0.0f;
+			uv.hi.x = 250.0f / 256.0f;
+			uv.hi.y = 200.0f / 256.0f;
+			s_picture->setName( AsciiString( GX_FULL_SALVAGE_PICTURE ) );
+			s_picture->setFilename( AsciiString( GX_FULL_SALVAGE_PICTURE ) );
+			s_picture->setTextureWidth( 256 );
+			s_picture->setTextureHeight( 256 );
+			s_picture->setUV( &uv );
+			s_picture->setImageSize( &size );
+		}
+	}
+	return s_picture;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** GeneralsX: the Full Salvage upgrade (Common/GXFullSalvage.h). The upgrade is made in every run, after the INI
+	* files, so it takes the last upgrade number and moves no other one. The button goes on every Black Market's
+	* command set only when the user's switch is on. Asked again whenever the buttons and sets are read again. */
+//-------------------------------------------------------------------------------------------------
+void ControlBar::gxInstallFullSalvage()
+{
+	if( TheUpgradeCenter == nullptr )
+		return;
+
+	const GXFullSalvage::Settings& settings = GXFullSalvage::current();
+	const Image *picture = gxFullSalvagePicture();
+	if( picture == nullptr && TheMappedImageCollection != nullptr )
+		picture = TheMappedImageCollection->findImageByName( "SSExtraSalvage" );	// a mod's own salvage picture, if any
+
+	UpgradeTemplate *upgrade = const_cast<UpgradeTemplate*>( TheUpgradeCenter->findUpgrade( GX_FULL_SALVAGE_UPGRADE ) );
+	if( upgrade == nullptr )
+		upgrade = TheUpgradeCenter->newUpgrade( GX_FULL_SALVAGE_UPGRADE );
+	upgrade->gxSetUp( "UPGRADE:GXFullSalvage", settings.cost, (Real)settings.seconds, picture );
+
+	Int sets = 0;
+	if( settings.on )
+	{
+		CommandButton *button = findNonConstCommandButton( GX_FULL_SALVAGE_BUTTON );
+		if( button == nullptr )
+			button = newCommandButton( GX_FULL_SALVAGE_BUTTON );
+		button->gxMakePlayerUpgrade( upgrade, "CONTROLBAR:GXFullSalvage", "CONTROLBAR:ToolTipGXFullSalvage", picture );
+		for( CommandSet *set = m_commandSets; set; set = set->friend_getNext() )
+			if( GXFullSalvage::isBlackMarketSet( set->getName().str() ) && set->gxPutInFreeSlot( button, 12 ) )
+				++sets;
+	}
+	fprintf( stderr, "[GXSALVAGE] upgrade ready, button on %d black market sets, own picture %d\n", sets, gxFullSalvagePicture() != nullptr ? 1 : 0 );
+}
 
 //-------------------------------------------------------------------------------------------------
 /** set the command for the button identified by the window name

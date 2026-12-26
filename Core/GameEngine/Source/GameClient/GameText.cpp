@@ -53,6 +53,7 @@
 #include "Common/UnicodeString.h"
 #include "Common/AsciiString.h"
 #include "Common/GlobalData.h"
+#include "Common/GXFullSalvage.h"
 #include "Common/file.h"
 #include "Common/FileSystem.h"
 #include "Common/LocalFileSystem.h"
@@ -1471,6 +1472,18 @@ UnicodeString GameTextManager::fetchFrom( const Char *label, Bool *exists, Bool 
 	if ( lookUp == nullptr && allowMapText && m_mapStringLUT && m_mapTextCount )
 	{
 		lookUp = (StringLookUp *) bsearch( &key, (void*) m_mapStringLUT, m_mapTextCount, sizeof(StringLookUp), compareLUT );
+	}
+
+	// GeneralsX: words the code carries itself (Common/GXFullSalvage.h), when no string file has the label
+	if( lookUp == nullptr )
+	{
+		const WideChar *own = GXFullSalvage::codeText( label );
+		if( own != nullptr )
+		{
+			if( exists )
+				*exists = TRUE;
+			return UnicodeString( own );
+		}
 	}
 
 	if( lookUp == nullptr )

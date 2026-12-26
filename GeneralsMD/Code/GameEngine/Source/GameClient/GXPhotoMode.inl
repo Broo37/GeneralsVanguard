@@ -555,9 +555,10 @@ Bool gxGunWanted( GXGunView *view )
 	view->gun = gun;
 	view->aiming = s_closer;
 	view->scope = s_closer && gun == GXGunRule::SNIPER && setting( GXFirstPersonRule::SCOPE ) != 0;
-	// the hands go down for a reload one can see; between the short bursts of a rifle they stay
-	view->empty = (status == RELOADING_CLIP && wait > 0.35f && !(gun == GXGunRule::SNIPER || gun == GXGunRule::MINIGUN))
-		|| (!ready && wait > 0.35f && (gun == GXGunRule::LAUNCHER || gun == GXGunRule::BOTTLE));
+	// the hands go down for a wait one can see; a bottle is gone, the next one comes up
+	const Bool one = gun == GXGunRule::LAUNCHER || gun == GXGunRule::BOTTLE;
+	const Bool waits = wait > 0.35f && (one ? !ready : status == RELOADING_CLIP);
+	view->down = !waits ? 0.0f : gun == GXGunRule::BOTTLE ? 1.0f : GXGunRule::DIP;
 	view->loaded = ready;
 	view->toxic = weapon->getDamageType() == DAMAGE_POISON;
 	view->moves = setting( GXFirstPersonRule::GUN_MOVES ) != 0;

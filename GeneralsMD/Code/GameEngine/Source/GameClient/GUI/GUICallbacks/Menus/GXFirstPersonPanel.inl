@@ -166,10 +166,10 @@ static void open()
 	if (s_panel != nullptr || box == nullptr || slider == nullptr || button == nullptr)
 		return;
 
-	// 800 x 600, as the screens of the game are drawn up
-	enum { W = 600, H = 424, EDGE = 18, ROW = 28, TOP = 56, SPLIT = 306 };
+	// 800 x 600, as the screens of the game are drawn up: exactly over the Options screen, a page of its own
+	enum { LEFT = 135, UP = 19, W = 515, H = 566, EDGE = 20, SPLIT = 268, FIRST = 62, HEADS = 134, TOP = 162, ROW = 30 };
 	Int px = 0, py = 0, pw = 0, ph = 0;
-	CodeGuiMapAuthoredRect( (800 - W) / 2, (600 - H) / 2, (800 + W) / 2, (600 + H) / 2, &px, &py, &pw, &ph );
+	CodeGuiMapAuthoredRect( LEFT, UP, LEFT + W, UP + H, &px, &py, &pw, &ph );
 	const auto sx = [pw]( Int v ) { return v * pw / W; };
 	const auto sy = [ph]( Int v ) { return v * ph / H; };
 
@@ -188,32 +188,42 @@ static void open()
 	s_panel->winSetDisabledColor( 0, back );
 	s_panel->winSetDisabledBorderColor( 0, edge );
 
-	words( button, idOf( "Title", 0 ), sx( EDGE ), sy( 12 ), sx( W / 2 - EDGE ), sy( 34 ), L"FIRST PERSON" );
+	words( button, idOf( "Title", 0 ), sx( EDGE ), sy( 8 ), sx( W - 2 * EDGE ), sy( 34 ), L"FIRST PERSON" );
+	words( box, idOf( "How", 0 ), sx( EDGE ), sy( FIRST + 28 ), sx( W - 2 * EDGE ), sy( 22 ),
+		L"Select a unit and press Ctrl+E: you see what it sees. Esc brings you back." );
+	words( box, idOf( "Head", 0 ), sx( EDGE ), sy( HEADS ), sx( SPLIT - EDGE - 10 ), sy( 22 ), L"SOLDIER" );
+	words( box, idOf( "Head", 1 ), sx( SPLIT ), sy( HEADS ), sx( W - EDGE - SPLIT ), sy( 22 ), L"PICTURE AND MOUSE" );
+	for (const Int y : { 46, (Int)HEADS - 8, (Int)HEADS + 23 })
+		if (GameWindow *line = CodeGuiPanel( s_panel, 0, sy( y ), pw, 1, nullptr, idOf( "Line", y ) ))
+		{
+			line->winSetEnabledColor( 0, edge );
+			line->winSetEnabledBorderColor( 0, edge );
+		}
 	Int boxW = 0, boxH = 0;
 	box->winGetSize( &boxW, &boxH );
 	const Int rowH = boxH < sy( ROW ) ? boxH : sy( ROW );
 	Int line = 0;
 	for (Int i = 0; i < COUNT; ++i)
 	{
-		if (i == RIGHT_COLUMN)
-			line = 1;
+		if (i == RIGHT_COLUMN || i == ON + 1)
+			line = 0;
 		const Bool right = i >= RIGHT_COLUMN;
-		const Int x = sx( right ? SPLIT : EDGE ), w = sx( SPLIT - EDGE - 12 );
-		const Int y = sy( TOP + line * ROW + (i == ON ? 0 : 8) );
+		const Int x = sx( right ? SPLIT : EDGE ), w = sx( W - SPLIT - EDGE );
+		const Int y = sy( i == ON ? (Int)FIRST : TOP + line * ROW );
 		if (isBox( i ))
 			s_rows[i] = CodeGuiCheckboxLikeUnder( box, s_panel, idOf( "Box", i ), x, y, i == ON ? sx( W - 2 * EDGE ) : w, rowH, ROWS[i].label, ROWS[i].tip );
 		else
 		{
-			s_names[i] = words( box, idOf( "Name", i ), x, y, w, sy( ROW - 4 ), ROWS[i].label );
+			s_names[i] = words( box, idOf( "Name", i ), x, y + sy( 4 ), w, sy( ROW - 4 ), ROWS[i].label );
 			++line;
-			s_rows[i] = CodeGuiHSliderLike( slider, s_panel, idOf( "Slider", i ), x + sx( 6 ), sy( TOP + line * ROW + 6 ), w - sx( 20 ), sy( 14 ),
+			s_rows[i] = CodeGuiHSliderLike( slider, s_panel, idOf( "Slider", i ), x + sx( 6 ), sy( TOP + line * ROW + 6 ), w - sx( 12 ), sy( 14 ),
 				ROWS[i].lowest, ROWS[i].highest );
 			if (s_rows[i] != nullptr)
 				s_rows[i]->winSetTooltip( UnicodeString( ROWS[i].tip ) );
 		}
 		++line;
 	}
-	const Int by = sy( H - 46 ), bw = sx( (W - 2 * EDGE - 20) / 3 ), bh = sy( 32 );
+	const Int by = sy( H - 48 ), bw = sx( (W - 2 * EDGE - 20) / 3 ), bh = sy( 32 );
 	s_defaults = CodeGuiButtonLike( button, s_panel, idOf( "Defaults", 0 ), sx( EDGE ), by, bw, bh, L"DEFAULTS", nullptr );
 	s_accept = CodeGuiButtonLike( button, s_panel, idOf( "Accept", 0 ), sx( EDGE + 10 ) + bw, by, bw, bh, L"ACCEPT", nullptr );
 	s_cancel = CodeGuiButtonLike( button, s_panel, idOf( "Cancel", 0 ), sx( EDGE + 20 ) + 2 * bw, by, bw, bh, L"CANCEL", nullptr );

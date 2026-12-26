@@ -89,7 +89,7 @@ struct Now
 	float pace;						///< 0 stands .. 1 runs
 	float turnLeft, turnUp;	///< of the picture since the last one, radians
 	bool aiming;
-	bool empty;						///< reloads, or the hand takes the next bottle
+	float down;						///< how far the hands go down: DIP for a reload, 1 for the next bottle, 0 when it is ready
 	bool shot;						///< one went off since the last picture
 	bool moves, kicks;		///< the settings
 };
@@ -109,6 +109,7 @@ struct Hold
 inline float eased( float seconds, float rate ) { return 1.0f - std::exp( -seconds * rate ); }
 inline float within( float v, float limit ) { return v < -limit ? -limit : v > limit ? limit : v; }
 
+constexpr float DIP = 0.3f;							///< short clips are the rule: the gun stays in the picture
 constexpr float SWING_LIMIT = 1.0f;
 constexpr float FIRE_SECONDS = 0.05f;
 constexpr float FULL_SPIN = 34.0f;			///< radians a second
@@ -117,8 +118,8 @@ constexpr float ROUND = 6.2831853f;
 inline void step( Hold &h, const Now &n )
 {
 	const float s = n.seconds;
-	h.aim += ((n.aiming && !n.empty ? 1.0f : 0.0f) - h.aim) * eased( s, 12.0f );
-	h.low += ((n.empty ? 0.6f : 0.0f) - h.low) * eased( s, n.empty ? 7.0f : 9.0f );
+	h.aim += ((n.aiming && n.down < 0.9f ? 1.0f : 0.0f) - h.aim) * eased( s, 12.0f );
+	h.low += (n.down - h.low) * eased( s, n.down > 0.0f ? 7.0f : 9.0f );
 	h.sinceShot = n.shot ? 0.0f : h.sinceShot + s;
 	h.kick *= std::exp( -s * 13.0f );
 	h.fire = h.fire > s ? h.fire - s : 0.0f;
@@ -157,9 +158,10 @@ inline Place placeOf( const Hold &h, const float hip[3], const float aim[3], flo
 
 	p.ahead -= h.kick * kickSize * 1.5f;
 	p.nose += h.kick * kickSize * 0.022f * (1.0f - 0.7f * a);
-	p.up -= h.low * 20.0f;
-	p.nose -= h.low * 0.35f;
-	p.roll += h.low * 0.45f;
+	const float low = h.low * (1.0f - 0.55f * a);
+	p.up -= low * 20.0f;
+	p.nose -= low * 0.35f;
+	p.roll += low * 0.45f;
 	// it stays behind when the head turns
 	p.left -= h.swingLeft * 1.6f * loose;
 	p.up -= h.swingUp * 1.2f * loose;

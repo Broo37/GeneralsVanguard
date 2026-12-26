@@ -136,8 +136,11 @@ void drawGun(const GXGunView &view, const GXGunModels::Gun &gun, const Turned &h
 		? (Int)TheGlobalData->m_timeOfDay : (Int)TIME_OF_DAY_AFTERNOON;
 	const GlobalData::TerrainLighting &map = TheGlobalData->m_terrainObjectsLighting[tod][0];
 	const auto strength = [](float ambient, float diffuse) { return GXGunRule::within((ambient + 0.75f * diffuse) / 1.1f - 0.8f, 0.45f) + 0.8f; };
-	const float day[3] = { strength(map.ambient.red, map.diffuse.red), strength(map.ambient.green, map.diffuse.green),
+	float day[3] = { strength(map.ambient.red, map.diffuse.red), strength(map.ambient.green, map.diffuse.green),
 		strength(map.ambient.blue, map.diffuse.blue) };
+	const float grey = (day[0] + day[1] + day[2]) / 3.0f;
+	for (float &d : day)
+		d = grey + (d - grey) * 0.4f;		// a hint of the map's colour: the whole of it turns white paint orange
 
 	// half a lamp over the shoulder, half the map's sun, so the light on the gun moves when the player turns
 	const Matrix3D &eye = world.Get_Transform();
@@ -272,7 +275,7 @@ void moveHold(const GXGunView &view, const CameraClass &world)
 		now.shot = view.shotFrame > s_shotFrame && view.shotFrame + 15 > view.frame;
 	}
 	now.aiming = view.aiming != FALSE;
-	now.empty = view.empty != FALSE;
+	now.down = view.down;
 	now.moves = view.moves != FALSE;
 	now.kicks = view.kicks != FALSE;
 	if (now.shot)

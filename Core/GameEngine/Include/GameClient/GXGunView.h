@@ -12,7 +12,7 @@ struct GXGunView
 	GXGunRule::Kind gun;
 	Bool aiming;							///< the right button
 	Bool scope;								///< ... through a scope
-	Bool empty;								///< the hands are down for a reload
+	Real down;								///< the hands go down for a reload (GXGunRule::Now)
 	Bool loaded;							///< a rocket is in the tube
 	Bool toxic;								///< the tank of the sprayer is green
 	Bool moves, kicks;

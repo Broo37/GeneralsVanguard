@@ -47,7 +47,12 @@ int main()
 	// the seat
 	{ Pose p = at( 0, 0 ); sit( p, 10, 20, 30, 0 ); CHECK( p.x == 10 && p.y == 20 && p.z == 30 ); }
 	{ Pose p = at( 0, 0 ); sit( p, 10, 20, 30, 40 ); CHECK( about( p.x, -30 ) && about( p.y, 20 ) && about( p.z, 40 ) ); }
-	CHECK( eyeHeight( 10, true ) < 10 && eyeHeight( 10, false ) > 10 );
+	CHECK( eyeHeight( 10, true, false ) < 10 && eyeHeight( 10, false, false ) > 10 );
+	{	// one step behind an aircraft as tall as a Comanche: its middle is in the picture (25 degrees down at 16:10)
+		const float up = eyeHeight( 25, false, true );
+		Pose p = at( 0, 0 ); float followed = 0; lookAhead( p, followed, 0 ); sit( p, 0, 0, up, FIRST_STEP_BACK );
+		CHECK( std::atan2( p.z - 12.5f, -p.x ) + p.tilt < 0.40f );
+	}
 
 	// the lens gets there and does not run past
 	{ float l = LENS; for (int i = 0; i < 120; ++i) { ease( l, LENS_CLOSER, 1.0f / 60 ); CHECK( l >= LENS_CLOSER ); } CHECK( about( l, LENS_CLOSER ) ); }

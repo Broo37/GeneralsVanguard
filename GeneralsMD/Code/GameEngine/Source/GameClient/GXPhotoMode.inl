@@ -593,7 +593,7 @@ static void gxPlayDraw( const AsciiString &fontName )
 		return;
 	UnicodeString words;
 	const BodyModuleInterface *body = unit->getBodyModule();
-	words.format( L"Health %d / %d", REAL_TO_INT_CEIL( body->getHealth() ), REAL_TO_INT( body->getMaxHealth() ) );
+	words.format( L"Health %d / %d", (Int)ceilf( body->getHealth() ), (Int)ceilf( body->getMaxHealth() ) );
 	const Weapon *weapon = unit->getCurrentWeapon();
 	if (weapon == nullptr)
 		words.concat( L"     No weapon" );
@@ -609,7 +609,7 @@ static void gxPlayDraw( const AsciiString &fontName )
 	s_lines[2]->setFont( font );
 	s_lines[2]->setText( words );
 	s_lines[2]->getSize( &w, &h );
-	const Int left = points * 2, top = screenH - h - points * 2;
+	const Int left = points * 2, top = screenH - h - points * 7;		// the help is under it
 	TheDisplay->drawFillRect( left - points / 2, top - points / 4, w + points, h + points / 2, GameMakeColor( 0, 0, 0, 130 ) );
 	s_lines[2]->draw( left, top, GameMakeColor( 255, 255, 255, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
 }

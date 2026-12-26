@@ -84,7 +84,7 @@ static Bool roll( Object &unit, Coord3D &at, PathfindLayerEnum &layer, Real dx, 
 		return FALSE;
 	Bool middleIn = FALSE, middleThere = FALSE;
 	const Int there = blocked( unit, next, nextLayer, middleThere );
-	if (there > 0)
+	if (there > 0 || middleThere)
 	{
 		const Int in = blocked( unit, at, layer, middleIn );
 		if (!GXDriveRule::fits( in, there, middleIn != FALSE, middleThere != FALSE ))
@@ -184,7 +184,7 @@ static void drive( Object *unit )
 		transform.Set_Translation( Vector3( at.x, at.y, at.z ) );
 		unit->setTransformMatrix( &transform );
 		if (layer != unit->getLayer())
-			TheAI->pathfinder()->updateLayer( unit, layer );
+			unit->setLayer( layer );		// Pathfinder::updateLayer says no to the first steps onto a bridge
 		TheAI->pathfinder()->updateGoal( unit, &at, unit->getLayer() );
 	}
 	physics->scrubVelocity2D( 0.0f );

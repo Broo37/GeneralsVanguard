@@ -333,7 +333,7 @@ static void walk( Object *unit )
 		transform.Set_Translation( Vector3( at.x, at.y, at.z ) );
 		unit->setTransformMatrix( &transform );
 		if (layer != unit->getLayer())
-			TheAI->pathfinder()->updateLayer( unit, layer );
+			unit->setLayer( layer );		// Pathfinder::updateLayer says no to the first steps onto a bridge
 		if (moved)
 			TheAI->pathfinder()->updateGoal( unit, &at, unit->getLayer() );
 		if (physics != nullptr)

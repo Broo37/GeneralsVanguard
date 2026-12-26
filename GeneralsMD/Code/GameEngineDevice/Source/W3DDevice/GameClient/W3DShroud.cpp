@@ -43,6 +43,7 @@
 #include "Common/GlobalData.h"
 #include "Common/OptionPreferences.h"
 #include "GameClient/GameClient.h"
+#include "GameClient/GXPhotoMode.h"
 #include "GameLogic/PartitionManager.h"
 
 
@@ -764,6 +765,14 @@ void W3DShroud::render(CameraClass *cam)
 	if (m_fogInterpolation)
 		interpolateFogLevels(&srcRect);
 
+	// GeneralsX: photo mode and a unit's eyes look level over the map's edge: its black border would be a strip under the sky.
+	// What a map script asked for (setBorderShroudLevel) is kept and comes back with the player's camera.
+	if (m_gxBorderShown != gxPhotoOn())
+	{
+		m_gxBorderShown = gxPhotoOn();
+		m_clearDstTexture = TRUE;
+	}
+
 	// GeneralsX: Skip the full-rect sysmem->vidmem copy when nothing it
 	// reads or writes has changed: the sysmem shroud is only written by setShroudLevel/fillShroudData/init
 	// (which set m_srcDirty), and a new/cleared destination texture sets m_clearDstTexture.
@@ -774,7 +783,7 @@ void W3DShroud::render(CameraClass *cam)
 		//color in order to keep map border in the state we want.
 		m_clearDstTexture=FALSE;
 
-		fillBorderShroudData(m_boderShroudLevel, pDestSurface);
+		fillBorderShroudData(m_gxBorderShown ? (W3DShroudLevel)TheGlobalData->m_clearAlpha : m_boderShroudLevel, pDestSurface);
 	}
 
 	if (copyNeeded)

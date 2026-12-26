@@ -4449,6 +4449,33 @@ static void trackGeneralPoint()
 	s_gen.update( gxGenStarFlash != FALSE, timeGetTime() );
 }
 
+/// Whether `w` or a window in it paints over any part of `r`.
+static Bool paintsOver( GameWindow *w, const Rect &r )
+{
+	if (w->winIsHidden())
+		return FALSE;
+	const Rect o = screenRect( w );
+	if (!BitIsSet( w->winGetStatus(), WIN_STATUS_SEE_THRU ) && o.x < r.x + r.w && r.x < o.x + o.w && o.y < r.y + r.h && r.y < o.y + o.h)
+		return TRUE;
+	for (GameWindow *c = w->winGetChild(); c != nullptr; c = c->winGetNext())
+		if (paintsOver( c, r ))
+			return TRUE;
+	return FALSE;
+}
+
+/// The game menu is up and one of its screens (Save/Load, Options) lies over `r` of the bar: what is drawn after the
+/// windows would sit on top of that screen's buttons.
+static Bool underGameMenu( const Rect &r )
+{
+	if (TheInGameUI == nullptr || !TheInGameUI->isQuitMenuVisible() || TheWindowManager == nullptr)
+		return FALSE;
+	const GameWindow *bar = barWindow();
+	for (GameWindow *w = TheWindowManager->winGetWindowList(); w != nullptr && w != bar; w = w->winGetNext())
+		if (paintsOver( w, r ))
+			return TRUE;
+	return FALSE;
+}
+
 /// The green 3-star promotion button on the right edge (ControlBar.wnd:ButtonGeneral) in the player look: drawn AFTER the
 /// windows, opaque, over the retail button (like the $ box below) - navy with gold stars, the border lit while points wait
 /// to be spent. The retail window underneath keeps its job: the click, its tooltip and its hotkey are untouched. It must be
@@ -4463,7 +4490,7 @@ static void drawGeneralButton()
 	if (g == nullptr || g->winIsHidden())
 		return;
 	const Rect r = screenRect( g );
-	if (r.w <= 0 || r.h <= 0)
+	if (r.w <= 0 || r.h <= 0 || underGameMenu( r ))
 		return;
 	const Player *p = ThePlayerList ? ThePlayerList->getLocalPlayer() : nullptr;
 	const Int pts = p != nullptr ? p->getSciencePurchasePoints() : 0;
@@ -4493,6 +4520,8 @@ static void drawOwnMoney( const Row &me )
 		return;
 	GXRecorder::note( "hud.row", "at %d,%d %dx%d", (int)mo.x, (int)mo.y, (int)mo.w, (int)mo.h );
 	const Rect box_ = { mo.x - S( 8 ), mo.y, mo.w + S( 16 ), mo.h };
+	if (underGameMenu( box_ ))
+		return;
 	fill( box_, navyDeep( 255 ) );
 	box( box_, steelDim() );
 	if (ownFaction() != GXFactionTheme::FACTION_NONE)		// this box covers its stretch of the theme's line under the row

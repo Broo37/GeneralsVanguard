@@ -42,7 +42,7 @@ int main()
 	const int size[][2] = { { 72, 50 }, { 48, 33 }, { 36, 36 }, { 108, 75 } };
 	const Rgb under = { 1, 2, 3 };
 	for (int k = 0; k < KEYS; ++k)
-		for (const int *s : { size[0], size[1], size[2], size[3] })
+		for (const auto &s : size)
 		{
 			const int w = s[0], h = s[1];
 			int full = 0;

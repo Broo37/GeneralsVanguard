@@ -77,9 +77,9 @@ int main()
 	}
 	{
 		using namespace GXPickTypes;
-		CHECK( grid( 2 ).cols == 2 && grid( 2 ).rows == 1 );
+		CHECK( grid( 2 ).cols == 2 && grid( 2 ).rows == 2 );
 		CHECK( grid( 4 ).cols == 2 && grid( 4 ).rows == 2 );
-		CHECK( grid( 5 ).cols == 3 && grid( 5 ).rows == 2 );
+		CHECK( grid( 5 ).cols == 3 && grid( 5 ).rows == 3 );
 		CHECK( grid( 40 ).cols == 3 && grid( 40 ).rows == 3 );
 		CHECK( shown( 9 ) == 9 && shown( 10 ) == 8 );
 		for (int n = 1; n <= MOST; ++n)

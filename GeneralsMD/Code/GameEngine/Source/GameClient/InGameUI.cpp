@@ -3013,6 +3013,8 @@ struct GxSwRow { Int group; Int first; Int count; Int soonest; Int firstLine; In
 // One drawn line of a row (a long row wraps): its size, where it is drawn, how far left of the block's edges it sits (in the
 // lane beside the shortcut tray), FALSE = left out (counted in "+N more").
 struct GxSwLine { Int width; Int height; Int x; Int y; Int shift; Bool shown; };
+// The player HUD draws the countdowns as pictures (GXHudPicks.inl); FALSE = it does not, the rows are drawn as text.
+static Bool gxWeaponPicturesDraw( const std::vector<GxSwTime> &times, const std::vector<GxSwRow> &rows, Int right, Int top );
 // A ready launcher first (it can fire now), then the earliest ready frame.
 static Bool gxSwSooner( const GxSwTime &a, const GxSwTime &b )
 {
@@ -6257,6 +6259,9 @@ void InGameUI::postDraw()
 				swRows.push_back( row );
 			}
 		}
+
+		if ( !m_superweaponHiddenByScript && !swRows.empty() && gxWeaponPicturesDraw( swTimes, swRows, swRight, startY ) )
+			swRows.clear();
 
 		GameFont *swFont = TheFontLibrary->getFont( m_superweaponNormalFont,
 			TheGlobalLanguageData->adjustFontSize( superweaponCountdownPointSize( m_superweaponNormalPointSize ) ), m_superweaponNormalBold );

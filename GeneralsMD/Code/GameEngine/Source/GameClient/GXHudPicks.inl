@@ -1,11 +1,13 @@
 // ---------------------------------------------------------------------------------------------------------------------
-// Two parts of the player's HUD that take clicks (included once, inside GXSpectatorHud.inl's namespace):
+// Three parts of the player's HUD that take clicks (included once, inside GXSpectatorHud.inl's namespace):
 //   * THE QUEUE STRIP over the radar (GameClient/GXQueueStrip.h): what the whole base makes and puts up, soonest first. A
 //     click takes the camera to the building; a right click takes the newest of a run back out of its queue, paid back.
 //   * PICK A KIND (GameClient/GXPickTypes.h): with units of several kinds selected the unit box shows one picture a kind
 //     with its count. A click keeps only that kind, with Shift that kind leaves the selection.
-// Both ideas are Zero Hour Reforged's (olcayseygan, GPL-3.0). They send the orders a click on the bar sends and nothing
-// else, so the simulation is as it was. GXHud.ini "QueueStrip = 0" and "PickTypes = 0" switch them off.
+//   * THE SUPERWEAPONS at the top right (GameClient/GXWeaponPictures.h): a picture a countdown, the player's own apart from
+//     the enemy's. A click on an own one takes the camera to its building.
+// The ideas are Zero Hour Reforged's (olcayseygan, GPL-3.0). They send the orders a click on the bar sends and nothing
+// else, so the simulation is as it was. GXHud.ini "QueueStrip = 0", "PickTypes = 0" and "WeaponPictures = 0" switch them off.
 // ---------------------------------------------------------------------------------------------------------------------
 enum QueueKind { QUEUE_UNIT, QUEUE_UPGRADE, QUEUE_SITE };
 
@@ -38,8 +40,18 @@ static std::vector<PickKind> s_kinds;
 static Rect s_kindBox = { 0, 0, 0, 0 };
 static UnsignedInt s_kindDrawnMs = 0;
 
+struct WeaponCell
+{
+	ObjectID at;							///< its building; INVALID_ID = not the player's own, a click does nothing
+	const void *what;
+	Rect r;
+};
+static std::vector<WeaponCell> s_weapons;
+static UnsignedInt s_weaponsMs = 0;
+static Int s_weaponsOn = -1;
+
 /// What the pressed button went down on; its release acts only on the same thing.
-static Int s_picksPress = 0;							///< mouse buttons (1 left, 2 right) that went down on these two
+static Int s_picksPress = 0;							///< mouse buttons (1 left, 2 right) that went down on these
 static ObjectID s_pressAt = INVALID_ID;
 static const void *s_pressWhat = nullptr;
 
@@ -54,7 +66,8 @@ static void picksNewMatch()
 	s_queue.clear();
 	s_kinds.clear();
 	s_queueTray.w = s_kindBox.w = 0;
-	s_queueOn = s_pickOn = -1;
+	s_weapons.clear();
+	s_queueOn = s_pickOn = s_weaponsOn = -1;
 	s_picksPress = 0;
 	s_queueMs = 0;
 }
@@ -344,6 +357,162 @@ static void drawPickKinds()
 	s_kindDrawnMs = timeGetTime();
 }
 
+/// The picture of the button that fires `power`: the building's own button first, then any that has one (a General's power is
+/// on no building's bar), then the building.
+static const Image *weaponPicture( const Object *obj, const SpecialPowerTemplate *power )
+{
+	const CommandSet *set = TheControlBar != nullptr ? TheControlBar->findCommandSet( obj->getCommandSetString() ) : nullptr;
+	for (Int i = 0; set != nullptr && i < MAX_COMMANDS_PER_SET; ++i)
+	{
+		const CommandButton *b = set->getCommandButton( i );
+		if (b != nullptr && b->getSpecialPowerTemplate() == power && b->getButtonImage() != nullptr)
+			return b->getButtonImage();
+	}
+	for (const CommandButton *b = TheControlBar != nullptr ? TheControlBar->getCommandButtons() : nullptr; b != nullptr; b = b->getNext())
+		if (b->getSpecialPowerTemplate() == power && b->getButtonImage() != nullptr)
+			return b->getButtonImage();
+	return obj->getTemplate()->getButtonImage();
+}
+
+/// The superweapon countdowns InGameUI::postDraw gathered, as pictures. FALSE = not here: they are drawn as text.
+static Bool drawWeapons( const std::vector<GxSwTime> &times, const std::vector<GxSwRow> &rows, Int right, Int top )
+{
+	s_weapons.clear();
+	if (s_weaponsOn < 0)
+		s_weaponsOn = gxHudSetting( "WeaponPictures", 1 ) != 0 ? 1 : 0;
+	GameWindow *bar = barWindow();
+	if (s_weaponsOn == 0 || s_mode != MODE_PLAYER || bar == nullptr)
+		return FALSE;
+
+	std::vector<const GxSwTime *> group[GXWeaponPictures::GROUPS];
+	for (const GxSwRow &row : rows)
+		for (Int k = row.first; k < row.first + row.count; ++k)
+			if (row.group >= 0 && row.group < GXWeaponPictures::GROUPS)
+				group[row.group].push_back( &times[k] );
+
+	const Int cw = S( 58 ), ch = S( 46 ), gap = max( 3, S( 5 ) ), headH = th( 11 ) + S( 2 );
+	Int tall = 0;
+	for (const std::vector<const GxSwTime *> &g : group)
+		if (!g.empty())
+			tall += headH + GXWeaponPictures::height( (Int)g.size(), ch, gap ) + S( 7 );
+	// a column of powers at the edge (PowersGrid = 0, or a very tall block): beside it
+	Int tray[4];
+	if (gxSwShortcutTrayRect( tray ) && tray[1] < top + tall && tray[3] > top && tray[0] < right)
+		right = tray[0] - S( 10 );
+
+	static const wchar_t *const heads[GXWeaponPictures::GROUPS] = { L"YOURS", L"ALLIES", L"ENEMIES" };
+	static const char *const headIds[GXWeaponPictures::GROUPS] = { "sw.own", "sw.ally", "sw.enemy" };
+	const Color headColors[GXWeaponPictures::GROUPS] = { green(), accent(), red() };
+	const GxSwTime *hot = nullptr;
+	Int y = top, serial = 0;
+	for (Int gi = 0; gi < GXWeaponPictures::GROUPS; ++gi)
+	{
+		std::vector<const GxSwTime *> &g = group[gi];
+		if (g.empty())
+			continue;
+		std::stable_sort( g.begin(), g.end(), []( const GxSwTime *a, const GxSwTime *b ) { return gxSwSooner( *a, *b ); } );
+		const Int n = (Int)g.size(), shown = GXWeaponPictures::shown( n );
+		DisplayString *head = fixed( headIds[gi], 11, TRUE, heads[gi] );
+		fill( right - tw( head ) - S( 10 ), y, tw( head ) + S( 10 ), th( 11 ) + S( 1 ), GameMakeColor( 10, 22, 44, 200 ) );
+		putR( head, right - S( 5 ), y, headColors[gi] );
+		gxSwDrawnAdd( right - tw( head ) - S( 10 ), y, right, y + headH );
+		y += headH;
+		for (Int i = 0; i < GXWeaponPictures::places( n ); ++i, ++serial)
+		{
+			const Rect r = { GXWeaponPictures::cellX( n, i, right, cw, gap ), GXWeaponPictures::cellY( i, y, ch, gap ), cw, ch };
+			fill( r, navyDeep( 235 ) );
+			gxSwDrawnAdd( r.x, r.y, r.x + r.w, r.y + r.h );
+			if (i >= shown)
+			{
+				const Int more = n - shown;
+				putC( txt( "sw.more", gi, 16, TRUE, more, [more]() {
+					UnicodeString u;
+					u.format( L"+%d", more );
+					return u;
+				} ), r.x + r.w / 2, r.y + (r.h - th( 16 )) / 2, label() );
+				box( r, steelDim() );
+				continue;
+			}
+			const GxSwTime &t = *g[i];
+			const Object *obj = TheGameLogic->findObjectByID( t.info->m_id );
+			const SpecialPowerTemplate *power = t.info->getSpecialPowerTemplate();
+			const SpecialPowerModuleInterface *module = obj != nullptr ? obj->getSpecialPowerModule( power ) : nullptr;
+			if (module == nullptr)
+				continue;
+			const Player *owner = obj->getControllingPlayer();
+			const Color colour = owner != nullptr ? brightenForText( owner->getPlayerColor() ) : steel();
+			const Image *picture = weaponPicture( obj, power );
+			if (picture != nullptr)
+				TheDisplay->drawImage( picture, r.x, r.y, r.x + r.w, r.y + r.h );
+			const Bool off = !t.ready && obj->isDisabled();
+			if (!t.ready)
+				TheDisplay->drawRemainingRectClock( r.x, r.y, r.w, r.h, (Int)(clamp( 0.0f, module->getPercentReady(), 1.0f ) * 100.0f), GameMakeColor( 0, 0, 0, 130 ) );
+
+			// the time, or READY across the foot: green for a friend's, a red that breathes for an enemy's
+			const Int footH = th( 12 ) + S( 1 );
+			if (t.ready)
+			{
+				const Real k = 0.5f + 0.5f * cosf( (Real)(timeGetTime() % 1200u) * (6.2831853f / 1200.0f) );
+				fill( r.x, r.y + r.h - footH, r.w, footH, gi == 2 ? GameMakeColor( 170, 24, 20, 150 + (Int)(90.0f * k) ) : GameMakeColor( 8, 60, 24, 215 ) );
+				putC( fixed( "sw.ready", 12, TRUE, L"READY" ), r.x + r.w / 2, r.y + r.h - footH, gi == 2 ? white() : green() );
+			}
+			else
+			{
+				const Int secs = t.secs;
+				DisplayString *time = off ? fixed( "sw.off", 12, TRUE, L"OFF" ) : txt( "sw.time", serial, 12, TRUE, secs, [secs]() {
+					UnicodeString u;
+					u.format( L"%d:%2.2d", secs / 60, secs % 60 );
+					return u;
+				} );
+				fill( r.x, r.y + r.h - footH, tw( time ) + S( 8 ), footH, GameMakeColor( 0, 0, 0, 200 ) );
+				put( time, r.x + S( 4 ), r.y + r.h - footH, off ? red() : white() );
+			}
+			if (t.launchers > 1)
+			{
+				const Int many = t.launchers;
+				DisplayString *count = txt( "sw.many", serial, 13, TRUE, many, [many]() {
+					UnicodeString u;
+					u.format( L"x%d", many );
+					return u;
+				} );
+				fill( r.x + r.w - tw( count ) - S( 7 ), r.y, tw( count ) + S( 7 ), th( 13 ), GameMakeColor( 0, 0, 0, 200 ) );
+				putR( count, r.x + r.w - S( 4 ), r.y, amber() );
+			}
+			const Bool over = mouseIn( r );
+			if (over)
+				hot = &t;
+			const Color edgeColor = over && gi == 0 ? white() : colour;
+			box( r, edgeColor );
+			box( Rect{ r.x - 1, r.y - 1, r.w + 2, r.h + 2 }, edgeColor );
+			s_weapons.push_back( WeaponCell{ gi == 0 ? t.info->m_id : INVALID_ID, gi == 0 ? (const void *)power : nullptr, r } );
+		}
+		y += GXWeaponPictures::height( n, ch, gap ) + S( 7 );
+	}
+	s_weaponsMs = timeGetTime();
+
+	const Object *obj = hot != nullptr ? TheGameLogic->findObjectByID( hot->info->m_id ) : nullptr;
+	Player *owner = obj != nullptr ? obj->getControllingPlayer() : nullptr;
+	if (owner != nullptr)
+	{
+		// what it is and whose, under the pictures
+		const ThingTemplate *thing = obj->getTemplate();
+		DisplayString *name = txt( "sw.name", 0, 14, TRUE, (long long)(intptr_t)thing, [thing]() { return thing->getDisplayName(); } );
+		DisplayString *whose = txt( "sw.whose", 0, 11, FALSE, owner->getPlayerIndex(), [owner]() { return owner->getPlayerDisplayName(); } );
+		DisplayString *how = owner->isLocalPlayer() ? fixed( "sw.how", 11, FALSE, L"Click: go there" ) : whose;
+		const Int pad = S( 8 );
+		Rect tip;
+		tip.w = max( tw( name ), tw( how ) ) + 2 * pad;
+		tip.h = th( 14 ) + th( 11 ) + S( 3 ) + 2 * S( 5 );
+		tip.x = right - tip.w;
+		tip.y = y;
+		fill( tip, GameMakeColor( 10, 22, 44, 240 ) );
+		box( tip, steel() );
+		put( name, tip.x + pad, tip.y + S( 5 ), white() );
+		put( how, tip.x + pad, tip.y + S( 5 ) + th( 14 ) + S( 3 ), owner->isLocalPlayer() ? label() : brightenForText( owner->getPlayerColor() ) );
+	}
+	return TRUE;
+}
+
 /// Takes the newest of a run back out of its building's queue. The order works on the one selected building, so the building
 /// is selected for it and what was selected comes back after it, all in one go: the same orders the player's own clicks send.
 static void queueCancel( const QueueCell &c )
@@ -405,7 +574,7 @@ static void pickKind( const ThingTemplate *kind, Bool shift )
 	GXRecorder::note( "pick.kind", "%s shift=%d gone=%d", kind->getName().str(), shift ? 1 : 0, gone );
 }
 
-/// What lies under the mouse: a picture of the strip (*at, *what) or a kind (*what), or nothing on a tray.
+/// What lies under the mouse: a picture of the strip (*cell, *at, *what), an own superweapon (*at, *what) or a kind (*what), or nothing on a tray.
 static Bool picksUnder( Int x, Int y, ObjectID *at, const void **what, const QueueCell **cell )
 {
 	*at = INVALID_ID;
@@ -421,6 +590,14 @@ static Bool picksUnder( Int x, Int y, ObjectID *at, const void **what, const Que
 				*what = k.thing;
 		return TRUE;
 	}
+	if (now - s_weaponsMs < 300)
+		for (const WeaponCell &w : s_weapons)
+			if (w.r.contains( x, y ))
+			{
+				*at = w.at;
+				*what = w.what;
+				return TRUE;
+			}
 	if (s_queueTray.w > 0 && now - s_queueDrawnMs < 300 && s_queueTray.contains( x, y ))
 	{
 		for (const QueueCell &c : s_queue)
@@ -470,7 +647,7 @@ static Bool picksMouse( const GameMessage *msg )
 	s_picksPress &= ~button;
 	if (!inside || what == nullptr || what != s_pressWhat || building != s_pressAt)
 		return TRUE;
-	if (cell == nullptr)
+	if (cell == nullptr && building == INVALID_ID)
 	{
 		if (button == 1)
 			pickKind( (const ThingTemplate *)what, TheKeyboard != nullptr && TheKeyboard->isShift() );
@@ -478,8 +655,11 @@ static Bool picksMouse( const GameMessage *msg )
 	}
 	if (button == 2)
 	{
-		const QueueCell c = *cell;
-		queueCancel( c );
+		if (cell != nullptr)
+		{
+			const QueueCell c = *cell;
+			queueCancel( c );
+		}
 		return TRUE;
 	}
 	const Object *obj = TheGameLogic->findObjectByID( building );

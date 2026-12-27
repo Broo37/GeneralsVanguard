@@ -99,32 +99,33 @@
 #include "GameClient/GameWindowTransitions.h"
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/GXButtonNamesCore.h"
+#include "GameClient/GXPowersGrid.h"
 
 #include "GameNetwork/GameInfo.h"
 
-// GeneralsX: The special power shortcut bar's second column (initSpecialPowershortcutBar). Its state is file-static, not in
+// GeneralsX: The special power shortcut bar holds up to twice the powers its layout has buttons for, in a second column beside
+// the first, or, in the player HUD, as a block of three a row in the corner (GameClient/GXPowersGrid.h). Every button is a
+// child of the layout's one parent window, so it slides, hides and takes clicks as one. The state is file-static, not in
 // ControlBar.h: that header is part of the simulation source digest and must not change for a display-only feature.
 // s_gxShortcutButtons / s_gxShortcutFrames hold EVERY slot, the first column's (a copy of the members) then the second's.
 enum { GX_SHORTCUT_SLOTS = 2 * MAX_SPECIAL_POWER_SHORTCUTS };
-static WindowLayout *s_gxShortcutLayout2 = nullptr;
-static GameWindow *s_gxShortcutParent2 = nullptr;
+struct GxShortcutPlace { Int x, y, w, h; };
 static GameWindow *s_gxShortcutButtons[ GX_SHORTCUT_SLOTS ];
 static GameWindow *s_gxShortcutFrames[ GX_SHORTCUT_SLOTS ];
+static GxShortcutPlace s_gxShortcutButtonHome[ GX_SHORTCUT_SLOTS ];	// where the layout puts them, inside the parent
+static GxShortcutPlace s_gxShortcutFrameHome[ GX_SHORTCUT_SLOTS ];
+static GxShortcutPlace s_gxTrayHome;				// the parent, on the screen
 static Int s_gxShortcutFirstColumn = 0;		// buttons the first column's layout holds
-static Int s_gxShortcutColumn2Offset = 0;	// x of the second column relative to the first
-static Bool s_gxShortcutColumn2Needed = FALSE;	// more powers than the first column holds
+static Int s_gxShortcutShown = 0;					// powers on the bar
+static Bool s_gxGridOn = FALSE;						// the player HUD's block, and the lines it stands between
+static Int s_gxGridBottom = 0, s_gxGridTop = 0;
+static Int s_gxTrayX = 0, s_gxTraySlide = 0, s_gxTraySlideFrom = 0;	// the slide-in animation: how far from its place the bar is
 
-static void gxDestroyShortcutColumn2()
+static void gxForgetShortcuts()
 {
-	if( s_gxShortcutLayout2 )
-	{
-		s_gxShortcutLayout2->destroyWindows();
-		deleteInstance( s_gxShortcutLayout2 );
-		s_gxShortcutLayout2 = nullptr;
-	}
-	s_gxShortcutParent2 = nullptr;
 	s_gxShortcutFirstColumn = 0;
-	s_gxShortcutColumn2Needed = FALSE;
+	s_gxShortcutShown = 0;
+	s_gxTraySlide = 0;
 	for( Int i = 0; i < GX_SHORTCUT_SLOTS; ++i )
 	{
 		s_gxShortcutButtons[ i ] = nullptr;
@@ -132,18 +133,71 @@ static void gxDestroyShortcutColumn2()
 	}
 }
 
-// The second column follows the first: beside it wherever its slide animation has it, hidden whenever it is hidden and
-// whenever the first column still has room.
-static void gxSyncShortcutColumn2( GameWindow *parent1 )
+void GXPowersGridAt( bool on, int bottom, int top )
 {
-	if( !s_gxShortcutParent2 || !parent1 )
+	s_gxGridOn = on;
+	s_gxGridBottom = bottom;
+	s_gxGridTop = top;
+}
+
+static GxShortcutPlace gxPlaceOf( GameWindow *w )
+{
+	GxShortcutPlace p = { 0, 0, 0, 0 };
+	w->winGetPosition( &p.x, &p.y );
+	w->winGetSize( &p.w, &p.h );
+	return p;
+}
+
+static void gxPlaceAt( GameWindow *w, Int x, Int y, Int width, Int height )
+{
+	const GxShortcutPlace now = gxPlaceOf( w );
+	if( now.w != width || now.h != height )
+		w->winSetSize( width, height );
+	if( now.x != x || now.y != y )
+		w->winSetPosition( x, y );
+}
+
+// Puts the bar and its buttons where they belong. Called after the slide animation moved the parent: how far that has it from
+// its place is kept, so the bar slides to where it stands now.
+static void gxPlaceShortcuts( GameWindow *parent, AnimateWindowManager *slide )
+{
+	if( !parent || s_gxShortcutFirstColumn <= 0 )
 		return;
 	Int x = 0, y = 0;
-	parent1->winGetPosition( &x, &y );
-	s_gxShortcutParent2->winSetPosition( x + s_gxShortcutColumn2Offset, y );
-	const Bool hide = parent1->winIsHidden() || !s_gxShortcutColumn2Needed;
-	if( s_gxShortcutParent2->winIsHidden() != hide )
-		s_gxShortcutParent2->winHide( hide );
+	parent->winGetPosition( &x, &y );
+	if( !slide || slide->isFinished() )
+		s_gxTraySlide = 0;
+	else if( x != s_gxTrayX )
+		s_gxTraySlide = x - s_gxTraySlideFrom;
+
+	const GxShortcutPlace &home = s_gxTrayHome;
+	const Bool onRight = home.x + home.w / 2 > (Int)TheDisplay->getWidth() / 2;
+	if( s_gxGridOn && onRight && s_gxShortcutShown > 0 )
+	{
+		const GxShortcutPlace &cell = s_gxShortcutButtonHome[ 0 ];
+		const GXPowersGrid::Grid g = GXPowersGrid::grid( s_gxShortcutShown, cell.w, cell.h, MAX( 5, cell.w / 14 ), s_gxGridBottom - s_gxGridTop );
+		const Int right = home.x + cell.x + cell.w;
+		s_gxTrayX = right - g.w + s_gxTraySlide;
+		gxPlaceAt( parent, s_gxTrayX, s_gxGridBottom - g.h, g.w, g.h );
+		for( Int i = 0; i < s_gxShortcutShown && s_gxShortcutButtons[ i ] && s_gxShortcutFrames[ i ]; ++i )
+		{
+			gxPlaceAt( s_gxShortcutButtons[ i ], GXPowersGrid::cellX( g, i ), GXPowersGrid::cellY( g, i ), cell.w, cell.h );
+			gxPlaceAt( s_gxShortcutFrames[ i ], GXPowersGrid::cellX( g, i ), GXPowersGrid::cellY( g, i ), cell.w, cell.h );
+		}
+		return;
+	}
+	// one column, and a second one toward the middle of the screen when the first is full
+	const Bool two = s_gxShortcutShown > s_gxShortcutFirstColumn;
+	s_gxTrayX = home.x - ( two && onRight ? home.w : 0 ) + s_gxTraySlide;
+	gxPlaceAt( parent, s_gxTrayX, home.y, two ? 2 * home.w : home.w, home.h );
+	for( Int i = 0; i < GX_SHORTCUT_SLOTS && s_gxShortcutButtons[ i ] && s_gxShortcutFrames[ i ]; ++i )
+	{
+		const Bool second = i >= s_gxShortcutFirstColumn;
+		const Int shift = two && second != onRight ? home.w : 0;
+		const GxShortcutPlace &b = s_gxShortcutButtonHome[ i ], &f = s_gxShortcutFrameHome[ i ];
+		gxPlaceAt( s_gxShortcutButtons[ i ], b.x + shift, b.y, b.w, b.h );
+		gxPlaceAt( s_gxShortcutFrames[ i ], f.x + shift, f.y, f.w, f.h );
+	}
 }
 
 
@@ -1840,7 +1894,7 @@ ControlBar::~ControlBar()
 		deleteInstance(m_specialPowerLayout);
 		m_specialPowerLayout = nullptr;
 	}
-	gxDestroyShortcutColumn2();
+	gxForgetShortcuts();
 
 	m_radarAttackGlowWindow = nullptr;
 
@@ -2312,7 +2366,7 @@ void ControlBar::update()
 					m_specialPowerShortcutParent->winHide(TRUE);
 			}
 		}
-	gxSyncShortcutColumn2( m_specialPowerShortcutParent );	// GeneralsX: the second column slides and hides with the first
+	gxPlaceShortcuts( m_specialPowerShortcutParent, m_animateWindowManagerForGenShortcuts );	// GeneralsX: after the slide moved it
 
 
 
@@ -4399,7 +4453,7 @@ void ControlBar::initSpecialPowershortcutBar( Player *player)
 		deleteInstance(m_specialPowerLayout);
 		m_specialPowerLayout = nullptr;
 	}
-	gxDestroyShortcutColumn2();
+	gxForgetShortcuts();
 	m_specialPowerShortcutParent = nullptr;
 	m_currentlyUsedSpecialPowersButtons = 0;
 	const PlayerTemplate *pt = player->getPlayerTemplate();
@@ -4445,8 +4499,8 @@ void ControlBar::initSpecialPowershortcutBar( Player *player)
 	}
 
 	// GeneralsX: A second column for the powers the first has no button left for (populateSpecialPowerShortcut appends the
-	// powers of other factions' buildings and used to drop what did not fit). It is a second instance of the same layout, so its
-	// buttons are the mod's own, placed one bar width toward the middle of the screen. Made after the lookups above, which search
+	// powers of other factions' buildings and used to drop what did not fit). They come from a second instance of the same layout, so
+	// they are the mod's own, and move into the first one's parent (gxPlaceShortcuts puts them). Made after the lookups above, which search
 	// by name from the top of the window list. Its buttons go into the slots right after the first column's.
 	Int first = 0;
 	while( first < MAX_SPECIAL_POWER_SHORTCUTS && m_specialPowerShortcutButtons[ first ] && m_specialPowerShortcutButtonParents[ first ] )
@@ -4459,16 +4513,18 @@ void ControlBar::initSpecialPowershortcutBar( Player *player)
 	}
 	if( m_specialPowerShortcutParent && first > 0 )
 	{
-		s_gxShortcutLayout2 = TheWindowManager->winCreateLayout( layoutName );
-		GameWindow *parent2 = s_gxShortcutLayout2 ? s_gxShortcutLayout2->getFirstWindow() : nullptr;
+		s_gxTrayHome = gxPlaceOf( m_specialPowerShortcutParent );
+		s_gxTrayX = s_gxTrayHome.x;
+		for( i = 0; i < first; i++ )
+		{
+			s_gxShortcutButtonHome[ i ] = s_gxShortcutButtonHome[ first + i ] = gxPlaceOf( s_gxShortcutButtons[ i ] );
+			s_gxShortcutFrameHome[ i ] = s_gxShortcutFrameHome[ first + i ] = gxPlaceOf( s_gxShortcutFrames[ i ] );
+		}
+		WindowLayout *layout2 = TheWindowManager->winCreateLayout( layoutName );
+		GameWindow *parent2 = layout2 ? layout2->getFirstWindow() : nullptr;
 		if( parent2 && parent2 != m_specialPowerShortcutParent && parent2->winGetWindowId() == m_specialPowerShortcutParent->winGetWindowId() )
 		{
-			s_gxShortcutLayout2->hide( TRUE );
-			s_gxShortcutParent2 = parent2;
-			Int x = 0, y = 0, w = 0, h = 0;
-			m_specialPowerShortcutParent->winGetPosition( &x, &y );
-			m_specialPowerShortcutParent->winGetSize( &w, &h );
-			s_gxShortcutColumn2Offset = ( x + w / 2 > (Int)TheDisplay->getWidth() / 2 ) ? -w : w;
+			layout2->hide( TRUE );
 			for( i = 0; i < first; i++ )
 			{
 				windowName.format( "%s:ButtonCommand%d", layoutName.str(), i+1 );
@@ -4479,16 +4535,19 @@ void ControlBar::initSpecialPowershortcutBar( Player *player)
 					break;
 				button->winSetStatus( WIN_STATUS_USE_OVERLAY_STATES );
 				button->winSetStatus( WIN_STATUS_SHORTCUT_BUTTON );
+				button->winHide( TRUE );
+				frame->winHide( TRUE );
+				// The one parent takes them over. The frame first: a window joins at the head of the list, where the mouse looks first.
+				frame->winSetParent( m_specialPowerShortcutParent );
+				button->winSetParent( m_specialPowerShortcutParent );
 				s_gxShortcutButtons[ first + i ] = button;
 				s_gxShortcutFrames[ first + i ] = frame;
 			}
-			gxSyncShortcutColumn2( m_specialPowerShortcutParent );
 		}
-		else if( s_gxShortcutLayout2 )
+		if( layout2 )
 		{
-			s_gxShortcutLayout2->destroyWindows();
-			deleteInstance( s_gxShortcutLayout2 );
-			s_gxShortcutLayout2 = nullptr;
+			layout2->destroyWindows();		// the emptied second parent
+			deleteInstance( layout2 );
 		}
 	}
 
@@ -4769,9 +4828,8 @@ void ControlBar::populateSpecialPowerShortcut( Player *player)
 			shownPowers.push_back( extraPower->getSpecialPowerType() );
 		}
 		m_currentlyUsedSpecialPowersButtons = MAX( factionButtons, currentButton );
-		// GeneralsX: the second column shows only while a button in it is in use.
-		s_gxShortcutColumn2Needed = currentButton > s_gxShortcutFirstColumn;
-		gxSyncShortcutColumn2( m_specialPowerShortcutParent );
+		s_gxShortcutShown = currentButton;
+		gxPlaceShortcuts( m_specialPowerShortcutParent, m_animateWindowManagerForGenShortcuts );
 	}
 	if(m_contextParent[ CP_MASTER ] && !m_contextParent[ CP_MASTER ]->winIsHidden() && m_specialPowerShortcutParent->winIsHidden())
 	{
@@ -5021,6 +5079,8 @@ void ControlBar::animateSpecialPowerShortcut( Bool isOn )
 	if(isOn)
 	{
 		m_animateWindowManagerForGenShortcuts->reset();
+		gxPlaceShortcuts( m_specialPowerShortcutParent, m_animateWindowManagerForGenShortcuts );	// GeneralsX: reset put it where the last slide ended
+		s_gxTraySlideFrom = s_gxTrayX;
 		m_animateWindowManagerForGenShortcuts->registerGameWindow(m_specialPowerShortcutParent,WIN_ANIMATION_SLIDE_RIGHT,TRUE,500,0);
 	}
 	else
@@ -5056,7 +5116,6 @@ void ControlBar::hideSpecialPowerShortcut()
 		return;
 
 	m_specialPowerShortcutParent->winHide(TRUE);
-	gxSyncShortcutColumn2( m_specialPowerShortcutParent );
 
 }
 

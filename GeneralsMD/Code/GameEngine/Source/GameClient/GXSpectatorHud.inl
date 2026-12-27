@@ -31,7 +31,9 @@
 #include "GameClient/GXOwnLook.h"
 #include "GameClient/GXOwnRowFit.h"
 #include "GameClient/GXPickTypes.h"
+#include "GameClient/GXPowersGrid.h"
 #include "GameClient/GXQueueStrip.h"
+#include "GameClient/GXWeaponPictures.h"
 #include "GameClient/GXRankMark.h"
 #include "GameClient/GXSpectatorHud.h"
 #include "GameClient/CampaignManager.h"
@@ -3503,7 +3505,16 @@ static void drawLegacyFrame()
 // ButtonCommand*), the XP bar and every text stay retail's: only frames and bars change, nothing is hidden or moved.
 // ---------------------------------------------------------------------------------------------------------------------
 struct ChromeSaved { Color color, border; Bool image; const GameWindow *win; };		// win: the window that was switched (a rebuilt layout has new ones)
-static std::map<std::string, ChromeSaved> s_chrome;		///< by decorated .wnd name; only while the player look has them switched
+static std::map<std::string, ChromeSaved> s_chrome;		///< by chromeKey; only while the player look has them switched
+
+/// The decorated .wnd name and the window itself: the shortcut tray has every name twice (its second set of buttons), and by
+/// name alone each of the two threw the other's entry out, so the tray lost its frames.
+static std::string chromeKey( GameWindow *w )
+{
+	char at[24];
+	snprintf( at, sizeof( at ), "@%p", (void *)w );
+	return std::string( w->winGetInstanceData()->m_decoratedNameString.str() ) + at;
+}
 
 /// The promotion window's plate is as see-through as the Tab board's:
 /// the board's own text-panel alpha, a touch less. Only the plate - the rank headers, the cells and the star counter
@@ -3534,8 +3545,8 @@ static Bool chromeKeep( const std::string &n )
 /// instead of drawing its retail frame image: the plate's own colour; alpha 0 = this window is not restyled right now.
 static Color chromeFadeColor( GameWindow *w )
 {
-	const std::map<std::string, ChromeSaved>::const_iterator it = s_chrome.find( w->winGetInstanceData()->m_decoratedNameString.str() );
-	if (it == s_chrome.end() || it->second.win != w || w->winGetParent() != nullptr)
+	const std::map<std::string, ChromeSaved>::const_iterator it = s_chrome.find( chromeKey( w ) );
+	if (it == s_chrome.end() || w->winGetParent() != nullptr)
 		return 0;
 	return navy( chromeRootAlpha() );
 }
@@ -3553,10 +3564,10 @@ static void chromeWalk( GameWindow *c, Bool on, Bool dump )		// this window, the
 			fprintf( stderr, "[GXCHROME] %s at %d,%d %dx%d image=%d img0=%s hidden=%d keep=%d\n", name.c_str(), p.x, p.y, z.x, z.y, image ? 1 : 0,
 				c->winGetEnabledImage( 0 ) ? c->winGetEnabledImage( 0 )->getName().str() : "-", c->winIsHidden() ? 1 : 0, chromeKeep( name ) ? 1 : 0 );
 		}
-		std::map<std::string, ChromeSaved>::iterator it = s_chrome.find( name );
-		if (it != s_chrome.end() && it->second.win != c)
+		std::map<std::string, ChromeSaved>::iterator it = s_chrome.find( chromeKey( c ) );
+		if (it != s_chrome.end() && on && image)
 		{
-			s_chrome.erase( it );		// a snapshot of a window that is gone (layout rebuilt): never put onto its replacement
+			s_chrome.erase( it );		// a snapshot of a window that is gone (layout rebuilt) and had this one's address
 			it = s_chrome.end();
 		}
 		if (on && it != s_chrome.end() && c->winGetParent() == nullptr && name.compare( 0, 22, "GeneralsExpPoints.wnd:" ) == 0)
@@ -3566,7 +3577,7 @@ static void chromeWalk( GameWindow *c, Bool on, Bool dump )		// this window, the
 			if (it == s_chrome.end() && image && c->winGetEnabledImage( 0 ) != nullptr && !chromeKeep( name ))
 			{
 				const ChromeSaved sv = { c->winGetEnabledColor( 0 ), c->winGetEnabledBorderColor( 0 ), TRUE, c };
-				s_chrome[name] = sv;
+				s_chrome[chromeKey( c )] = sv;
 				c->winClearStatus( WIN_STATUS_IMAGE );
 				const Bool root = c->winGetParent() == nullptr;
 				// The tray's frame window (ButtonParentN) is far larger than the icon cell inside it: it draws nothing at all, and
@@ -3610,6 +3621,25 @@ static void applyChrome( Bool on )
 		dumpedAt = now;
 }
 
+static Int s_powersOn = -1;		///< GXHud.ini "PowersGrid", -1 = not read yet for this match
+
+/// The General's powers as a block over the unit box, standing on the General's button (GameClient/GXPowersGrid.h).
+static void placePowers( Bool skin )
+{
+	if (s_powersOn < 0)
+		s_powersOn = gxHudSetting( "PowersGrid", 1 ) != 0 ? 1 : 0;
+	const Rect hud = screenRect( barChild( BW_RIGHTHUD ) );
+	if (!skin || s_powersOn == 0 || hud.h <= 0)
+	{
+		GXPowersGridAt( false, 0, 0 );
+		return;
+	}
+	GameWindow *g = barChild( BW_GENERAL );
+	const Rect general = screenRect( g );
+	const Bool onIt = g != nullptr && !g->winIsHidden() && general.h > 0 && general.y < hud.y;
+	GXPowersGridAt( true, (onIt ? general.y : hud.y - S( 14 )) - S( 8 ), TheDisplay->getHeight() * 2 / 5 );
+}
+
 /// The bar's look for THIS frame's repaint (set before the windows paint): skin = the GeneralsX panels (no art, the radar
 /// on the corner); otherwise the retail art with the radar centred in its box. Both draw the map in its own shape.
 static void applyLook( Bool skin )
@@ -3631,6 +3661,7 @@ static void applyLook( Bool skin )
 	fitRadarWindow( rw, movie ? RADAR_HOME : skin ? RADAR_CORNER : hug ? RADAR_CENTRED : RADAR_HOME );
 	legacyRadarFrame( hug ? rw : nullptr );
 	applyChrome( skin );
+	placePowers( skin );
 }
 
 /// The display flag and pointers are this client's own; reset() runs on the way to the shell, where the bar may already
@@ -3642,6 +3673,8 @@ static void resetSkin()
 	legacyRadarFrame( nullptr );		// also puts the Pro input blocker back
 	applyChrome( FALSE );
 	s_chrome.clear();
+	GXPowersGridAt( false, 0, 0 );
+	s_powersOn = -1;
 	s_barWindow = nullptr;
 	if (s_radarSet.w > 0)
 		fitRadarWindow( findChild( barWindow(), "ControlBar.wnd:LeftHUD" ), RADAR_HOME );
@@ -5081,6 +5114,8 @@ static void underWindows( Bool overlayHidden )
 		// not the centred map shape left from the legacy look.
 		if (bar != nullptr && s_radarSet.w > 0)
 			fitRadarWindow( barChild( BW_RADAR ), RADAR_HOME );
+		if (s_mode != MODE_PLAYER)
+			placePowers( FALSE );		// a hidden bar (F10) lets the block slide out as it stands
 		applyChrome( FALSE );		// the retail pop-ups are retail again wherever the look is not up
 		return;
 	}
@@ -7599,6 +7634,7 @@ extern Color (*gxChromeFadeColorHook)( GameWindow * );		// GameWindowTransitions
 static const struct GXCommunicatorHookInit { GXCommunicatorHookInit() { gxCommunicatorHook = &GXSpecHud::communicatorToggle; gxChromeFadeColorHook = &GXSpecHud::chromeFadeColor; } } s_gxCommunicatorHookInit;
 
 static Bool gxSpectatorHudDraw() { return GXSpecHud::draw(); }
+static Bool gxWeaponPicturesDraw( const std::vector<GxSwTime> &times, const std::vector<GxSwRow> &rows, Int right, Int top ) { return GXSpecHud::drawWeapons( times, rows, right, top ); }
 static void gxSpectatorHudNotDrawn() { GXSpecHud::clearReticle(); GXSpecHud::s_inputLive = FALSE; GXSpecHud::s_topInset = 0; GXSpecHud::s_insetSpanOn = FALSE; GXSpecHud::s_toastLineCount = 0; GXSpecHud::s_boardRect.w = 0; GXSpecHud::s_boardShown.w = 0; }
 /// InGameUI::postDraw's first call every frame, before the message list: a new frame for toastLayoutForFrame.
 static void gxSpectatorHudUnderWindows( Bool overlayHidden ) { ++GXSpecHud::s_frameSerial; GXSpecHud::underWindows( overlayHidden ); }

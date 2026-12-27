@@ -22,7 +22,7 @@ int main()
 	}
 	{
 		// the bar at 2560 x 1600
-		const Spot command = { 794, 1340, 972, 260 }, options = { 812, 1370, 72, 50 }, worker = { 812, 1425, 72, 50 }, beacon = { 812, 1534, 72, 50 };
+		const Spot command = { 794, 1340, 972, 260 }, options = { 812, 1370, 72, 50 }, beacon = { 812, 1480, 72, 50 };
 		const Spot p = column( command, options.y, 72, 50, 55, 10, 2164 );
 		CHECK( p.x == 1766 && p.w == 92 && p.y == 1360 && p.y + p.h == 1600 );
 		for (int i = 0; i < COLUMN; ++i)
@@ -33,10 +33,10 @@ int main()
 		CHECK( column( command, options.y, 72, 50, 55, 10, 1850 ).w == 0 );		// the unit panel is in the way
 		CHECK( column( command, options.y, 72, 50, 90, 10, 2164 ).w == 0 );		// too tall
 		CHECK( column( command, options.y, 72, 50, 40, 10, 2164 ).w == 0 );		// they would lie over each other
-		const Spot a = alertKey( options, worker, beacon );
-		CHECK( a.x == 812 && a.w == 72 && a.y == 1480 && a.y + a.h <= beacon.y );
-		const Spot near_ = { 812, 1500, 72, 50 }, none = { 0, 0, 0, 0 };
-		CHECK( alertKey( options, worker, near_ ).w == 0 && alertKey( options, worker, none ).w == 72 && alertKey( options, none, beacon ).w == 0 );
+		CHECK( alertKey( beacon, false ).x == 812 && alertKey( beacon, false ).y == 1480 && alertKey( beacon, false ).w == 72 );
+		const Spot none = { 0, 0, 0, 0 };
+		CHECK( alertKey( beacon, true ).w == 0 && alertKey( none, false ).w == 0 );
+		CHECK( cardX( 1776, 500, 2164 ) == 1664 && cardX( 812, 500, 2164 ) == 812 && cardX( 812, 3000, 2164 ) == 0 );
 	}
 	// every picture: something is drawn, it keeps off the edge, and the three states differ
 	const int size[][2] = { { 72, 50 }, { 48, 33 }, { 36, 36 }, { 108, 75 } };

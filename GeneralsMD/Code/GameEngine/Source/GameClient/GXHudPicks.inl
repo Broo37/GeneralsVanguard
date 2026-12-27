@@ -1,5 +1,6 @@
 // ---------------------------------------------------------------------------------------------------------------------
-// Three parts of the player's HUD that take clicks (included once, inside GXSpectatorHud.inl's namespace):
+// Three parts of the player's HUD that take clicks (included once, inside GXSpectatorHud.inl's namespace; the select buttons of
+// GXHudKeys.inl get their clicks here too):
 //   * THE QUEUE STRIP over the radar (GameClient/GXQueueStrip.h): what the whole base makes and puts up, soonest first. A
 //     click takes the camera to the building; a right click takes the newest of a run back out of its queue, paid back.
 //   * PICK A KIND (GameClient/GXPickTypes.h): with units of several kinds selected the unit box shows one picture a kind
@@ -574,7 +575,7 @@ static void pickKind( const ThingTemplate *kind, Bool shift )
 	GXRecorder::note( "pick.kind", "%s shift=%d gone=%d", kind->getName().str(), shift ? 1 : 0, gone );
 }
 
-/// What lies under the mouse: a picture of the strip (*cell, *at, *what), an own superweapon (*at, *what) or a kind (*what), or nothing on a tray.
+/// What lies under the mouse: a picture of the strip (*cell, *at, *what), an own superweapon (*at, *what) a kind or a select button (*what), or nothing on a tray.
 static Bool picksUnder( Int x, Int y, ObjectID *at, const void **what, const QueueCell **cell )
 {
 	*at = INVALID_ID;
@@ -589,6 +590,18 @@ static Bool picksUnder( Int x, Int y, ObjectID *at, const void **what, const Que
 			if (k.r.w > 0 && k.r.contains( x, y ))
 				*what = k.thing;
 		return TRUE;
+	}
+	if (now - s_keysDrawnMs < 300)
+	{
+		// the "!" stands on the bar whether the column is there or not
+		for (const SelectKey &k : s_keys)
+			if (k.r.w > 0 && k.r.contains( x, y ))
+			{
+				*what = &k;
+				return TRUE;
+			}
+		if (s_keyPanel.w > 0 && s_keyPanel.contains( x, y ))
+			return TRUE;
 	}
 	if (now - s_weaponsMs < 300)
 		for (const WeaponCell &w : s_weapons)
@@ -647,6 +660,12 @@ static Bool picksMouse( const GameMessage *msg )
 	s_picksPress &= ~button;
 	if (!inside || what == nullptr || what != s_pressWhat || building != s_pressAt)
 		return TRUE;
+	const Int key = keyOf( what );
+	if (key >= 0)
+	{
+		keyClick( key, button, TheKeyboard != nullptr && TheKeyboard->isShift() );
+		return TRUE;
+	}
 	if (cell == nullptr && building == INVALID_ID)
 	{
 		if (button == 1)

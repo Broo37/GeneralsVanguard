@@ -31,8 +31,10 @@
 #include "GameClient/GXOwnLook.h"
 #include "GameClient/GXOwnRowFit.h"
 #include "GameClient/GXPickTypes.h"
+#include "GameClient/GXIdleJets.h"
 #include "GameClient/GXPowersGrid.h"
 #include "GameClient/GXQueueStrip.h"
+#include "GameClient/GXSelectKeys.h"
 #include "GameClient/GXWeaponPictures.h"
 #include "GameClient/GXRankMark.h"
 #include "GameClient/GXSpectatorHud.h"
@@ -587,6 +589,8 @@ static void loadChords()
 static void loadPlayerChords();		// player mode, below
 static void loadPlayerStages();
 static void picksNewMatch();			// GXHudPicks.inl
+static void keysNewMatch();				// GXHudKeys.inl
+static void keysFreeFaces();
 
 static void loadMatchState()
 {
@@ -600,6 +604,7 @@ static void loadMatchState()
 	if (TheRecorder != nullptr && TheRecorder->isPlaybackMode() && TheWritableGlobalData != nullptr)
 		TheWritableGlobalData->m_useCameraInReplay = OptionPreferences().useCameraInReplays();
 	picksNewMatch();
+	keysNewMatch();
 	loadChords();
 	loadPlayerChords();
 	loadPlayerStages();
@@ -3292,7 +3297,8 @@ static void drawDisplayPanel()
 // bar's art; retail buttons, cameos, money, power bar and superweapon buttons stay where they are, on top.
 //   * the retail radar WINDOW is resized to the map's shape (fitRadar), so clicks, orders and pings still work;
 //   * the players bar folds into its tab (Alt+P or click); an economy line and a player Tab board are added.
-enum { BW_COMMAND, BW_MONEY, BW_UPGRADES, BW_GENERAL, BW_RADAR, BW_RADARBLOCK, BW_POWER, BW_RIGHTHUD, BW_COUNT };
+enum { BW_COMMAND, BW_MONEY, BW_UPGRADES, BW_GENERAL, BW_RADAR, BW_RADARBLOCK, BW_POWER, BW_RIGHTHUD,
+	BW_OPTIONS, BW_WORKER, BW_BEACON, BW_COUNT };
 static GameWindow *s_bw[BW_COUNT];
 static Bool s_bwLooked[BW_COUNT];
 static GXSpectatorHud::GeneralPoint s_gen;	///< the General's button pulse state (trackGeneralPoint)
@@ -3347,7 +3353,8 @@ static GameWindow *barChild( Int i )
 {
 	static const char *const names[BW_COUNT] = { "ControlBar.wnd:CommandWindow", "ControlBar.wnd:MoneyDisplay",
 		"ControlBar.wnd:ControlBarProBlockInputUpgrades", "ControlBar.wnd:ButtonGeneral", "ControlBar.wnd:LeftHUD",
-		"ControlBar.wnd:ControlBarProBlockInputRadar", "ControlBar.wnd:PowerWindow", "ControlBar.wnd:RightHUD" };
+		"ControlBar.wnd:ControlBarProBlockInputRadar", "ControlBar.wnd:PowerWindow", "ControlBar.wnd:RightHUD",
+		"ControlBar.wnd:ButtonOptions", "ControlBar.wnd:ButtonIdleWorker", "ControlBar.wnd:ButtonPlaceBeacon" };
 	if (!s_bwLooked[i] && barWindow() != nullptr)
 	{
 		s_bw[i] = findChild( s_barWindow, names[i] );
@@ -6363,11 +6370,12 @@ static void drawStrikeWarning()
 	putC( note, centre, plate.y + 2 * pad + th( 22 ) + saidH, said != nullptr ? GameMakeColor( 176, 184, 198, 255 ) : white() );
 }
 
+#include "GXHudKeys.inl"
 #include "GXHudPicks.inl"
 
 static Bool drawPlayerMode()
 {
-	s_queueTray.w = s_kindBox.w = 0;		// only what this frame draws takes clicks
+	s_queueTray.w = s_kindBox.w = s_keyPanel.w = s_keys[GXSelectKeys::ALERT].r.w = 0;		// only what this frame draws takes clicks
 	GXRecorder::Timed timed( GXRecorder::SLOT_HUD );
 	drawStrikeWarning();		// before everything: it shows with the bar hidden too
 	drawAttackAlerts();
@@ -6396,6 +6404,7 @@ static Bool drawPlayerMode()
 		return TRUE;
 	drawQueueStrip();
 	drawPickKinds();
+	drawSelectKeys();
 
 	if (soloMap())
 	{
@@ -7702,7 +7711,7 @@ Bool gxSpectatorHudToastZone( Int *x0, Int *x1, Int *y0, Int *y1 )
 	return TRUE;
 }
 static void gxSpectatorHudReset() { GXSpecHud::reset(); }
-static void gxSpectatorHudFreeStrings() { GXSpecHud::freeStrings(); }
+static void gxSpectatorHudFreeStrings() { GXSpecHud::freeStrings(); GXSpecHud::keysFreeFaces(); }
 /// The player Tab board is on screen this frame (banner stays out of its way).
 static inline Bool gxSpectatorHudBoardUp() { return GXSpecHud::s_boardRect.w > 0; }
 /// Either Tab board as last drawn, [x0,y0)-(x1,y1); FALSE when none is up. The net stats panel keeps off it (GXNetStatsHud.inl).

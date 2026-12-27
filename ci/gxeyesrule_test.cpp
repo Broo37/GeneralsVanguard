@@ -64,6 +64,19 @@ int main()
 	CHECK( !wideInTheWay( 0 ) && !wideInTheWay( 3 ) && wideInTheWay( 4 ) && wideInTheWay( WAY_COLUMNS ) );
 	{ float rise = 0; int steps = 0; while (riseOn( rise )) ++steps; CHECK( steps == 7 && about( rise, RISE_MOST ) && !riseOn( rise ) && about( rise, RISE_MOST ) ); }
 
+	{	// down again only after the step below was clear for a while without a break, and never under the seat
+		float rise = 4, clear = 0;
+		for (int i = 0; i < 80; ++i) comeDown( rise, clear, false, 1.0f / 60 );
+		CHECK( rise == 4 );
+		comeDown( rise, clear, true, 1.0f / 60 );
+		for (int i = 0; i < 80; ++i) comeDown( rise, clear, false, 1.0f / 60 );
+		CHECK( rise == 4 );
+		for (int i = 0; i < 20; ++i) comeDown( rise, clear, false, 1.0f / 60 );
+		CHECK( rise == 2 );
+		for (int i = 0; i < 600; ++i) comeDown( rise, clear, false, 1.0f / 60 );
+		CHECK( rise == 0 && clear == 0 );
+	}
+
 	std::printf( s_failed ? "%d FAILED\n" : "all passed\n", s_failed );
 	return s_failed ? 1 : 0;
 }

@@ -1,6 +1,6 @@
 name: Test HUD list 4
 
-# Manual: compiles ci/gxhudlist4_test.cpp (this branch) and gxhudlist5_test.cpp against the headers of the HUD list 4 of any branch and runs it.
+# Manual: compiles ci/gxhudlist4_test.cpp (this branch), gxhudlist5_test.cpp and gxhudlist6_test.cpp against the headers of the HUD list 4 of any branch and runs it.
 # It is not part of Generals Vanguard and never goes into a pull request.
 
 on:
@@ -41,4 +41,7 @@ jobs:
           gxhudlist4_test.exe || exit /b 1
           if not exist src\Core\GameEngine\Include\GameClient\GXPowersGrid.h exit /b 0
           cl /nologo /std:c++20 /W4 /WX /EHsc /I src\Core\GameEngine\Include /Fe:gxhudlist5_test.exe ci\gxhudlist5_test.cpp || exit /b 1
-          gxhudlist5_test.exe
+          gxhudlist5_test.exe || exit /b 1
+          if not exist src\Core\GameEngine\Include\GameClient\GXSelectKeys.h exit /b 0
+          cl /nologo /std:c++20 /W4 /WX /EHsc /I src\Core\GameEngine\Include /Fe:gxhudlist6_test.exe ci\gxhudlist6_test.cpp || exit /b 1
+          gxhudlist6_test.exe

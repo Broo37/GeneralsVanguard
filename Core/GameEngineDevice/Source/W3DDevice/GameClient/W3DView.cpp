@@ -1184,6 +1184,8 @@ static double s_gxPhotoLast = 0.0;
 static Bool s_gxPhotoMouse = FALSE;				// the pointer rests where the last step put it
 static Int s_gxPhotoMouseX = 0, s_gxPhotoMouseY = 0;
 static Real s_gxEyesFollowed = 0.0f;			// the heading of the unit the picture is at (GXEyesRule.h)
+static Real s_gxEyesRise = 0.0f, s_gxEyesRiseTo = 0.0f;	// how far the eyes went up to look over the unit's own model
+static Int s_gxEyesRow = 0;
 
 static double gxPhotoNow()
 {
@@ -1245,6 +1247,68 @@ static void gxPlayPoint(Real back)
 }
 #endif
 
+#if RTS_ZEROHOUR
+/// Does this row of lines from `eye` meet the vehicle's own model nearly all along? As it was drawn last.
+static Bool gxEyesRowMeets(const Drawable *own, const Coord3D &eye, Int row)
+{
+	Matrix3D drawn;
+	own->getDrawnBase(drawn);
+	const Real yaw = s_gxPhoto.heading - drawn.Get_Z_Rotation(), tilt = GXEyesRule::wayTilt(row);
+	const Vector3 from(eye.x, eye.y, eye.z);
+	Int met = 0;
+	for (Int column = 0; column < GXEyesRule::WAY_COLUMNS; ++column)
+	{
+		const Real turned = yaw + GXEyesRule::wayTurn(column);
+		const Vector3 dir = drawn.Rotate_Vector(Vector3(cosf(tilt) * cosf(turned), cosf(tilt) * sinf(turned), sinf(tilt)));
+		Bool hit = FALSE;
+		for (DrawModule **module = const_cast<Drawable *>(own)->getDrawModulesNonDirty(); !hit && module != nullptr && *module != nullptr; ++module)
+		{
+			ObjectDrawInterface *draw = (*module)->getObjectDrawInterface();
+			RenderObjClass *model = draw != nullptr ? ((W3DModelDraw *)draw)->getRenderObject() : nullptr;
+			if (model == nullptr)
+				continue;
+			LineSegClass line;
+			line.Set(from, from + dir * GXEyesRule::WAY_FAR);
+			CastResultStruct result;
+			RayCollisionTestClass ray(line, &result, COLL_TYPE_ALL, true, false);		// not a muzzle flash or a lamp's beam
+			hit = model->Cast_Ray(ray);
+		}
+		met += hit ? 1 : 0;
+	}
+	return GXEyesRule::wideInTheWay(met);
+}
+
+/// The eyes go up until nothing wide of the vehicle itself is in front of them, and stay there: a gun may swing back.
+static void gxEyesLookOver(Coord3D &eye, Bool other, Real seconds)
+{
+	if (other)
+		s_gxEyesRise = s_gxEyesRiseTo = 0.0f;
+	const Drawable *own = gxEyesOver();
+	if (own == nullptr)
+		return;
+	const Real was = s_gxEyesRiseTo;
+	Coord3D from = eye;
+	for (Int looked = 0; looked < (other ? GXEyesRule::WAY_ROWS : 1); )		// one row a picture is enough later on
+	{
+		from.z = eye.z + s_gxEyesRiseTo;
+		s_gxEyesRow = (s_gxEyesRow + 1) % GXEyesRule::WAY_ROWS;
+		if (!gxEyesRowMeets(own, from, s_gxEyesRow))
+			++looked;
+		else if (GXEyesRule::riseOn(s_gxEyesRiseTo))
+			looked = 0;
+		else
+			break;
+	}
+	if (s_gxEyesRiseTo != was)
+		fprintf(stderr, "[GXEYES] %.0f higher, over its own model\n", s_gxEyesRiseTo);
+	if (other)
+		s_gxEyesRise = s_gxEyesRiseTo;
+	else
+		s_gxEyesRise += (s_gxEyesRiseTo - s_gxEyesRise) * GXEyesRule::eased(seconds, GXEyesRule::RISE_EASE);
+	eye.z += s_gxEyesRise;
+}
+#endif
+
 Bool W3DView::gxPhotoFrame()
 {
 #if RTS_ZEROHOUR
@@ -1301,6 +1365,7 @@ Bool W3DView::gxPhotoFrame()
 				s_gxEyesFollowed = heading;		// the soldier turns with the player, not the other way round
 			else
 				GXEyesRule::turnAlong(s_gxPhoto, s_gxEyesFollowed, heading, seconds);
+			gxEyesLookOver(eye, other, seconds);
 			GXEyesRule::sit(s_gxPhoto, eye.x, eye.y, eye.z, back);
 			if (back > 0.0f)
 				GXPhotoRule::keepOver(s_gxPhoto, TheTerrainLogic->getGroundHeight(s_gxPhoto.x, s_gxPhoto.y));

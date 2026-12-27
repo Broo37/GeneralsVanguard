@@ -77,4 +77,25 @@ inline float eyeHeight( float tall, bool soldier, bool aircraft )
 	return soldier ? tall * 0.85f : aircraft ? tall * 0.5f : tall + 3.0f;
 }
 
+// Some guns stand higher than the size the match counts with (Quad Cannon), and some cabs have a bar in front (Technical).
+// Straight ahead of the vehicle lines go out in rows, a little down to a little up: a row that meets the model nearly all along
+// is something wide in front of the eyes. They rise until none does. One barrel is not wide, it belongs in the picture.
+constexpr int WAY_ROWS = 4, WAY_COLUMNS = 5, WAY_WIDE = 4;
+constexpr float WAY_FAR = 30.0f;
+constexpr float RISE_STEP = 2.0f, RISE_MOST = 14.0f;
+constexpr float RISE_EASE = 5.0f;					///< a second
+
+inline float wayTurn( int column ) { return (column - (WAY_COLUMNS - 1) / 2) * 0.105f; }		///< 12 degrees to each side
+inline float wayTilt( int row ) { return (row - 2) * 0.07f; }																///< 8 down to 4 up
+inline bool wideInTheWay( int met ) { return met >= WAY_WIDE; }
+
+/// One step up, FALSE at the top.
+inline bool riseOn( float &rise )
+{
+	if (rise + RISE_STEP > RISE_MOST + 0.01f)
+		return false;
+	rise += RISE_STEP;
+	return true;
+}
+
 }  // namespace GXEyesRule

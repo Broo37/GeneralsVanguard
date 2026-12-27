@@ -25,6 +25,7 @@ extern Bool gxEyesOn();
 extern Bool gxEyesSeat( Coord3D *eye, Real *heading, Bool *other );	///< the unit as it is drawn now; other = not the one of the last call; FALSE = it is gone
 extern Real gxEyesBack( Real spin );					///< the wheel in, how far behind the unit out
 extern Bool gxEyesCloser();										///< the right button is held
+extern const Drawable *gxEyesOver();					///< the vehicle whose own gun or cab may be in the way, nullptr = nothing to look past
 extern const Drawable *gxEyesHidden();				///< the unit whose own model would be in the way, nullptr if none
 
 // Play a soldier (GameLogic/GXPlaySoldier.h): E in a soldier's eyes, the keys walk it and the left button shoots.

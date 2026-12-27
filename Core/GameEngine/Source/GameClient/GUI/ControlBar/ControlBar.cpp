@@ -157,6 +157,9 @@ static void gxPlaceAt( GameWindow *w, Int x, Int y, Int width, Int height )
 		w->winSetPosition( x, y );
 }
 
+// The game's own layouts put each button inside its frame window; one beside its frame works too.
+static Bool gxInFrame( Int i ) { return s_gxShortcutButtons[ i ]->winGetParent() == s_gxShortcutFrames[ i ]; }
+
 // Puts the bar and its buttons where they belong. Called after the slide animation moved the parent: how far that has it from
 // its place is kept, so the bar slides to where it stands now.
 static void gxPlaceShortcuts( GameWindow *parent, AnimateWindowManager *slide )
@@ -176,13 +179,14 @@ static void gxPlaceShortcuts( GameWindow *parent, AnimateWindowManager *slide )
 	{
 		const GxShortcutPlace &cell = s_gxShortcutButtonHome[ 0 ];
 		const GXPowersGrid::Grid g = GXPowersGrid::grid( s_gxShortcutShown, cell.w, cell.h, MAX( 5, cell.w / 14 ), s_gxGridBottom - s_gxGridTop );
-		const Int right = home.x + cell.x + cell.w;
+		const Int right = home.x + ( gxInFrame( 0 ) ? s_gxShortcutFrameHome[ 0 ].x : 0 ) + cell.x + cell.w;
 		s_gxTrayX = right - g.w + s_gxTraySlide;
 		gxPlaceAt( parent, s_gxTrayX, s_gxGridBottom - g.h, g.w, g.h );
 		for( Int i = 0; i < s_gxShortcutShown && s_gxShortcutButtons[ i ] && s_gxShortcutFrames[ i ]; ++i )
 		{
-			gxPlaceAt( s_gxShortcutButtons[ i ], GXPowersGrid::cellX( g, i ), GXPowersGrid::cellY( g, i ), cell.w, cell.h );
-			gxPlaceAt( s_gxShortcutFrames[ i ], GXPowersGrid::cellX( g, i ), GXPowersGrid::cellY( g, i ), cell.w, cell.h );
+			const Int cx = GXPowersGrid::cellX( g, i ), cy = GXPowersGrid::cellY( g, i );
+			gxPlaceAt( s_gxShortcutFrames[ i ], cx, cy, cell.w, cell.h );
+			gxPlaceAt( s_gxShortcutButtons[ i ], gxInFrame( i ) ? 0 : cx, gxInFrame( i ) ? 0 : cy, cell.w, cell.h );
 		}
 		return;
 	}
@@ -195,7 +199,7 @@ static void gxPlaceShortcuts( GameWindow *parent, AnimateWindowManager *slide )
 		const Bool second = i >= s_gxShortcutFirstColumn;
 		const Int shift = two && second != onRight ? home.w : 0;
 		const GxShortcutPlace &b = s_gxShortcutButtonHome[ i ], &f = s_gxShortcutFrameHome[ i ];
-		gxPlaceAt( s_gxShortcutButtons[ i ], b.x + shift, b.y, b.w, b.h );
+		gxPlaceAt( s_gxShortcutButtons[ i ], b.x + ( gxInFrame( i ) ? 0 : shift ), b.y, b.w, b.h );
 		gxPlaceAt( s_gxShortcutFrames[ i ], f.x + shift, f.y, f.w, f.h );
 	}
 }
@@ -4537,9 +4541,12 @@ void ControlBar::initSpecialPowershortcutBar( Player *player)
 				button->winSetStatus( WIN_STATUS_SHORTCUT_BUTTON );
 				button->winHide( TRUE );
 				frame->winHide( TRUE );
-				// The one parent takes them over. The frame first: a window joins at the head of the list, where the mouse looks first.
+				// The one parent takes them over, a button inside its frame along with it. The frame first: a window joins at the head
+				// of the list, where the mouse looks first.
+				const Bool inFrame = button->winGetParent() == frame;
 				frame->winSetParent( m_specialPowerShortcutParent );
-				button->winSetParent( m_specialPowerShortcutParent );
+				if( !inFrame )
+					button->winSetParent( m_specialPowerShortcutParent );
 				s_gxShortcutButtons[ first + i ] = button;
 				s_gxShortcutFrames[ first + i ] = frame;
 			}

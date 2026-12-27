@@ -38,6 +38,10 @@ int main()
 					}
 				}
 			}
+		{
+			const int rank[] = { 0, 1, 3, 2, 3 };		// the third button's power came last, twice
+			CHECK( place( rank, 5, 0 ) == 0 && place( rank, 5, 1 ) == 1 && place( rank, 5, 2 ) == 3 && place( rank, 5, 3 ) == 2 && place( rank, 5, 4 ) == 4 );
+		}
 		// a new power moves none of the others: same distance from the corner
 		const Grid a = grid( 7, w, h, gap, 1000 ), b = grid( 10, w, h, gap, 1000 );
 		for (int i = 0; i < 7; ++i)

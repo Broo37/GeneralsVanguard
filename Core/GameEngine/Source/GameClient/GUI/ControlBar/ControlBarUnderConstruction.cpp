@@ -45,6 +45,26 @@
 #include "GameClient/GameWindow.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GadgetStaticText.h"
+#if RTS_ZEROHOUR
+#include "GameClient/GXBuildClock.h"
+#include "GameClient/GXFactoryPicture.h"
+#include "GameClient/GXFactoryPictureShow.h"
+#endif
+
+/// GeneralsX: what the panel's text shows now: the seconds left and whether somebody builds (GXBuildClock.h), or, with
+/// that switched off, retail's percent. The text is made again when this changes.
+static Real gxConstructionShown( const Object *obj )
+{
+#if RTS_ZEROHOUR
+	if( GXBuildBarOn() )
+	{
+		Bool still = FALSE;
+		const Int frames = GXBuildFramesLeft( obj, &still );
+		return (Real)GXBuildClock::key( GXFactoryPicture::secondsLeft( (UnsignedInt)frames, LOGICFRAMES_PER_SECOND ), still );
+	}
+#endif
+	return obj->getConstructionPercent();
+}
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
@@ -58,12 +78,22 @@ void ControlBar::updateConstructionTextDisplay( Object *obj )
 	DEBUG_ASSERTCRASH( descWindow, ("Under construction window not found") );
 
 	// format the message
+#if RTS_ZEROHOUR
+	if( GXBuildBarOn() )
+	{
+		Bool still = FALSE;
+		char left[6];
+		GXFactoryPicture::timeText( GXFactoryPicture::secondsLeft( (UnsignedInt)GXBuildFramesLeft( obj, &still ), LOGICFRAMES_PER_SECOND ), left );
+		text.format( still ? L"No builder: %hs left" : L"Ready in %hs", left );
+	}
+	else
+#endif
 	text.format( TheGameText->fetchGameOnly( "CONTROLBAR:UnderConstructionDesc" ),
 							 obj->getConstructionPercent() );
 	GadgetStaticTextSetText( descWindow, text );
 
 	// record this as the last percentage displayed
-	m_displayedConstructPercent = obj->getConstructionPercent();
+	m_displayedConstructPercent = gxConstructionShown( obj );
 
 }
 
@@ -124,7 +154,7 @@ void ControlBar::updateContextUnderConstruction()
 	}
 
 	// if the construction percent has changed since what was last shown to the user update the text
-	if( m_displayedConstructPercent != obj->getConstructionPercent() )
+	if( m_displayedConstructPercent != gxConstructionShown( obj ) )
 		updateConstructionTextDisplay( obj );
 
 }

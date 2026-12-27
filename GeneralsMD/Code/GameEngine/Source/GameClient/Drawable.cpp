@@ -63,6 +63,7 @@
 #include "GameLogic/Object.h"
 #include "GameLogic/Locomotor.h"
 #include "GameLogic/Module/AIUpdate.h"
+#include "GameLogic/Module/DozerAIUpdate.h"	// GeneralsX: who builds this building
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/Module/ContainModule.h"
 #include "GameLogic/Module/PhysicsUpdate.h"
@@ -82,6 +83,7 @@
 #include "GameClient/MissileVisual.h"
 #include "GameClient/GXConstructPercentKey.h"
 #include "GameClient/GXWorldLabelScale.h"
+#include "GameClient/GXBuildClock.h"
 #include "GameClient/GXFactoryPicture.h"
 #include "GameClient/GXFactoryPictureShow.h"
 #include "GameClient/GXImageVariant.h"
@@ -3660,6 +3662,85 @@ static void gxDrawPictureText( const GXFactoryPicture::Layout &l, const char *te
 		}
 }
 
+// ------------------------------------------------------------------------------------------------
+// GeneralsX: THE CLOCK ON A BUILDING THAT IS BEING PUT UP (GXBuildClock.h): a bar with the time left in it.
+// ------------------------------------------------------------------------------------------------
+Int GXBuildFramesLeft( const Object *obj, Bool *still )
+{
+	*still = TRUE;
+	const Player *owner = obj != nullptr ? obj->getControllingPlayer() : nullptr;
+	if( owner == nullptr )
+		return 0;
+	// the builder is known by the first piece he adds; he may have left for another job since, or be gone
+	Object *builder = TheGameLogic->findObjectByID( obj->getBuilderID() );
+	AIUpdateInterface *ai = builder != nullptr ? builder->getAIUpdateInterface() : nullptr;
+	DozerAIInterface *dozer = ai != nullptr ? ai->getDozerAIInterface() : nullptr;
+	if( dozer != nullptr && !builder->isEffectivelyDead() && dozer->isTaskPending( DOZER_TASK_BUILD ) && dozer->getTaskTarget( DOZER_TASK_BUILD ) == obj->getID() )
+		*still = FALSE;
+	return GXBuildClock::framesLeft( obj->getConstructionPercent(), obj->getTemplate()->calcTimeToBuild( owner ) );
+}
+
+static void gxDrawBuildBar( const Object *obj, Int centreX, Int centreY )
+{
+	Bool still = FALSE;
+	const Int frames = GXBuildFramesLeft( obj, &still );
+	const Real done = GXBuildClock::done( obj->getConstructionPercent() );
+	const GXBuildClock::Bar b = GXBuildClock::bar( centreX, centreY,
+		GXBuildClock::barHeight( TheDisplay->getHeight(), gxWorldLabelScale( gxOverlayIconShrinkRaw() ) ) );
+	const Player *owner = obj->getControllingPlayer();
+	UnsignedByte r = 200, g = 200, bl = 200, a = 255;
+	if( owner != nullptr )
+		GameGetColorComponents( owner->getPlayerColor(), &r, &g, &bl, &a );
+
+	// a dark edge, the owner's colour round it, the trough
+	TheDisplay->drawFillRect( b.x - 1, b.y - 1, b.w + 2, b.h + 2, GameMakeColor( 0, 0, 0, 190 ) );
+	TheDisplay->drawOpenRect( b.x, b.y, b.w, b.h, 1.0f, GameMakeColor( r, g, bl, 255 ) );
+	TheDisplay->drawFillRect( b.fillX, b.fillY, b.fillW, b.fillH, GameMakeColor( 22, 27, 36, 235 ) );
+	const Int fill = GXFactoryPicture::filled( b.fillW, done );
+	if( fill > 0 )
+	{
+		const GXBuildClock::Tint t = GXBuildClock::tint( done, still );
+		const Int top = b.fillH / 2;
+		TheDisplay->drawFillRect( b.fillX, b.fillY, fill, b.fillH, GameMakeColor( t.r * 3 / 4, t.g * 3 / 4, t.b * 3 / 4, 255 ) );
+		TheDisplay->drawFillRect( b.fillX, b.fillY, fill, top, GameMakeColor( t.r, t.g, t.b, 255 ) );
+		TheDisplay->drawFillRect( b.fillX, b.fillY, fill, 1, GameMakeColor( 255, 255, 255, 90 ) );
+		if( !still && fill < b.fillW )		// the edge that moves
+			TheDisplay->drawFillRect( b.fillX + fill - MIN( 2, fill ), b.fillY, MIN( 2, fill ), b.fillH, GameMakeColor( 255, 250, 225, 230 ) );
+	}
+	for( Int q = 1; q < 4; ++q )
+		TheDisplay->drawFillRect( b.fillX + b.fillW * q / 4, b.fillY + b.fillH - MAX( 2, b.fillH / 4 ), 1, MAX( 2, b.fillH / 4 ), GameMakeColor( 0, 0, 0, 120 ) );
+
+	// the time, in the middle; two short posts before it while nobody builds
+	char text[6];
+	GXFactoryPicture::timeText( GXFactoryPicture::secondsLeft( (UnsignedInt)frames, LOGICFRAMES_PER_SECOND ), text );
+	GameFont *font = TheFontLibrary != nullptr ? TheFontLibrary->getFont( "Arial", MAX( 7, b.fillH * 5 / 8 ), TRUE ) : nullptr;
+	Int width = 0, height = 0;
+	for( const char *c = text; *c != '\0'; ++c )
+		if( DisplayString *glyph = gxPictureGlyph( *c, font ) )
+		{
+			Int w = 0, h = 0;
+			glyph->getSize( &w, &h );
+			width += w;
+			height = MAX( height, h );
+		}
+	const Int post = MAX( 2, b.fillH / 6 ), posts = still ? 3 * post + 2 * post : 0;
+	Int x = centreX - ( width + posts ) / 2;
+	if( still )
+	{
+		const Int ph = b.fillH * 6 / 10, py = b.fillY + ( b.fillH - ph ) / 2;
+		TheDisplay->drawFillRect( x, py, post, ph, GameMakeColor( 255, 206, 90, 255 ) );
+		TheDisplay->drawFillRect( x + 2 * post, py, post, ph, GameMakeColor( 255, 206, 90, 255 ) );
+		x += posts;
+	}
+	const Int y = b.y + ( b.h - height ) / 2;
+	for( const char *c = text; *c != '\0'; ++c )
+		if( DisplayString *glyph = gxPictureGlyph( *c, font ) )
+		{
+			glyph->draw( x, y, GameMakeColor( 255, 255, 255, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
+			x += glyph->getWidth();
+		}
+}
+
 static void gxDrawFactoryPicture( Int centreX, Int footY, Int pictureH, const Image *picture, Real done, const char *text, Color house )
 {
 	const GXFactoryPicture::Layout l = GXFactoryPicture::layout( centreX, footY, pictureH );
@@ -4833,6 +4914,24 @@ void Drawable::drawConstructPercent( const IRegion2D *healthBarRegion )
 		//Don't render icons for dead things.
 	//	return;
 	//}
+
+	// GeneralsX: the bar with the time left, in place of the percent (GXHud.ini BuildBar)
+	if( GXBuildBarOn() )
+	{
+		if( m_constructDisplayString != nullptr )
+		{
+			TheDisplayStringManager->freeDisplayString( m_constructDisplayString );
+			m_constructDisplayString = nullptr;
+		}
+		Coord3D middle;
+		getDrawableGeometryInfo().getCenterPosition( *getPosition(), middle );
+		middle.add( getInterpolationOffset() );
+		ICoord2D at;
+		TheTacticalView->worldToScreen( &middle, &at );
+		if( at.x >= 1 )
+			gxDrawBuildBar( obj, at.x, at.y );
+		return;
+	}
 
 	// construction is partially complete, allocate a display string if we need one
 	if( m_constructDisplayString == nullptr )

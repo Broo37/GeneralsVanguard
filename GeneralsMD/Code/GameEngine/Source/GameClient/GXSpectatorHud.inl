@@ -23,10 +23,15 @@
 **	Player mode ("C"): gatherRows() reads another player's private numbers only when maySeePrivate() allows it.
  */
 
+#include "GameClient/GXBuildClock.h"
 #include "GameClient/GXFactionTheme.h"
+#include "GameClient/GXFactoryPicture.h"
+#include "GameClient/GXFactoryPictureShow.h"
 #include "GameClient/GXIncomeRate.h"
 #include "GameClient/GXOwnLook.h"
 #include "GameClient/GXOwnRowFit.h"
+#include "GameClient/GXPickTypes.h"
+#include "GameClient/GXQueueStrip.h"
 #include "GameClient/GXRankMark.h"
 #include "GameClient/GXSpectatorHud.h"
 #include "GameClient/CampaignManager.h"
@@ -579,6 +584,7 @@ static void loadChords()
 
 static void loadPlayerChords();		// player mode, below
 static void loadPlayerStages();
+static void picksNewMatch();			// GXHudPicks.inl
 
 static void loadMatchState()
 {
@@ -591,6 +597,7 @@ static void loadMatchState()
 	// copy while Options.ini kept it.
 	if (TheRecorder != nullptr && TheRecorder->isPlaybackMode() && TheWritableGlobalData != nullptr)
 		TheWritableGlobalData->m_useCameraInReplay = OptionPreferences().useCameraInReplays();
+	picksNewMatch();
 	loadChords();
 	loadPlayerChords();
 	loadPlayerStages();
@@ -6318,8 +6325,11 @@ static void drawStrikeWarning()
 	putC( note, centre, plate.y + 2 * pad + th( 22 ) + saidH, said != nullptr ? GameMakeColor( 176, 184, 198, 255 ) : white() );
 }
 
+#include "GXHudPicks.inl"
+
 static Bool drawPlayerMode()
 {
+	s_queueTray.w = s_kindBox.w = 0;		// only what this frame draws takes clicks
 	GXRecorder::Timed timed( GXRecorder::SLOT_HUD );
 	drawStrikeWarning();		// before everything: it shows with the bar hidden too
 	drawAttackAlerts();
@@ -6346,6 +6356,8 @@ static Bool drawPlayerMode()
 	drawTrayFrames();
 	if (TheInGameUI->isQuitMenuVisible())
 		return TRUE;
+	drawQueueStrip();
+	drawPickKinds();
 
 	if (soloMap())
 	{
@@ -7488,6 +7500,8 @@ GameMessageDisposition BoardGate::translateGameMessage( const GameMessage *msg )
 	if (t <= GameMessage::MSG_RAW_MOUSE_BEGIN || t >= GameMessage::MSG_RAW_MOUSE_END
 		|| msg->getArgumentCount() < 1 || msg->getArgumentDataType( 0 ) != ARGUMENTDATATYPE_PIXEL)
 		return KEEP_MESSAGE;
+	if ((s_boardRect.w <= 0 || s_picksPress != 0) && picksMouse( msg ))
+		return DESTROY_MESSAGE;		// the queue strip and the unit box (GXHudPicks.inl); an open board lies over them
 	Int button = 0, kind = GATE_FOLLOW;
 	Bool down = FALSE, up = FALSE;
 	switch (t)

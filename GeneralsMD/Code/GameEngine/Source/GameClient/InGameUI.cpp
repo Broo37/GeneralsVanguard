@@ -1849,6 +1849,13 @@ Bool GXFactoryPicturesOn( void )
 	}
 	return s_gxFactoryPicturesOn == 1;
 }
+static Int s_gxBuildBarOn = -1;	// GeneralsX: GXHud.ini BuildBar; -1 = not read yet for this match
+Bool GXBuildBarOn( void )
+{
+	if (s_gxBuildBarOn < 0)
+		s_gxBuildBarOn = gxHudSetting( "BuildBar", 1 ) != 0 ? 1 : 0;
+	return s_gxBuildBarOn == 1;
+}
 // GeneralsX @feature The net stats panel, GXNetStatsHud.inl, included at the end of this file.
 static Bool gxNetStatsOn();
 static Int gxNetStatsCorner();
@@ -3524,6 +3531,7 @@ void InGameUI::reset()
 	GXFactoryPicturesFreeStrings();
 	s_gxSwSettingsRead = FALSE;	// GeneralsX: the next match reads the timer setting again
 	s_gxFactoryPicturesOn = -1;
+	s_gxBuildBarOn = -1;
 	s_gxAimCirclesOn = -1;	// and the aim circles' switch, with nothing left on the ground
 	GXAimCircle::clear( GXAimCircle::state() );
 	gxNetStatsFreeStrings();	// GeneralsX: and the net stats panel's; its settings are read again for the next match

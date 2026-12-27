@@ -51,7 +51,8 @@ inline Spot alertKey( const Spot &options, const Spot &worker, const Spot &beaco
 
 // ---- the pictures -------------------------------------------------------------------------------------------------------
 // On a sheet of 72 x 50. A shape is a polygon, or with n = 0 a circle (x, y, radius). `cut` takes away what is under it.
-enum { SHEET_W = 72, SHEET_H = 50, CORNERS = 14 };
+const float SHEET_W = 72, SHEET_H = 50;
+enum { CORNERS = 14 };
 
 struct Shape
 {

@@ -11,20 +11,12 @@ enum { MOST = 9 };			///< pictures in the box; with more kinds the last place te
 
 struct Grid { int cols, rows; };
 
+/// Two by two, or three by three: as many rows as columns keeps the pictures in the box's own shape, so none is squashed,
+/// and they stay where they are when a kind leaves.
 inline Grid grid( int kinds )
 {
-	Grid g = { 1, 1 };
-	if (kinds > 6)
-		g.cols = g.rows = 3;
-	else if (kinds > 4)
-	{
-		g.cols = 3;
-		g.rows = 2;
-	}
-	else if (kinds > 2)
-		g.cols = g.rows = 2;
-	else if (kinds > 1)
-		g.cols = 2;
+	const int side = kinds > 4 ? 3 : 2;
+	const Grid g = { side, side };
 	return g;
 }
 

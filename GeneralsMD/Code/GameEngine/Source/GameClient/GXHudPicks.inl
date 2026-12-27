@@ -297,7 +297,7 @@ static void drawPickKinds()
 		s_kinds.clear();
 		return;
 	}
-	const Rect in = { hud.x + S( 3 ), hud.y + S( 3 ), hud.w - S( 6 ), hud.h - S( 6 ) };
+	const Rect in = hud;		// all of it: the first unit's portrait and upgrades lie under this
 	fill( in, navyDeep( 255 ) );
 	const Int kinds = (Int)s_kinds.size(), shown = GXPickTypes::shown( kinds );
 	const GXPickTypes::Grid g = GXPickTypes::grid( kinds );

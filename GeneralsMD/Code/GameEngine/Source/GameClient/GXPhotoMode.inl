@@ -622,6 +622,12 @@ Bool gxGunWanted( GXGunView *view )
 /// The gunner's sight: the right button in the tank the player drives. The barrel would stand in the middle of it.
 static Bool gxSightUp() { return gxPlayOn() && GXPhoto::s_drive && GXPhoto::s_closer && GXPhoto::s_back <= 0.0f; }
 
+const Drawable *gxEyesOver()
+{
+	const Object *obj = gxEyesOn() && GXPhoto::s_back <= 0.0f ? GXPhoto::eyesObject() : nullptr;
+	return obj != nullptr && obj->isKindOf( KINDOF_VEHICLE ) && !gxEyesOwnModelAway( obj ) ? obj->getDrawable() : nullptr;
+}
+
 const Drawable *gxEyesHidden()
 {
 	if (!gxEyesOn() || GXPhoto::s_back > 0.0f)

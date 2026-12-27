@@ -119,6 +119,7 @@ static Int s_gxShortcutFirstColumn = 0;		// buttons the first column's layout ho
 static Int s_gxShortcutShown = 0;					// powers on the bar
 static Bool s_gxGridOn = FALSE;						// the player HUD's block, and the lines it stands between
 static Int s_gxGridBottom = 0, s_gxGridTop = 0;
+static std::vector<const void *> s_gxShortcutSeen;	// the block's powers in the order they came: a new one goes on at the end
 static Int s_gxTrayX = 0, s_gxTraySlide = 0, s_gxTraySlideFrom = 0;	// the slide-in animation: how far from its place the bar is
 
 static void gxForgetShortcuts()
@@ -126,6 +127,7 @@ static void gxForgetShortcuts()
 	s_gxShortcutFirstColumn = 0;
 	s_gxShortcutShown = 0;
 	s_gxTraySlide = 0;
+	s_gxShortcutSeen.clear();
 	for( Int i = 0; i < GX_SHORTCUT_SLOTS; ++i )
 	{
 		s_gxShortcutButtons[ i ] = nullptr;
@@ -182,9 +184,21 @@ static void gxPlaceShortcuts( GameWindow *parent, AnimateWindowManager *slide )
 		const Int right = home.x + ( gxInFrame( 0 ) ? s_gxShortcutFrameHome[ 0 ].x : 0 ) + cell.x + cell.w;
 		s_gxTrayX = right - g.w + s_gxTraySlide;
 		gxPlaceAt( parent, s_gxTrayX, s_gxGridBottom - g.h, g.w, g.h );
+		// The buttons are filled in the faction's order, where a new power pushes the later ones on; the block keeps the order
+		// they came in.
+		Int rank[ GX_SHORTCUT_SLOTS ];
+		for( Int i = 0; i < s_gxShortcutShown && s_gxShortcutButtons[ i ]; ++i )
+		{
+			const void *power = GadgetButtonGetData( s_gxShortcutButtons[ i ] );
+			const std::vector<const void *>::iterator at = std::find( s_gxShortcutSeen.begin(), s_gxShortcutSeen.end(), power );
+			rank[ i ] = (Int)( at - s_gxShortcutSeen.begin() );
+			if( at == s_gxShortcutSeen.end() )
+				s_gxShortcutSeen.push_back( power );
+		}
 		for( Int i = 0; i < s_gxShortcutShown && s_gxShortcutButtons[ i ] && s_gxShortcutFrames[ i ]; ++i )
 		{
-			const Int cx = GXPowersGrid::cellX( g, i ), cy = GXPowersGrid::cellY( g, i );
+			const Int spot = GXPowersGrid::place( rank, s_gxShortcutShown, i );
+			const Int cx = GXPowersGrid::cellX( g, spot ), cy = GXPowersGrid::cellY( g, spot );
 			gxPlaceAt( s_gxShortcutFrames[ i ], cx, cy, cell.w, cell.h );
 			gxPlaceAt( s_gxShortcutButtons[ i ], gxInFrame( i ) ? 0 : cx, gxInFrame( i ) ? 0 : cy, cell.w, cell.h );
 		}

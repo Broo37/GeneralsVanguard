@@ -29,8 +29,18 @@ inline Grid grid( int count, int cellW, int cellH, int gap, int room )
 	return g;
 }
 
-/// Where button `i` stands inside the block: 0 in the corner at the bottom right, then to the left, then the next row up. A
-/// new power goes on at the end, so the ones that are there stay where the hand knows them.
+/// The place of button `i` of `count`, when rank[] tells which came first: a new power goes on at the end, so the ones that
+/// are there stay where the hand knows them. Two of the same rank keep their own order.
+inline int place( const int *rank, int count, int i )
+{
+	int p = 0;
+	for (int k = 0; k < count; ++k)
+		if (rank[k] < rank[i] || ( rank[k] == rank[i] && k < i ))
+			++p;
+	return p;
+}
+
+/// Where place `i` is inside the block: 0 in the corner at the bottom right, then to the left, then the next row up.
 inline int cellX( const Grid &g, int i ) { return g.w - g.cellW - ( i % g.cols ) * ( g.cellW + g.gap ); }
 inline int cellY( const Grid &g, int i ) { return g.h - g.cellH - ( i / g.cols ) * ( g.cellH + g.gap ); }
 

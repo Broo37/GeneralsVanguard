@@ -58,6 +58,12 @@ int main()
 	{ float l = LENS; for (int i = 0; i < 120; ++i) { ease( l, LENS_CLOSER, 1.0f / 60 ); CHECK( l >= LENS_CLOSER ); } CHECK( about( l, LENS_CLOSER ) ); }
 	{ float l = LENS; ease( l, LENS_CLOSER, 0.1f ); CHECK( l < LENS && l > LENS_CLOSER ); }
 
+	// something wide in front of the eyes: to both sides alike, one row is level, a barrel or two is not wide
+	CHECK( about( wayTurn( 0 ), -wayTurn( WAY_COLUMNS - 1 ) ) && about( wayTurn( WAY_COLUMNS / 2 ), 0 ) );
+	CHECK( wayTilt( 0 ) < wayTilt( 1 ) && about( wayTilt( 2 ), 0 ) && wayTilt( WAY_ROWS - 1 ) > 0 );
+	CHECK( !wideInTheWay( 0 ) && !wideInTheWay( 3 ) && wideInTheWay( 4 ) && wideInTheWay( WAY_COLUMNS ) );
+	{ float rise = 0; int steps = 0; while (riseOn( rise )) ++steps; CHECK( steps == 7 && about( rise, RISE_MOST ) && !riseOn( rise ) && about( rise, RISE_MOST ) ); }
+
 	std::printf( s_failed ? "%d FAILED\n" : "all passed\n", s_failed );
 	return s_failed ? 1 : 0;
 }

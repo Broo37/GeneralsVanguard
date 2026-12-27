@@ -625,6 +625,17 @@ static Bool picksUnder( Int x, Int y, ObjectID *at, const void **what, const Que
 	return FALSE;
 }
 
+/// The mouse is on one of these: the battlefield behind it says nothing (its text would lie over the pictures).
+static void picksHush()
+{
+	const MouseIO *m = TheMouse != nullptr ? TheMouse->getMouseStatus() : nullptr;
+	ObjectID at;
+	const void *what;
+	const QueueCell *cell;
+	if (m != nullptr && picksUnder( m->pos.x, m->pos.y, &at, &what, &cell ))
+		TheMouse->setCursorTooltip( UnicodeString::TheEmptyString );
+}
+
 /// The mouse on the strip and on the kinds. It is asked in BoardGate, ahead of the game's own windows: the unit box is one.
 /// A button that goes down here is ours until it comes up. TRUE = the message is ours and goes no further.
 static Bool picksMouse( const GameMessage *msg )

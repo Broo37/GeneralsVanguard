@@ -40,14 +40,15 @@ inline Spot columnKey( const Spot &panel, int i, int keyW, int keyH, int pitch, 
 	return k;
 }
 
-/// The "!": the free place under the idle worker's button, one step below it, if it ends before the beacon's button begins.
-inline Spot alertKey( const Spot &options, const Spot &worker, const Spot &beacon )
+/// The "!" stands where the beacon's button does. Only a match against people has a beacon: there it keeps its place.
+inline Spot alertKey( const Spot &beacon, bool beaconShown )
 {
-	Spot k = { worker.x, worker.y + ( worker.y - options.y ), worker.w, worker.h };
-	if (options.w <= 0 || worker.w <= 0 || worker.y - options.y < worker.h || ( beacon.w > 0 && k.y + k.h > beacon.y ))
-		k.w = 0;
-	return k;
+	const Spot none = { 0, 0, 0, 0 };
+	return beaconShown || beacon.h <= 0 ? none : beacon;
 }
+
+/// Left edge of a help card `w` wide for something at `x`: it ends before `limit`.
+inline int cardX( int x, int w, int limit ) { const int most = limit - w; return most < 0 ? 0 : x < most ? x : most; }
 
 // ---- the pictures -------------------------------------------------------------------------------------------------------
 // On a sheet of 72 x 50. A shape is a polygon, or with n = 0 a circle (x, y, radius). `cut` takes away what is under it.

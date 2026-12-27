@@ -6405,6 +6405,8 @@ static Bool drawPlayerMode()
 	drawQueueStrip();
 	drawPickKinds();
 	drawSelectKeys();
+	s_inputLive = TRUE;		// from here on the frame always ends with it
+	picksHush();
 
 	if (soloMap())
 	{

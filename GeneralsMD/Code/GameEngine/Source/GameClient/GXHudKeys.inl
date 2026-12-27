@@ -53,11 +53,12 @@ static void keysNewMatch()
 	s_keysOn = s_alertOn = -1;
 }
 
-/// Soldiers or vehicles for the buttons: what the select-all key takes, without builders, supply trucks and drones.
+/// Soldiers or vehicles for the buttons: what the select-all key takes, without builders, supply trucks and the drones that
+/// follow a vehicle (they take no orders).
 static Bool keyKind( const Object *obj, Int key )
 {
 	if (obj->isKindOf( KINDOF_DOZER ) || obj->isKindOf( KINDOF_HARVESTER ) || obj->isKindOf( KINDOF_IGNORES_SELECT_ALL )
-		|| obj->isKindOf( KINDOF_IGNORED_IN_GUI ) || obj->isKindOf( KINDOF_DRONE ))
+		|| obj->isKindOf( KINDOF_IGNORED_IN_GUI ) || obj->isKindOf( KINDOF_NO_SELECT ))
 		return FALSE;
 	switch (key)
 	{
@@ -174,7 +175,7 @@ static UnicodeString keyHint( GameMessage::Type meta )
 	return text;
 }
 
-static void drawKeyTip( Int key, const Rect &at, Int above )
+static void drawKeyTip( Int key, const Rect &at, Int above, Int limit )
 {
 	static const wchar_t *const names[GXSelectKeys::KEYS] = { L"Whole army", L"Soldiers", L"Tanks and vehicles", L"Aircraft", L"Last alert" };
 	static const wchar_t *const hows[GXSelectKeys::KEYS] = {
@@ -204,7 +205,7 @@ static void drawKeyTip( Int key, const Rect &at, Int above )
 	Rect tip;
 	tip.w = max( tw( name ), tw( how ) ) + 2 * pad;
 	tip.h = th( 14 ) + th( 11 ) + S( 3 ) + 2 * S( 5 );
-	tip.x = max( 0, min( at.x, (Int)TheDisplay->getWidth() - tip.w - S( 4 ) ) );
+	tip.x = GXSelectKeys::cardX( at.x, tip.w, limit );
 	tip.y = above - tip.h - S( 5 );
 	fill( tip, GameMakeColor( 10, 22, 44, 240 ) );
 	box( tip, steel() );
@@ -230,7 +231,7 @@ static void drawSelectKeys()
 		s_alertOn = gxHudSetting( "AlertKey", 1 ) != 0 ? 1 : 0;
 	}
 	const Rect cw = screenRect( barChild( BW_COMMAND ) ), up = screenRect( barChild( BW_UPGRADES ) );
-	const GXSelectKeys::Spot options = keySpot( BW_OPTIONS ), worker = keySpot( BW_WORKER ), beacon = keySpot( BW_BEACON );
+	const GXSelectKeys::Spot options = keySpot( BW_OPTIONS ), worker = keySpot( BW_WORKER );
 	if ((s_keysOn == 0 && s_alertOn == 0) || cw.w <= 0 || options.w <= 0 || worker.w <= 0)
 		return;
 
@@ -239,6 +240,7 @@ static void drawSelectKeys()
 	const GXFactionTheme::Rgb glass = GXFactionTheme::glass( faction );
 	const GXSelectKeys::Rgb plain = { 10, 26, 54 }, tint = { glass.r, glass.g, glass.b };
 	const GXSelectKeys::Rgb under = faction != GXFactionTheme::FACTION_NONE ? GXSelectKeys::mix( plain, tint, 150, 255 ) : plain;
+	const Int limit = (up.w > 0 ? up.x : (Int)TheDisplay->getWidth()) - S( 6 );		// the unit panel begins here
 	Int hot = -1;
 
 	if (s_keysOn != 0)
@@ -246,8 +248,7 @@ static void drawSelectKeys()
 		keysGather( FALSE );
 		const Int pitch = worker.y - options.y, pad = max( 4, S( 8 ) );
 		const GXSelectKeys::Spot command = { cw.x, cw.y, cw.w, cw.h };
-		const GXSelectKeys::Spot panel = GXSelectKeys::column( command, options.y, options.w, options.h, pitch, pad,
-			(up.w > 0 ? up.x : (Int)TheDisplay->getWidth()) - S( 6 ) );
+		const GXSelectKeys::Spot panel = GXSelectKeys::column( command, options.y, options.w, options.h, pitch, pad, limit );
 		if (panel.w > 0)
 		{
 			s_keyPanel = Rect{ panel.x, panel.y, panel.w, panel.h };
@@ -283,7 +284,8 @@ static void drawSelectKeys()
 	}
 	if (s_alertOn != 0)
 	{
-		const GXSelectKeys::Spot at = GXSelectKeys::alertKey( options, worker, beacon );
+		GameWindow *beacon = barChild( BW_BEACON );
+		const GXSelectKeys::Spot at = GXSelectKeys::alertKey( keySpot( BW_BEACON ), beacon != nullptr && !beacon->winIsHidden() );
 		if (at.w > 0)
 		{
 			SelectKey &k = s_keys[GXSelectKeys::ALERT];
@@ -308,7 +310,7 @@ static void drawSelectKeys()
 	if (hot >= 0 && !modalUp())
 	{
 		const Rect row = ownRowRect( cw, screenRect( barChild( BW_MONEY ) ) );
-		drawKeyTip( hot, s_keys[hot].r, hot == GXSelectKeys::ALERT ? min( row.y, cw.y ) : s_keyPanel.y );
+		drawKeyTip( hot, s_keys[hot].r, min( row.y, cw.y ), limit );
 	}
 	s_keysDrawnMs = timeGetTime();
 }
@@ -338,6 +340,7 @@ static void keyEveryone( Int key, Bool wholeMap )
 	never.set( KINDOF_DOZER );
 	never.set( KINDOF_HARVESTER );
 	never.set( KINDOF_IGNORES_SELECT_ALL );
+	never.set( KINDOF_NO_SELECT );
 	if (key == GXSelectKeys::SOLDIERS)
 		need.set( KINDOF_INFANTRY );
 	else if (key == GXSelectKeys::VEHICLES)

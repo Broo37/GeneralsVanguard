@@ -1185,7 +1185,8 @@ static Bool s_gxPhotoMouse = FALSE;				// the pointer rests where the last step 
 static Int s_gxPhotoMouseX = 0, s_gxPhotoMouseY = 0;
 static Real s_gxEyesFollowed = 0.0f;			// the heading of the unit the picture is at (GXEyesRule.h)
 static Real s_gxEyesRise = 0.0f, s_gxEyesRiseTo = 0.0f;	// how far the eyes went up to look over the unit's own model
-static Int s_gxEyesRow = 0;
+static Real s_gxEyesClear = 0.0f;
+static Int s_gxEyesCheck = 0;
 
 static double gxPhotoNow()
 {
@@ -1248,61 +1249,80 @@ static void gxPlayPoint(Real back)
 #endif
 
 #if RTS_ZEROHOUR
-/// Does this row of lines from `eye` meet the vehicle's own model nearly all along? As it was drawn last.
-static Bool gxEyesRowMeets(const Drawable *own, const Coord3D &eye, Int row)
+/// Does a line from `from` meet the vehicle's own model? As it was drawn last.
+static Bool gxEyesMeets(const Drawable *own, const Vector3 &from, const Vector3 &dir)
 {
+	for (DrawModule **module = const_cast<Drawable *>(own)->getDrawModulesNonDirty(); module != nullptr && *module != nullptr; ++module)
+	{
+		ObjectDrawInterface *draw = (*module)->getObjectDrawInterface();
+		RenderObjClass *model = draw != nullptr ? ((W3DModelDraw *)draw)->getRenderObject() : nullptr;
+		if (model == nullptr)
+			continue;
+		LineSegClass line;
+		line.Set(from, from + dir * GXEyesRule::WAY_FAR);
+		CastResultStruct result;
+		RayCollisionTestClass ray(line, &result, COLL_TYPE_ALL, true, false);		// not a muzzle flash or a lamp's beam
+		if (model->Cast_Ray(ray))
+			return TRUE;
+	}
+	return FALSE;
+}
+
+/// One check of GXEyesRule.h: a row of lines ahead of the vehicle, or the middle of the picture.
+static Bool gxEyesInTheWay(const Drawable *own, const Coord3D &eye, Real rise, Int check)
+{
+	const Vector3 from(eye.x, eye.y, eye.z + rise);
+	if (check >= GXEyesRule::WAY_ROWS)
+	{
+		GXPhotoRule::Pose look = s_gxPhoto;
+		if (look.tilt < GXEyesRule::WAY_LOWEST)
+			look.tilt = GXEyesRule::WAY_LOWEST;
+		Real dir[3];
+		GXPhotoRule::forwardOf(look, dir);
+		return gxEyesMeets(own, from, Vector3(dir[0], dir[1], dir[2]));
+	}
 	Matrix3D drawn;
 	own->getDrawnBase(drawn);
-	const Real yaw = s_gxPhoto.heading - drawn.Get_Z_Rotation(), tilt = GXEyesRule::wayTilt(row);
-	const Vector3 from(eye.x, eye.y, eye.z);
+	const Real yaw = s_gxPhoto.heading - drawn.Get_Z_Rotation(), tilt = GXEyesRule::wayTilt(check);
 	Int met = 0;
 	for (Int column = 0; column < GXEyesRule::WAY_COLUMNS; ++column)
 	{
 		const Real turned = yaw + GXEyesRule::wayTurn(column);
-		const Vector3 dir = drawn.Rotate_Vector(Vector3(cosf(tilt) * cosf(turned), cosf(tilt) * sinf(turned), sinf(tilt)));
-		Bool hit = FALSE;
-		for (DrawModule **module = const_cast<Drawable *>(own)->getDrawModulesNonDirty(); !hit && module != nullptr && *module != nullptr; ++module)
-		{
-			ObjectDrawInterface *draw = (*module)->getObjectDrawInterface();
-			RenderObjClass *model = draw != nullptr ? ((W3DModelDraw *)draw)->getRenderObject() : nullptr;
-			if (model == nullptr)
-				continue;
-			LineSegClass line;
-			line.Set(from, from + dir * GXEyesRule::WAY_FAR);
-			CastResultStruct result;
-			RayCollisionTestClass ray(line, &result, COLL_TYPE_ALL, true, false);		// not a muzzle flash or a lamp's beam
-			hit = model->Cast_Ray(ray);
-		}
-		met += hit ? 1 : 0;
+		if (gxEyesMeets(own, from, drawn.Rotate_Vector(Vector3(cosf(tilt) * cosf(turned), cosf(tilt) * sinf(turned), sinf(tilt)))))
+			++met;
 	}
 	return GXEyesRule::wideInTheWay(met);
 }
 
-/// The eyes go up until nothing wide of the vehicle itself is in front of them, and stay there: a gun may swing back.
+/// The eyes go up until the vehicle's own model is out of the way, and down again when it has been for a while.
 static void gxEyesLookOver(Coord3D &eye, Bool other, Real seconds)
 {
 	if (other)
-		s_gxEyesRise = s_gxEyesRiseTo = 0.0f;
+		s_gxEyesRise = s_gxEyesRiseTo = s_gxEyesClear = 0.0f;
 	const Drawable *own = gxEyesOver();
 	if (own == nullptr)
 		return;
 	const Real was = s_gxEyesRiseTo;
-	Coord3D from = eye;
-	for (Int looked = 0; looked < (other ? GXEyesRule::WAY_ROWS : 1); )		// one row a picture is enough later on
+	for (Int clear = 0; clear < (other ? GXEyesRule::WAY_CHECKS : 1); )		// one check a picture is enough later on
 	{
-		from.z = eye.z + s_gxEyesRiseTo;
-		s_gxEyesRow = (s_gxEyesRow + 1) % GXEyesRule::WAY_ROWS;
-		if (!gxEyesRowMeets(own, from, s_gxEyesRow))
-			++looked;
+		s_gxEyesCheck = (s_gxEyesCheck + 1) % GXEyesRule::WAY_CHECKS;
+		if (!gxEyesInTheWay(own, eye, s_gxEyesRiseTo, s_gxEyesCheck))
+			++clear;
 		else if (GXEyesRule::riseOn(s_gxEyesRiseTo))
-			looked = 0;
+			clear = 0;
 		else
 			break;
 	}
 	if (s_gxEyesRiseTo != was)
-		fprintf(stderr, "[GXEYES] %.0f higher, over its own model\n", s_gxEyesRiseTo);
+		s_gxEyesClear = 0.0f;
+	else if (s_gxEyesRiseTo > 0.0f)
+		GXEyesRule::comeDown(s_gxEyesRiseTo, s_gxEyesClear, gxEyesInTheWay(own, eye, s_gxEyesRiseTo - GXEyesRule::RISE_STEP, s_gxEyesCheck) != FALSE, seconds);
 	if (other)
+	{
 		s_gxEyesRise = s_gxEyesRiseTo;
+		if (s_gxEyesRise > 0.0f)
+			fprintf(stderr, "[GXEYES] %.0f higher, over its own model\n", s_gxEyesRise);
+	}
 	else
 		s_gxEyesRise += (s_gxEyesRiseTo - s_gxEyesRise) * GXEyesRule::eased(seconds, GXEyesRule::RISE_EASE);
 	eye.z += s_gxEyesRise;

@@ -167,7 +167,7 @@ static void open()
 		return;
 
 	// 800 x 600, as the screens of the game are drawn up: exactly over the Options screen, a page of its own
-	enum { LEFT = 135, UP = 19, W = 515, H = 566, EDGE = 20, SPLIT = 268, FIRST = 62, HEADS = 134, TOP = 162, ROW = 30 };
+	enum { LEFT = 135, UP = 19, W = 515, H = 566, EDGE = 20, SPLIT = 268, FIRST = 62, HEADS = 134, TOP = 162, ROW = 30, TANKS = 440 };
 	Int px = 0, py = 0, pw = 0, ph = 0;
 	CodeGuiMapAuthoredRect( LEFT, UP, LEFT + W, UP + H, &px, &py, &pw, &ph );
 	const auto sx = [pw]( Int v ) { return v * pw / W; };
@@ -193,7 +193,8 @@ static void open()
 		L"Select a unit and press Ctrl+E: you see what it sees. Esc brings you back." );
 	words( box, idOf( "Head", 0 ), sx( EDGE ), sy( HEADS ), sx( SPLIT - EDGE - 10 ), sy( 22 ), L"SOLDIER" );
 	words( box, idOf( "Head", 1 ), sx( SPLIT ), sy( HEADS ), sx( W - EDGE - SPLIT ), sy( 22 ), L"PICTURE AND MOUSE" );
-	for (const Int y : { 46, (Int)HEADS - 8, (Int)HEADS + 23 })
+	words( box, idOf( "Head", 2 ), sx( EDGE ), sy( TANKS ), sx( SPLIT - EDGE - 10 ), sy( 22 ), L"TANKS AND CARS" );
+	for (const Int y : { 46, (Int)HEADS - 8, (Int)HEADS + 23, (Int)TANKS - 4, (Int)TANKS + 23 })
 		if (GameWindow *line = CodeGuiPanel( s_panel, 0, sy( y ), pw, 1, nullptr, idOf( "Line", y ) ))
 		{
 			line->winSetEnabledColor( 0, edge );
@@ -207,9 +208,10 @@ static void open()
 	{
 		if (i == RIGHT_COLUMN || i == ON + 1)
 			line = 0;
-		const Bool right = i >= RIGHT_COLUMN;
-		const Int x = sx( right ? SPLIT : EDGE ), w = sx( W - SPLIT - EDGE );
-		const Int y = sy( i == ON ? (Int)FIRST : TOP + line * ROW );
+		const Bool right = i >= RIGHT_COLUMN, tank = i >= TANK_LINE;
+		const Int third = (W - 2 * EDGE) / 3;
+		const Int x = sx( tank ? EDGE + (i - TANK_LINE) * third : right ? (Int)SPLIT : (Int)EDGE ), w = sx( tank ? third - 6 : W - SPLIT - EDGE );
+		const Int y = sy( i == ON ? (Int)FIRST : tank ? TANKS + 27 : TOP + line * ROW );
 		if (isBox( i ))
 			s_rows[i] = CodeGuiCheckboxLikeUnder( box, s_panel, idOf( "Box", i ), x, y, i == ON ? sx( W - 2 * EDGE ) : w, rowH, ROWS[i].label, ROWS[i].tip );
 		else
@@ -248,7 +250,7 @@ static void addButton()
 	options->winGetScreenPosition( &ox, &oy );
 	x = right + lw - w;
 	s_open = CodeGuiButtonLike( like, options, idOf( "Open", 0 ), x - ox, y - oy, w, h, L"FIRST PERSON",
-		L"See through your units' eyes, play your soldiers: all its settings." );
+		L"See through your units' eyes, play your soldiers, drive your tanks: all its settings." );
 	if (s_open != nullptr)
 		CodeGuiFitTextWidth( s_open, w - w / 8 );
 }

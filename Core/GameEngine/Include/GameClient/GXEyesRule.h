@@ -34,6 +34,15 @@ inline float stepBack( float back, float notches )
 	return back > FARTHEST_BACK ? FARTHEST_BACK : back;
 }
 
+/// Where the wheel would come to rest behind a tank this long.
+inline float behindTank( float half )
+{
+	float back = FIRST_STEP_BACK;
+	while (back < half * 5.0f)
+		back *= STEP_BACK;
+	return back;
+}
+
 /// The unit turned: the picture turns along, what the mouse added stays. `followed` is the unit's heading the picture is at.
 inline void turnAlong( GXPhotoRule::Pose &p, float &followed, float unitHeading, float seconds )
 {

@@ -2,14 +2,16 @@
 // GeneralsX @feature Play a soldier, the simulation's half, see GXPlaySoldier.h. Included by GameLogic.cpp (a new .cpp would
 // have to be listed in GameEngine/CMakeLists.txt). Walking, sliding, jumping and climbing are after woshibide's
 // FirstPersonMovement.cpp (GPL-3.0); speed, shooting and the way out of a blocked cell are own code.
-// One soldier at a time. Not saved: the mode ends before the menu can save.
+// One soldier or tank at a time (the tank's own part is GXDriveTank.inl). Not saved: the mode ends before the menu can save.
 
 #include <algorithm>
 
 #include "Common/Recorder.h"
+#include "GameLogic/GXDriveRule.h"
 #include "GameLogic/GXFootRule.h"
 #include "GameLogic/GXPlaySoldier.h"
 #include "GameLogic/Module/PhysicsUpdate.h"
+#include "GameLogic/TurretAI.h"
 
 namespace GXFoot
 {
@@ -32,8 +34,23 @@ struct State
 	Int climb = 0;										///< the step of a climb, 0 = none
 	Coord3D climbFrom = { 0.0f, 0.0f, 0.0f }, climbTo = { 0.0f, 0.0f, 0.0f };
 	Real climbOver = 0.0f;
+
+	// a tank only
+	Bool drives = FALSE;
+	Real speed = 0.0f, turn = 0.0f;		///< a tick, back and right are below 0
+	Real across = 0.0f;								///< how far the last tick moved it
+	Coord3D at = { 0.0f, 0.0f, 0.0f };	///< where that left it
+	Bool turretWas[MAX_TURRETS] = {};	///< it had its own will before the player took it
+	Bool onTarget = FALSE;						///< the barrel points where the player does
+	Bool face = FALSE;								///< no turret and the trigger held: the hull turns to the spot
+	Real faceOff = 0.0f;
+	AudioHandle engine = AHSV_NoSound;
 };
 static State s;
+
+static void stopEngine( Object *unit );
+static void takeTurrets( Object *unit );
+static void giveTurrets( Object *unit );
 
 static Bool rightKindOfMatch()
 {
@@ -213,7 +230,8 @@ static void shoot( Object *unit )
 		weapon = unit->getCurrentWeapon();
 	}
 	can = can && weapon != nullptr
-		&& (victim != nullptr ? weapon->isWithinAttackRange( unit, victim ) : weapon->isWithinAttackRange( unit, &s.spot ));
+		&& (victim != nullptr ? weapon->isWithinAttackRange( unit, victim ) : weapon->isWithinAttackRange( unit, &s.spot ))
+		&& (!s.drives || s.onTarget);
 	if (!can)
 	{
 		if (now > s.lastShot + LOGICFRAMES_PER_SECOND / 2 || (weapon != nullptr && weapon->getStatus() == PRE_ATTACK))
@@ -335,6 +353,13 @@ static void walk( Object *unit )
 	ai->setFinalPosition( &at );		// no drift back to where its last order ended
 }
 
+}  // namespace GXFoot
+
+#include "GXDriveTank.inl"
+
+namespace GXFoot
+{
+
 static void letGo()
 {
 	Object *unit = s.unit != INVALID_ID ? TheGameLogic->findObjectByID( s.unit ) : nullptr;
@@ -343,6 +368,11 @@ static void letGo()
 		endShooting( unit );
 		if (s.moving)
 			unit->clearModelConditionState( MODELCONDITION_MOVING );
+		if (s.drives)
+		{
+			stopEngine( unit );
+			giveTurrets( unit );
+		}
 		if (!unit->isEffectivelyDead() && unit->getContainedBy() == nullptr)
 		{
 			if (s.climb != 0)
@@ -369,11 +399,14 @@ static void letGo()
 
 Bool gxFootCan( const Object *unit, const Player *owner )
 {
-	return unit != nullptr && owner != nullptr && unit->getControllingPlayer() == owner && unit->isKindOf( KINDOF_INFANTRY )
+	return unit != nullptr && owner != nullptr && unit->getControllingPlayer() == owner
+		&& (unit->isKindOf( KINDOF_INFANTRY ) || GXFoot::canDrive( unit ))
 		&& !unit->isKindOf( KINDOF_MOB_NEXUS ) && !unit->isKindOf( KINDOF_IGNORED_IN_GUI ) && !unit->isKindOf( KINDOF_IMMOBILE )
 		&& !unit->isEffectivelyDead() && !unit->isDestroyed() && unit->getContainedBy() == nullptr
 		&& unit->getAIUpdateInterface() != nullptr && unit->getAIUpdateInterface()->isDoingGroundMovement();
 }
+
+Bool gxFootDrives( const Object *unit ) { return unit != nullptr && !unit->isKindOf( KINDOF_INFANTRY ); }
 
 Bool gxFootControls( ObjectID unit ) { return unit != INVALID_ID && unit == GXFoot::s.unit; }
 
@@ -388,6 +421,7 @@ void gxFootOrder( const GameMessage *msg, const Player *sender )
 	const ObjectID id = msg->getArgument( 0 )->objectID;
 	const Int buttons = msg->getArgument( 1 )->integer;
 	const Real yaw = msg->getArgument( 2 )->real;
+	const Coord3D spot = msg->getArgument( 4 )->location;
 	if (!(buttons & GXFootRule::ON))
 	{
 		if (id == s.unit && sender == s.owner)
@@ -395,7 +429,8 @@ void gxFootOrder( const GameMessage *msg, const Player *sender )
 		return;
 	}
 	Object *unit = TheGameLogic->findObjectByID( id );
-	if (!rightKindOfMatch() || !(yaw >= -7.0f && yaw <= 7.0f) || !gxFootCan( unit, sender ))
+	if (!rightKindOfMatch() || !(yaw >= -7.0f && yaw <= 7.0f) || !gxFootCan( unit, sender )
+		|| !(fabsf( spot.x ) < 1.0e6f && fabsf( spot.y ) < 1.0e6f && fabsf( spot.z ) < 1.0e6f))
 		return;
 	if (id != s.unit)
 	{
@@ -405,6 +440,12 @@ void gxFootOrder( const GameMessage *msg, const Player *sender )
 		unit->getAIUpdateInterface()->aiIdle( CMD_FROM_PLAYER );
 		if (unit->getPhysics() != nullptr)
 			unit->getPhysics()->scrubVelocity2D( 0.0f );
+		s.drives = gxFootDrives( unit );
+		if (s.drives)
+		{
+			s.at = *unit->getPosition();
+			takeTurrets( unit );
+		}
 		fprintf( stderr, "[GXFOOT] unit %u played, frame %u\n", (unsigned)id, TheGameLogic->getFrame() );
 	}
 	if ((buttons & GXFootRule::JUMP) && !(s.buttons & GXFootRule::JUMP))
@@ -412,7 +453,7 @@ void gxFootOrder( const GameMessage *msg, const Player *sender )
 	s.buttons = buttons;
 	s.yaw = yaw;
 	s.target = msg->getArgument( 3 )->objectID;
-	s.spot = msg->getArgument( 4 )->location;
+	s.spot = spot;
 }
 
 void gxFootUpdate()
@@ -432,11 +473,19 @@ void gxFootUpdate()
 		endShooting( unit );
 		s.vx = s.vy = s.vz = s.air = 0.0f;
 		s.climb = 0;
+		s.speed = s.turn = s.across = 0.0f;
+		s.at = *unit->getPosition();
 		return;
 	}
 	if (!unit->getAIUpdateInterface()->isIdle())
 		unit->getAIUpdateInterface()->aiIdle( CMD_FROM_PLAYER );		// a script or a crate called it
-	walk( unit );
+	if (s.drives)
+	{
+		drive( unit );
+		aim( unit );
+	}
+	else
+		walk( unit );
 	shoot( unit );
 }
 

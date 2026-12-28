@@ -28,6 +28,7 @@
 #include "GameClient/GXBuildTabsHooks.h"
 #include "GameClient/GXFactionTheme.h"
 #include "GameClient/GXFactoryPicture.h"
+#include "GameClient/GXRankRing.h"
 #include "GameClient/GXFactoryPictureShow.h"
 #include "GameClient/GXIncomeRate.h"
 #include "GameClient/GXOwnLook.h"
@@ -3306,7 +3307,7 @@ static void drawDisplayPanel()
 //   * the retail radar WINDOW is resized to the map's shape (fitRadar), so clicks, orders and pings still work;
 //   * the players bar folds into its tab (Alt+P or click); an economy line and a player Tab board are added.
 enum { BW_COMMAND, BW_MONEY, BW_UPGRADES, BW_GENERAL, BW_RADAR, BW_RADARBLOCK, BW_POWER, BW_RIGHTHUD,
-	BW_OPTIONS, BW_WORKER, BW_BEACON, BW_COUNT };
+	BW_OPTIONS, BW_WORKER, BW_BEACON, BW_GAUGE, BW_GAUGEFACE, BW_COUNT };
 static GameWindow *s_bw[BW_COUNT];
 static Bool s_bwLooked[BW_COUNT];
 static GXSpectatorHud::GeneralPoint s_gen;	///< the General's button pulse state (trackGeneralPoint)
@@ -3362,7 +3363,8 @@ static GameWindow *barChild( Int i )
 	static const char *const names[BW_COUNT] = { "ControlBar.wnd:CommandWindow", "ControlBar.wnd:MoneyDisplay",
 		"ControlBar.wnd:ControlBarProBlockInputUpgrades", "ControlBar.wnd:ButtonGeneral", "ControlBar.wnd:LeftHUD",
 		"ControlBar.wnd:ControlBarProBlockInputRadar", "ControlBar.wnd:PowerWindow", "ControlBar.wnd:RightHUD",
-		"ControlBar.wnd:ButtonOptions", "ControlBar.wnd:ButtonIdleWorker", "ControlBar.wnd:ButtonPlaceBeacon" };
+		"ControlBar.wnd:ButtonOptions", "ControlBar.wnd:ButtonIdleWorker", "ControlBar.wnd:ButtonPlaceBeacon",
+		"ControlBar.wnd:GeneralsExp", "ControlBar.wnd:ExpBarForeground" };
 	if (!s_bwLooked[i] && barWindow() != nullptr)
 	{
 		s_bw[i] = findChild( s_barWindow, names[i] );
@@ -3636,6 +3638,7 @@ static void applyChrome( Bool on )
 		dumpedAt = now;
 }
 
+static Int s_ringOn = -1;		///< GXHud.ini "RankRing", -1 = not read yet for this match
 static Int s_powersOn = -1;		///< GXHud.ini "PowersGrid", -1 = not read yet for this match
 
 /// The General's powers as a block over the unit box, standing on the General's button (GameClient/GXPowersGrid.h).
@@ -3653,6 +3656,59 @@ static void placePowers( Bool skin )
 	const Rect general = screenRect( g );
 	const Bool onIt = g != nullptr && !g->winIsHidden() && general.h > 0 && general.y < hud.y;
 	GXPowersGridAt( true, (onIt ? general.y : hud.y - S( 14 )) - S( 8 ), TheDisplay->getHeight() * 2 / 5 );
+}
+
+static Bool rankRingOn();		// with the economy row's pictures, below
+
+/// The unit box and its panel, moved for as long as the ring in the economy row stands in for the promotion gauge.
+struct MovedWindow { Rect home, set; };		///< its own rect / what we set, parent-relative (set.w 0 = untouched), as with the radar
+static MovedWindow s_unitBox = { { 0, 0, 0, 0 }, { 0, 0, 0, 0 } }, s_unitPanel = { { 0, 0, 0, 0 }, { 0, 0, 0, 0 } };
+static Bool s_gaugeHidden = FALSE;
+
+/// `left` is taken off the window's left side, `by` moves the whole of it to the right.
+static void moveWindow( GameWindow *w, MovedWindow &m, Int by, Int left )
+{
+	const Rect now = localRect( w );
+	if (m.set.w == 0 || !sameRect( now, m.set ))
+		m.home = now;		// first look, or the bar laid itself out again
+	m.set = Rect{ m.home.x + by + left, m.home.y, m.home.w - left, m.home.h };
+	if (!sameRect( now, m.set ))
+		setLocalRect( w, m.set );
+}
+
+static void moveBack( GameWindow *w, MovedWindow &m )
+{
+	if (w != nullptr && m.set.w > 0 && sameRect( localRect( w ), m.set ))
+		setLocalRect( w, m.home );
+	m.set.w = 0;
+}
+
+/// The green promotion gauge at the right edge says what the ring round the medal says (drawOwnStripIcons): it goes, the unit box
+/// slides into its place and the panel under both gets that much narrower. GXHud.ini "RankRing = 0" keeps the gauge.
+static void placeUnitBox( Bool skin )
+{
+	GameWindow *box_ = barChild( BW_RIGHTHUD ), *panel = barChild( BW_UPGRADES ), *gauge = barChild( BW_GAUGE ), *face = barChild( BW_GAUGEFACE );
+	const Bool on = skin && box_ != nullptr && panel != nullptr && gauge != nullptr && face != nullptr && rankRingOn();
+	if (!on)
+	{
+		moveBack( box_, s_unitBox );
+		moveBack( panel, s_unitPanel );
+		if (s_gaugeHidden && gauge != nullptr && face != nullptr)
+		{
+			gauge->winHide( FALSE );
+			face->winHide( FALSE );
+		}
+		s_gaugeHidden = FALSE;
+		return;
+	}
+	const Rect home = s_unitBox.set.w > 0 && sameRect( localRect( box_ ), s_unitBox.set ) ? s_unitBox.home : localRect( box_ );
+	const Rect g = localRect( face );
+	const Int by = GXRankRing::slide( home.x + home.w, g.x, g.x + g.w );
+	moveWindow( box_, s_unitBox, by, 0 );
+	moveWindow( panel, s_unitPanel, 0, by );
+	gauge->winHide( TRUE );
+	face->winHide( TRUE );
+	s_gaugeHidden = TRUE;
 }
 
 /// The bar's look for THIS frame's repaint (set before the windows paint): skin = the GeneralsX panels (no art, the radar
@@ -3676,6 +3732,7 @@ static void applyLook( Bool skin )
 	fitRadarWindow( rw, movie ? RADAR_HOME : skin ? RADAR_CORNER : hug ? RADAR_CENTRED : RADAR_HOME );
 	legacyRadarFrame( hug ? rw : nullptr );
 	applyChrome( skin );
+	placeUnitBox( skin );
 	placePowers( skin );
 }
 
@@ -3693,13 +3750,19 @@ static void resetSkin()
 	s_barWindow = nullptr;
 	if (s_radarSet.w > 0)
 		fitRadarWindow( findChild( barWindow(), "ControlBar.wnd:LeftHUD" ), RADAR_HOME );
-	s_barWindow = nullptr;
 	s_radarSet.w = 0;
-	for (Int i = 0; i < BW_COUNT; ++i)
-	{
-		s_bw[i] = nullptr;
-		s_bwLooked[i] = FALSE;
-	}
+	const auto forget = []() {
+		s_barWindow = nullptr;
+		for (Int i = 0; i < BW_COUNT; ++i)
+		{
+			s_bw[i] = nullptr;
+			s_bwLooked[i] = FALSE;
+		}
+	};
+	forget();
+	placeUnitBox( FALSE );
+	forget();
+	s_ringOn = -1;
 }
 
 /// The launcher's GENERAL rows MetaEvent.cpp catches in FRONT of the meta map (gxLoadGeneralKeys: select infantry, select
@@ -4111,6 +4174,42 @@ static void drawIcon( Int i, Int x, Int y, Int size )
 	TheDisplay->drawImage( ownIcon( i ), x, y, x + size, y + size, 0xFFFFFFFF );
 }
 
+/// The ring stands in the picture row only: with the words, or a bar without the gauge, everything stays as it was.
+static Bool rankRingOn()
+{
+	if (s_ringOn < 0)
+		s_ringOn = gxHudSetting( "RankRing", 1 ) != 0 ? 1 : 0;
+	return s_ringOn == 1 && ownIconsOn();
+}
+
+/// The medal's place in a row this high: the ring round it needs nearly all of it.
+static Int medalSize( Int rowH ) { return rankRingOn() ? rowH - 2 * max( 2, S( 2 ) ) : min( S( 20 ), rowH - S( 6 ) ); }
+
+/// The medal with the way to the next rank as a gold ring round it.
+static void drawMedal( const Row &me, Int x, Int y, Int size )
+{
+	if (!rankRingOn())
+	{
+		drawIcon( OI_XP, x, y, size );
+		return;
+	}
+	const Int from = me.rank >= 1 && me.rank <= s_levels ? s_needed[me.rank - 1] : 0;
+	const Int part = GXRankRing::progress( me.xp, from, me.xpNext ), thick = max( 2, S( 3 ) );
+	static std::vector<GXRankRing::Run> s_runs;
+	static Int s_ofSize = 0, s_ofThick = 0, s_ofPart = -1;
+	if (s_ofSize != size || s_ofThick != thick || s_ofPart != part)
+	{
+		s_runs = GXRankRing::ring( size, thick, part );
+		s_ofSize = size;
+		s_ofThick = thick;
+		s_ofPart = part;
+	}
+	for (const GXRankRing::Run &r : s_runs)
+		fill( x + r.x, y + r.y, r.w, 1, r.done ? GameMakeColor( 255, 200, 64, r.alpha ) : GameMakeColor( 92, 112, 146, r.alpha * 3 / 4 ) );
+	const Int in = thick + max( 1, S( 1 ) );
+	drawIcon( OI_XP, x + in, y + in, size - 2 * in );
+}
+
 static void drawOwnStripIcons( const Row &me, const Rect &row, const Rect *halves )
 {
 	const Int vy = row.y + (row.h - th( 16 )) / 2, ly = vy + th( 16 ) - th( 11 ) - S( 1 );
@@ -4143,9 +4242,10 @@ static void drawOwnStripIcons( const Row &me, const Rect &row, const Rect *halve
 		const Int xp = me.xp, nx = me.xpNext;
 		DisplayString *v = txt( "ps.xp", 0, 16, TRUE, xpKey( xp, nx ), [xp, nx]() { return xpText( xp, nx ); } );
 		const Int rsz = S( 13 ), rw = drawRank( "ps.rk", 0, 0, 0, rsz, me.rank, 13, FALSE, TRUE );
-		Int x = GXOwnLook::centreStart( halves[1].x, halves[1].w, isz + gap + tw( v ) + (rw > 0 ? S( 10 ) + rw : 0) );
-		drawIcon( OI_XP, x, iy, isz );
-		x += isz + gap;
+		const Int msz = medalSize( row.h );
+		Int x = GXOwnLook::centreStart( halves[1].x, halves[1].w, msz + gap + tw( v ) + (rw > 0 ? S( 10 ) + rw : 0) );
+		drawMedal( me, x, row.y + (row.h - msz) / 2, msz );
+		x += msz + gap;
 		put( v, x, vy, white() );
 		drawRank( "ps.rk", 0, x + tw( v ) + S( 10 ), row.y + (row.h - rsz) / 2, rsz, me.rank, 13, FALSE );
 	}
@@ -4244,14 +4344,14 @@ static void drawOwnPicture()
 /// INCOME and POWER to its left, ARMY and XP to its right, the same height and plate as the money's, so
 /// the money sits IN the line instead of under it. A bar with no money box gets the row on top of the command window.
 /// What the XP cell needs of its half, so the theme's plate never covers the rank (the same strings the row draws).
-static Int ownXpNeed( const Row &me, Bool icons )
+static Int ownXpNeed( const Row &me, Bool icons, Int rowH )
 {
 	const Int xp = me.xp, nx = me.xpNext;
 	DisplayString *v = txt( "ps.xp", 0, 16, TRUE, xpKey( xp, nx ), [xp, nx]() { return xpText( xp, nx ); } );
 	if (icons)
 	{
 		const Int rw = drawRank( "ps.rk", 0, 0, 0, S( 13 ), me.rank, 13, FALSE, TRUE );
-		return S( 8 ) + S( 20 ) + S( 7 ) + tw( v ) + (rw > 0 ? S( 10 ) + rw : 0) + S( 8 );
+		return S( 8 ) + max( S( 20 ), medalSize( rowH ) ) + S( 7 ) + tw( v ) + (rw > 0 ? S( 10 ) + rw : 0) + S( 8 );
 	}
 	const Int rw = drawRank( "ps.rk", 0, 0, 0, S( 13 ), me.rank, 11, TRUE, TRUE );
 	return S( 10 ) + tw( fixed( "ps.h4", 11, TRUE, L"XP" ) ) + S( 7 ) + tw( v ) + S( 8 ) + rw + S( 8 );
@@ -4364,7 +4464,7 @@ static void drawOwnStrip( const Row &me )
 	}
 	// The theme's plate takes the right end of the right half; the row's cells share what is left of it.
 	Rect parts[2] = { halves[0], halves[1] };
-	parts[1].w -= drawOwnThemePlate( me, halves[1], ownXpNeed( me, ownIconsOn() ) );
+	parts[1].w -= drawOwnThemePlate( me, halves[1], ownXpNeed( me, ownIconsOn(), row.h ) );
 	if (ownIconsOn())
 	{
 		drawOwnStripIcons( me, row, parts );
@@ -5129,6 +5229,8 @@ static void underWindows( Bool overlayHidden )
 		// not the centred map shape left from the legacy look.
 		if (bar != nullptr && s_radarSet.w > 0)
 			fitRadarWindow( barChild( BW_RADAR ), RADAR_HOME );
+		if (s_mode != MODE_PLAYER)
+			placeUnitBox( FALSE );
 		if (s_mode != MODE_PLAYER)
 			placePowers( FALSE );		// a hidden bar (F10) lets the block slide out as it stands
 		applyChrome( FALSE );		// the retail pop-ups are retail again wherever the look is not up

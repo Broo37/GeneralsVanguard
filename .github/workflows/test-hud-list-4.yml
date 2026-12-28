@@ -47,4 +47,7 @@ jobs:
           gxhudlist6_test.exe || exit /b 1
           if not exist src\Core\GameEngine\Include\GameClient\GXBuildTabs.h exit /b 0
           cl /nologo /std:c++20 /W4 /WX /EHsc /I src\Core\GameEngine\Include /Fe:gxhudlist7_test.exe ci\gxhudlist7_test.cpp || exit /b 1
-          gxhudlist7_test.exe
+          gxhudlist7_test.exe || exit /b 1
+          if not exist src\Core\GameEngine\Include\GameClient\GXRankRing.h exit /b 0
+          cl /nologo /std:c++20 /W4 /WX /EHsc /I src\Core\GameEngine\Include /Fe:gxhudlist8_test.exe ci\gxhudlist8_test.cpp || exit /b 1
+          gxhudlist8_test.exe

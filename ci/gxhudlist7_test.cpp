@@ -27,10 +27,10 @@ int main()
 	for (int n = 1; n <= 80; ++n)
 	{
 		const Grid g = grid( n, p.w, p.h, 5 );
-		const int s = shown( g, n );
-		CHECK( g.rows >= MIN_ROWS && g.rows <= MAX_ROWS && g.cols > 0 && s > 0 && s <= n );
-		CHECK( s == n || s == g.cols * g.rows - 1 );
-		const int places = s == n ? n : s + 1;
+		const int all = g.cols * g.rows, l = leaves( g, n );
+		CHECK( g.rows >= MIN_ROWS && g.rows <= MAX_ROWS && g.cols > 0 );
+		CHECK( l * all >= n && ( l - 1 ) * all < n && ( l == 1 || g.rows == MAX_ROWS ) );
+		const int places = n < all ? n : all;
 		for (int i = 0; i < places; ++i)
 		{
 			const Spot c = cell( g, i, p.x, p.y );
@@ -44,8 +44,9 @@ int main()
 		if (n > 1)
 			CHECK( grid( n - 1, p.w, p.h, 5 ).h >= g.h );		// more pictures never makes them larger
 	}
-	CHECK( grid( 8, p.w, p.h, 5 ).rows == 2 && grid( 40, p.w, p.h, 5 ).cols * grid( 40, p.w, p.h, 5 ).rows >= 40 );
-	CHECK( grid( 5, 3, 100, 5 ).cols == 0 && shown( grid( 5, 3, 100, 5 ), 5 ) == 0 );
+	CHECK( grid( 8, p.w, p.h, 5 ).rows == 2 && leaves( grid( 73, p.w, p.h, 5 ), 73 ) == 3 );
+	CHECK( grid( 5, 3, 100, 5 ).cols == 0 && leaves( grid( 5, 3, 100, 5 ), 5 ) == 1 && leaves( grid( 0, p.w, p.h, 5 ), 0 ) == 1 );
+	CHECK( turned( 0, 1, 3 ) == 1 && turned( 2, 1, 3 ) == 0 && turned( 0, -1, 3 ) == 2 && turned( 0, 1, 1 ) == 0 );
 
 	{
 		Maker m[] = { { 300, 9 }, { 100, 9 }, { 100, 9 }, { 0, 0 } };

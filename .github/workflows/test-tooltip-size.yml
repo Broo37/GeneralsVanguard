@@ -1,13 +1,13 @@
 name: Test tooltip size
 
-# Manual: compiles ci/gxtooltipsize_test.cpp (this branch) against GameClient/GXTooltipSay.h of any branch and runs it.
+# Manual: compiles ci/gxtooltipsize_test.cpp (this branch) against GameClient/GXTooltipCard.h of any branch and runs it.
 # It is not part of Generals Vanguard and never goes into a pull request.
 
 on:
   workflow_dispatch:
     inputs:
       ref:
-        description: Branch, tag or commit whose GXTooltipSay.h is tested
+        description: Branch, tag or commit whose GXTooltipCard.h is tested
         required: true
         default: tooltip-girl
 
@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   test:
-    name: GXTooltipSay.h (${{ inputs.ref }})
+    name: GXTooltipCard.h (${{ inputs.ref }})
     runs-on: windows-2022
     timeout-minutes: 15
     steps:

@@ -25,6 +25,7 @@
 
 #include "GameClient/GXBuildClock.h"
 #include "GameClient/GXBuildTabs.h"
+#include "GameClient/GXBuildTabsHooks.h"
 #include "GameClient/GXFactionTheme.h"
 #include "GameClient/GXFactoryPicture.h"
 #include "GameClient/GXFactoryPictureShow.h"

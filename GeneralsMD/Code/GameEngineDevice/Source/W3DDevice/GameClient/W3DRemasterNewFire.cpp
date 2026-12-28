@@ -372,6 +372,7 @@ namespace
 		UnsignedInt id = 0, born = 0, seen = 0;	///< first / last logic frame it was there
 		float from[3], prev[3], cur[3], dir[3];
 		float step = 0.0f;		///< 0 = its direction is not known yet
+		float back = ZHRJet::MUZZLE_BACK;	///< how far in front of the barrel's mouth it was first seen
 		float shift[3] = { 0.0f, 0.0f, 0.0f };		///< from where it was let go to the mouth of the drawn barrel
 		float barrel[3] = { 0.0f, 0.0f, 0.0f };	///< the way the drawn barrel points (0 0 0 = not known)
 		bool hit = false, hidden = false;
@@ -419,6 +420,34 @@ namespace
 		ZHRJet::set3(s.barrel, way.X, way.Y, way.Z);
 	}
 
+	/// GeneralsX: how far the shot had flown when it was first seen, and which way. A mod may hang the fire on a shot only after
+	/// it left (Chaos does): without this the jet would begin in the air in front of the barrel.
+	void firstSeen(const Object* owner, const std::vector<SeenShot>& shots, SeenShot& s)
+	{
+		if (owner == nullptr || owner->getContainedBy() != nullptr || owner->getDrawable() == nullptr)
+			return;
+		Matrix3D launch(true);
+		Coord3D from;
+		Weapon::calcProjectileLaunchPosition(owner, PRIMARY_WEAPON, 0, launch, from);
+		const float d[3] = { s.from[0] - from.x, s.from[1] - from.y, s.from[2] - from.z };
+		const float len = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+		static int told = 0;
+		if (told < 8)
+		{
+			++told;
+			gxLooksLog("FlameJet: %s: a shot is first seen %.1f in front of the barrel", owner->getTemplate()->getName().str(), len);
+		}
+		if (len > 40.0f)
+			return;	// not this barrel
+		s.back = len;
+		if (len > 2.0f && !shots.empty() && shots.back().step > 0.0f && !shots.back().hit)	// it flies as the one before it did
+		{
+			for (int c = 0; c < 3; ++c)
+				s.dir[c] = d[c] / len;
+			s.step = shots.back().step;
+		}
+	}
+
 	/// The part of a shot the jet's shape needs besides its place now
 	void muzzleOf(const SeenShot& s, float reach, ZHRJet::Shot& d)
 	{
@@ -430,6 +459,7 @@ namespace
 			d.shift[c] = s.shift[c];
 			d.lead[c] = known ? s.barrel[c] - s.dir[c] : 0.0f;
 		}
+		d.back = s.back;
 		d.bend = reach * 0.85f < 10.0f ? 10.0f : (reach * 0.85f > 50.0f ? 50.0f : reach * 0.85f);
 	}
 
@@ -623,7 +653,9 @@ Bool RemasterNewFire_FlameNote(ParticleSystem* sys, Int role)
 	ZHRJet::set3(shot.prev, p->x, p->y, p->z);
 	ZHRJet::set3(shot.cur, p->x, p->y, p->z);
 	ZHRJet::set3(shot.dir, 0.0f, 0.0f, 0.0f);
-	drawnMuzzle(TheGameLogic->findObjectByID((ObjectID)owner), shot);
+	const Object* shooter = TheGameLogic->findObjectByID((ObjectID)owner);
+	drawnMuzzle(shooter, shot);
+	firstSeen(shooter, stream->shots, shot);
 	// in the order they were fired (the ids count up)
 	size_t at = stream->shots.size();
 	while (at > 0 && stream->shots[at - 1].id > shot.id)
@@ -842,7 +874,7 @@ Bool RemasterNewFire_FlameParticle(Int kind, Int role, Particle* p, Real* pos, R
 		if (nearest != nullptr)
 		{
 			ZHRJet::Shot shot;
-			float d = ZHRJet::MUZZLE_BACK, by[3];
+			float d = nearest->back, by[3];
 			muzzleOf(*nearest, reach, shot);
 			for (int c = 0; c < 3; ++c)
 				d += (pos[c] - nearest->from[c]) * nearest->dir[c];

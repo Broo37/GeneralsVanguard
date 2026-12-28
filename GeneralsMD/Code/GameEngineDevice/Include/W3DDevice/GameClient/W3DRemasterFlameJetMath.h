@@ -292,6 +292,7 @@ struct Shot
 	float gap;			///< logic frames until the next shot left
 	float shift[3];		///< from where the game let it go to the mouth of the DRAWN barrel (the game's tank stands level, the drawn one tilts)
 	float lead[3];		///< from its way to the way the drawn barrel points
+	float back;			///< how far in front of the barrel's mouth "from" is
 	float bend;			///< over how much of the flight the drawn jet comes back to its real path
 };
 
@@ -313,14 +314,20 @@ const int TICKS = 60;
 #endif
 const int SHOT_FRAMES = TICKS / 15;			///< the weapon's rhythm: a shot every 4 logic frames
 const int PUFFS_PER_SHOT = 9;		///< at most (rope 3, tongues 4, billows 2)
-const float MUZZLE_BACK = 3.0f;		///< the first drawn place of a shot is this far in front of the barrel's mouth
+const float MUZZLE_BACK = 3.0f;		///< the first drawn place of a shot is this far in front of the barrel's mouth, if nothing better is known
 
 /// The fire between shot s and the one after it (next = null: none yet, or the stream was cut there). Returns puffs written.
 inline int jetPuffs(const Shot& s, const Shot* next, bool blue, Puff* out)
 {
 	float tail[3];
+	// GeneralsX: the newest shot's fire reaches back to the barrel's mouth (Chaos hangs the fire on a shot some way in front of it)
+	float behind = s.step * (float)SHOT_FRAMES, flown = s.back;
 	for (int c = 0; c < 3; ++c)
-		tail[c] = next ? next->at[c] : s.at[c] - s.dir[c] * s.step * (float)SHOT_FRAMES;
+		flown += (s.at[c] - s.from[c]) * s.dir[c];
+	if (flown > behind && flown < 1.5f * behind)
+		behind = flown;
+	for (int c = 0; c < 3; ++c)
+		tail[c] = next ? next->at[c] : s.at[c] - s.dir[c] * behind;
 	float way[3] = { s.at[0] - tail[0], s.at[1] - tail[1], s.at[2] - tail[2] };
 	const float len = sqrtf(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]);
 	// farther apart than the shots' own speed explains: the barrel swung round between them, no fire across
@@ -346,7 +353,7 @@ inline int jetPuffs(const Shot& s, const Shot* next, bool blue, Puff* out)
 		const int layer = k < 3 ? 0 : (k < 7 ? 1 : 2), of = layer == 0 ? 3 : (layer == 1 ? 4 : 2), i = layer == 0 ? k : (layer == 1 ? k - 3 : k - 7);
 		const float f = ((float)i + 0.15f + 0.7f * rnd(s.id, k)) / (float)of;
 		Puff p;
-		float d = MUZZLE_BACK, over = -1.0f;
+		float d = s.back, over = -1.0f;
 		for (int c = 0; c < 3; ++c)
 		{
 			p.pos[c] = s.at[c] + (tail[c] - s.at[c]) * f;

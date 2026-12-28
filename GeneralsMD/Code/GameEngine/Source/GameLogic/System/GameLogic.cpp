@@ -5008,7 +5008,14 @@ void GameLogic::update()
 #if defined(GX_TEST_INSTRUMENTS)
 		gxTestEnterQueueBeforePartition();	// GeneralsX: WAYPOINT ENTER touch-unman: after every object update, before collisions
 #endif
-		gxFootUpdate();	// GeneralsX: play a soldier: after every unit, before collisions
+		{
+			// GeneralsX: the flight recorder wants this step's time apart from the partition update's
+			extern double gxPartClock();
+			extern void gxPartFootSpent( double ms );
+			const double gxFoot0 = gxPartClock();
+			gxFootUpdate();	// GeneralsX: play a soldier: after every unit, before collisions
+			gxPartFootSpent( gxPartClock() - gxFoot0 );
+		}
 		ThePartitionManager->UPDATE();
 		gxTick.done( GXLogicProbe::PART_PARTITION );
 	}

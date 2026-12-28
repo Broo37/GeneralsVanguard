@@ -1075,6 +1075,9 @@ public:
 	/// GeneralsX: the card of a button no window shows (the build tabs), asked every frame while the mouse is on it. `maker` is the one
 	/// its "cannot build because" line is about, `menu` the buttons its bars are measured against.
 	void gxShowBuildCard( const CommandButton *button, Object *maker, const std::vector<const CommandButton *> &menu );
+	/// GeneralsX: paints the shown build tooltip once more. The HUD is painted after the windows (InGameUI::postWindowDraw), so its
+	/// queue strip and boxes covered the tooltip wherever they met; called after the HUD, the tooltip is on top again.
+	void gxDrawBuildTooltipOnTop();
 	GameFont *overrideTooltipGadgetFont( GameWindow *win );
 private:
 

@@ -276,6 +276,15 @@ void ControlBar::gxShowBuildCard( const CommandButton *button, Object *maker, co
 	m_buildToolTipLayout->hide( FALSE );
 }
 
+void ControlBar::gxDrawBuildTooltipOnTop()
+{
+	if( m_buildToolTipLayout == nullptr || m_buildToolTipLayout->isHidden() || TheWindowManager == nullptr )
+		return;
+	GameWindow *box = m_buildToolTipLayout->getFirstWindow();
+	if( box != nullptr && !box->winIsHidden() )
+		TheWindowManager->drawWindow( box );
+}
+
 void ControlBar::repopulateBuildTooltipLayout()
 {
 	if(!prevWindow || !m_buildToolTipLayout || m_buildToolTipLayout->isHidden())

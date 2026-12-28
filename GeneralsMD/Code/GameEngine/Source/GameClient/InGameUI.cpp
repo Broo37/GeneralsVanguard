@@ -5779,6 +5779,8 @@ void InGameUI::postWindowDraw()
 	// both legacy readouts below then run exactly as before.
 	const Bool gxSpectatorHud = gxSpectatorHudDraw();
 	gxReplayStripDraw();	// GeneralsX: replays only; the HUD above is a spectator match
+	if( TheControlBar != nullptr )
+		TheControlBar->gxDrawBuildTooltipOnTop();	// GeneralsX: the HUD above was painted over the build tooltip
 
 	if (!gxSpectatorHud && m_playerInfoListPointSize > 0 && TheGameLogic->isInGame() && TheControlBar->isObserverControlBarOn())
 	{

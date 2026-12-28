@@ -14,9 +14,10 @@ static Shot shotAt( unsigned id, float x )
 	s.id = id;
 	s.at[0] = x;
 	s.dir[0] = 1.0f;
-	s.step = 10.0f;
+	s.step = 600.0f / (float)TICKS;	// the Dragon Tank's shot
 	s.gap = (float)SHOT_FRAMES;
 	s.bend = 50.0f;
+	s.back = MUZZLE_BACK;
 	return s;
 }
 
@@ -61,6 +62,28 @@ int main()
 		CHECK( jetPuffs( ahead, &away, false, out ) == 0 );	// the barrel swung round: no fire across
 		for( unsigned id = 0; id < 500; ++id )	// never more than its room
 			CHECK( jetPuffs( shotAt( id, (float)( id % 200 ) ), nullptr, ( id & 1 ) != 0, out ) <= PUFFS_PER_SHOT );
+	}
+
+	// ---- the newest shot's fire begins at the barrel, also when the shot was first seen well in front of it
+	{
+		float nearest = 1000.0f;
+		for( unsigned id = 0; id < 40; ++id )
+		{
+			Shot s = shotAt( id, 48.0f );	// flown 28 since it was seen, 20 before that: more than its own piece of the jet
+			s.from[0] = 20.0f;
+			s.back = 20.0f;
+			Puff out[PUFFS_PER_SHOT];
+			const int n = jetPuffs( s, nullptr, false, out );
+			CHECK( n > 0 );
+			for( int i = 0; i < n; ++i )
+			{
+				const float begins = out[i].pos[0] - fabsf( out[i].axis[0] );
+				CHECK( begins > -1.0f );	// nothing behind the mouth
+				if( begins < nearest )
+					nearest = begins;
+			}
+		}
+		CHECK( nearest < 1.0f );
 	}
 
 	// ---- smoke only after a hit, and not for ever

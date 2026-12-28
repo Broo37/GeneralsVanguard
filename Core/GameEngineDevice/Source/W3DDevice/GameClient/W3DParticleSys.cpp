@@ -54,8 +54,9 @@
 // (made the first time the switch is found on; never used while it is off).
 static ShareBufferClass<uint8>* s_newFireFrames = nullptr;
 // The flamethrower (FlameJet): how each point is stretched, and what a point laid on the ground lies on.
-static Vector3 s_flameAxes[MAX_POINTS_PER_GROUP];
-static Vector4 s_flamePlanes[MAX_POINTS_PER_GROUP];
+enum { FLAME_POINTS = 512 };	// W3DParticleSystemManager::MAX_POINTS_PER_GROUP, checked in doParticles
+static Vector3 s_flameAxes[FLAME_POINTS];
+static Vector4 s_flamePlanes[FLAME_POINTS];
 static Bool s_flameLaid = false;	// the batch being drawn uses the planes
 
 W3DParticleSystemManager::W3DParticleSystemManager()
@@ -171,6 +172,7 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 	const Bool newFire = RemasterNewFire_On();
 	if (newFire && s_newFireFrames == nullptr)
 		s_newFireFrames = NEW_REF( ShareBufferClass<uint8>, (MAX_POINTS_PER_GROUP, "W3DParticleSystemManager::s_newFireFrames") );
+	static_assert((Int)FLAME_POINTS == (Int)MAX_POINTS_PER_GROUP, "a full batch must fit the flamethrower's arrays");
 	if (newFire)
 	{
 		const Matrix3D& cameraTm = rinfo.Camera.Get_Transform();

@@ -29,6 +29,8 @@ static Int s_tab = GXBuildTabs::NONE;
 static Rect s_ears[GXBuildTabs::TABS];
 static Rect s_tabPage = { 0, 0, 0, 0 };
 static std::vector<TabCell> s_tabCells;
+static Int s_tabLeaf = 0, s_tabLeaves = 1;		///< more pictures than fit: which of the leaves is shown
+static Rect s_tabTurn[2];									///< the arrows beside the ears: the leaf before, the next one
 static UnsignedInt s_tabsMs = 0, s_tabsFrame = 0, s_tabsDrawnMs = 0;
 static std::set<ObjectID> s_tabSeen;			///< what was selected when the tab was last drawn
 static const ThingTemplate *s_tabPlace = nullptr;	///< the building a tab has put on the cursor
@@ -44,7 +46,7 @@ static void tabsNewMatch()
 	s_tabHands.clear();
 	s_tabPlace = nullptr;
 	s_tabPlaceFrom = INVALID_ID;
-	s_tabPage.w = 0;
+	s_tabPage.w = s_tabTurn[0].w = s_tabTurn[1].w = 0;
 	for (Rect &e : s_ears)
 		e.w = 0;
 	s_tabsMs = 0;
@@ -235,11 +237,38 @@ static void drawTabTip( const TabCell *cell, Int ear, Int x, Int above )
 	put( how, tip.x + pad, tip.y + S( 4 ), colour );
 }
 
+/// "< 1/3 >" right of the ears.
+static void drawTabTurn( const Rect &ear, GXFactionTheme::Faction faction )
+{
+	const Int leaf = s_tabLeaf + 1, leaves = s_tabLeaves;
+	DisplayString *text = txt( "bt.leaf", 0, 12, TRUE, leaf * 1000 + leaves, [leaf, leaves]() {
+		UnicodeString u;
+		u.format( L"%d / %d", leaf, leaves );
+		return u;
+	} );
+	const Int side = ear.h, mid = tw( text ) + S( 12 ), x = ear.x + ear.w + S( 12 ), ty = ear.y + ( ear.h - th( 12 ) ) / 2;
+	s_tabTurn[0] = Rect{ x, ear.y, side, side };
+	s_tabTurn[1] = Rect{ x + side + mid, ear.y, side, side };
+	const Rect whole = { x, ear.y, 2 * side + mid, side };
+	fill( whole, navyDeep( 226 ) );
+	themeGlass( whole, faction );
+	box( whole, steel() );
+	putC( text, x + whole.w / 2, ty, white() );
+	for (Int i = 0; i < 2; ++i)
+	{
+		const Bool over = mouseIn( s_tabTurn[i] );
+		if (over)
+			fill( s_tabTurn[i], GameMakeColor( 150, 200, 255, 60 ) );
+		putC( i == 0 ? fixed( "bt.turn0", 14, TRUE, L"<" ) : fixed( "bt.turn1", 14, TRUE, L">" ), s_tabTurn[i].x + side / 2, ear.y + ( ear.h - th( 14 ) ) / 2, over ? white() : amber() );
+		box( s_tabTurn[i], over ? white() : steel() );
+	}
+}
+
 static void drawBuildTabs()
 {
 	for (Rect &e : s_ears)
 		e.w = 0;
-	s_tabPage.w = 0;
+	s_tabPage.w = s_tabTurn[0].w = s_tabTurn[1].w = 0;
 	if (!tabPlacing())
 		s_tabPlace = nullptr;
 	if (s_tabsOn < 0)
@@ -302,7 +331,7 @@ static void drawBuildTabs()
 	{
 		tabGather( local, FALSE );
 		const GXBuildTabs::Spot command = { cw.x, cw.y, cw.w, cw.h };
-		const GXBuildTabs::Spot at = GXBuildTabs::page( command, options.x + options.w, options.y, max( 3, S( 6 ) ) );
+		const GXBuildTabs::Spot at = GXBuildTabs::page( command, options.x + options.w, options.y, 2 );
 		if (at.w <= 0)
 			return;
 		s_tabPage = Rect{ at.x, at.y, at.w, at.h };
@@ -315,25 +344,19 @@ static void drawBuildTabs()
 				: s_tab == GXBuildTabs::GROUND ? fixed( "bt.none1", 15, TRUE, L"No factory for ground units" )
 				: fixed( "bt.none2", 15, TRUE, L"No airfield" ), at.x + at.w / 2, at.y + ( at.h - th( 15 ) ) / 2, label() );
 		const GXBuildTabs::Grid grid = GXBuildTabs::grid( count, at.w - 2 * pad, at.h - 2 * pad, pad );
-		const Int shown = GXBuildTabs::shown( grid, count );
+		const Int places = grid.cols * grid.rows;
+		s_tabLeaves = GXBuildTabs::leaves( grid, count );
+		s_tabLeaf = min( s_tabLeaf, s_tabLeaves - 1 );
+		if (s_tabLeaves > 1)
+			drawTabTurn( s_ears[GXBuildTabs::TABS - 1], faction );
 		for (Int i = 0; i < count; ++i)
 		{
 			TabCell &c = s_tabCells[i];
 			c.r.w = 0;
-			if (i > shown)
+			if (places <= 0 || i / places != s_tabLeaf)
 				continue;
-			const GXBuildTabs::Spot p = GXBuildTabs::cell( grid, i, at.x + pad, at.y + pad );
+			const GXBuildTabs::Spot p = GXBuildTabs::cell( grid, i % places, at.x + pad, at.y + pad );
 			const Rect r = { p.x, p.y, p.w, p.h };
-			if (i == shown)
-			{
-				const Int more = count - shown;
-				putC( txt( "bt.more", 0, 16, TRUE, more, [more]() {
-					UnicodeString u;
-					u.format( L"+%d", more );
-					return u;
-				} ), r.x + r.w / 2, r.y + ( r.h - th( 16 ) ) / 2, label() );
-				continue;
-			}
 			c.r = r;
 			const Image *picture = c.button->getButtonImage() != nullptr ? c.button->getButtonImage() : c.thing->getButtonImage();
 			const Bool over = mouseIn( r ), onCursor = s_tabPlace != nullptr && s_tabPlace == c.thing;
@@ -341,15 +364,17 @@ static void drawBuildTabs()
 				TheDisplay->drawImage( picture, r.x, r.y, r.x + r.w, r.y + r.h, 0xFFFFFFFF, c.can ? Display::DRAW_IMAGE_ALPHA : Display::DRAW_IMAGE_GRAYSCALE );
 			if (!c.can)
 				fill( r, GameMakeColor( 0, 0, 0, 90 ) );
+			gxDrawCommandName( c.button, c.can, r.x, r.y, r.w, r.h );		// its name and badges, as on the bar's own button
 			if (c.queued > 0)
 			{
-				const Int many = c.queued;
-				DisplayString *text = number( "bt.queued", i, 13, TRUE, many );
-				fill( r.x + r.w - tw( text ) - S( 7 ), r.y, tw( text ) + S( 7 ), th( 13 ), GameMakeColor( 0, 0, 0, 200 ) );
-				putR( text, r.x + r.w - S( 4 ), r.y, amber() );
+				// the corners belong to the badges: the number stands in the middle, what is done of the soonest along the top
+				DisplayString *text = number( "bt.queued", i, 16, TRUE, c.queued );
+				const Int w = tw( text ) + S( 12 ), y = r.y + ( r.h - th( 16 ) ) * 2 / 5;
+				fill( r.x + ( r.w - w ) / 2, y, w, th( 16 ), GameMakeColor( 0, 0, 0, 200 ) );
+				putC( text, r.x + r.w / 2, y, amber() );
 				const Int bar = max( 2, S( 3 ) );
-				fill( r.x, r.y + r.h - bar, r.w, bar, GameMakeColor( 0, 0, 0, 200 ) );
-				fill( r.x, r.y + r.h - bar, (Int)( r.w * c.done ), bar, green() );
+				fill( r.x, r.y, r.w, bar, GameMakeColor( 0, 0, 0, 200 ) );
+				fill( r.x, r.y, (Int)( r.w * c.done ), bar, green() );
 			}
 			if (over)
 			{
@@ -382,6 +407,12 @@ static Bool tabsUnder( Int x, Int y, const void **what )
 		if (e.w > 0 && e.contains( x, y ))
 		{
 			*what = &e;
+			return TRUE;
+		}
+	for (const Rect &t : s_tabTurn)
+		if (t.w > 0 && t.contains( x, y ))
+		{
+			*what = &t;
 			return TRUE;
 		}
 	if (s_tabPage.w <= 0 || !s_tabPage.contains( x, y ))
@@ -527,8 +558,29 @@ static void tabStartPlacing( const TabCell &c )
 	GXRecorder::note( "tab.place", "%s, %d builders", c.thing->getName().str(), (Int)c.makers.size() );
 }
 
+/// The wheel over the page or the arrows turns the leaf; elsewhere it is the camera's.
+static Bool tabsWheel( Int x, Int y, Real notches )
+{
+	const void *what = nullptr;
+	if (s_tab == GXBuildTabs::NONE || !s_inputLive || modalUp() || !tabsUnder( x, y, &what ))
+		return FALSE;
+	static Real rest = 0.0f;		// a touchpad's fractions wait until they make a notch
+	rest += notches;
+	const Int steps = (Int)rest;
+	rest -= (Real)steps;
+	s_tabLeaf = GXBuildTabs::turned( s_tabLeaf, -steps, s_tabLeaves );
+	return TRUE;
+}
+
 static Bool tabsClick( const void *what, Int button, Bool shift )
 {
+	for (Int i = 0; i < 2; ++i)
+		if (what == &s_tabTurn[i])
+		{
+			if (button == 1)
+				s_tabLeaf = GXBuildTabs::turned( s_tabLeaf, i == 0 ? -1 : 1, s_tabLeaves );
+			return TRUE;
+		}
 	for (Int i = 0; i < GXBuildTabs::TABS; ++i)
 		if (what == &s_ears[i])
 		{
@@ -536,6 +588,7 @@ static Bool tabsClick( const void *what, Int button, Bool shift )
 			{
 				s_tab = s_tab == i ? (Int)GXBuildTabs::NONE : i;
 				s_tabsMs = 0;
+				s_tabLeaf = 0;
 				s_tabCells.clear();
 				AudioEventRTS click( "GUIClick" );
 				TheAudio->addAudioEvent( &click );

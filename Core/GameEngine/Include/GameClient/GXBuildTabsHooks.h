@@ -6,7 +6,11 @@
 
 #include "Lib/BaseType.h"
 
+class CommandButton;
 class Object;
+
+/// The name and the badges the bar's own buttons carry, on a picture that is no window (W3DPushButton.cpp).
+void gxDrawCommandName( const CommandButton *button, Bool enabled, Int x, Int y, Int w, Int h );
 
 #if RTS_ZEROHOUR
 Bool gxTabPlacing();																		///< the building on the cursor came from a tab, not from a selected builder

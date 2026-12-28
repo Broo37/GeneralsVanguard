@@ -58,6 +58,7 @@ static const void *s_pressWhat = nullptr;
 
 static Bool tabsUnder( Int x, Int y, const void **what );		// GXBuildTabs.inl
 static Bool tabsClick( const void *what, Int button, Bool shift );
+static Bool tabsWheel( Int x, Int y, Real notches );
 
 static const void *queueWhat( const QueueCell &c )
 {
@@ -653,6 +654,8 @@ static Bool picksMouse( const GameMessage *msg )
 		return (s_picksPress & 1) != 0;
 	if (t == GameMessage::MSG_RAW_MOUSE_RIGHT_DRAG)
 		return (s_picksPress & 2) != 0;
+	if (t == GameMessage::MSG_RAW_MOUSE_WHEEL)
+		return tabsWheel( msg->getArgument( 0 )->pixel.x, msg->getArgument( 0 )->pixel.y, msg->getArgument( 1 )->real );
 	if (!leftDown && !rightDown && !leftUp && !rightUp)
 		return FALSE;
 	const ICoord2D at = msg->getArgument( 0 )->pixel;

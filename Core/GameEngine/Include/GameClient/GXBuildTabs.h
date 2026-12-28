@@ -33,11 +33,11 @@ inline Spot page( const Spot &command, int from, int keyY, int pad )
 	return p;
 }
 
-enum { MIN_ROWS = 2, MAX_ROWS = 5 };	///< with two rows the pictures are as large as the bar's own
+enum { MIN_ROWS = 2, MAX_ROWS = 3 };	///< with two rows the pictures are as large as the bar's own; past three a name cannot be read
 
 struct Grid { int cols, rows, w, h, gap; };
 
-/// The largest pictures (5 to 4, as the game's) that all fit; more than fit in the most rows: as many as go in.
+/// The largest pictures (5 to 4, as the game's) that all fit; more than fit in the most rows: they go on several leaves.
 inline Grid grid( int count, int roomW, int roomH, int gap )
 {
 	Grid g = { 0, 0, 0, 0, gap };
@@ -55,8 +55,13 @@ inline Grid grid( int count, int roomW, int roomH, int gap )
 	}
 	return g;
 }
-/// How many pictures are shown: all, or one place short of the grid for the "+N".
-inline int shown( const Grid &g, int count ) { const int places = g.cols * g.rows; return count <= places ? count : places > 0 ? places - 1 : 0; }
+inline int leaves( const Grid &g, int count )
+{
+	const int places = g.cols * g.rows;
+	return places <= 0 || count <= places ? 1 : ( count + places - 1 ) / places;
+}
+/// The leaf `by` further on, round at both ends.
+inline int turned( int leaf, int by, int count ) { return count <= 1 ? 0 : ( ( leaf + by ) % count + count ) % count; }
 inline Spot cell( const Grid &g, int i, int x, int y )
 {
 	const Spot s = { x + ( i % g.cols ) * ( g.w + g.gap ), y + ( i / g.cols ) * ( g.h + g.gap ), g.w, g.h };

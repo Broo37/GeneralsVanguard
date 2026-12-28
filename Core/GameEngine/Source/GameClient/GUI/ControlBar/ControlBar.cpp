@@ -71,6 +71,7 @@
 
 #include "GameClient/AnimateWindowManager.h"
 #include "GameClient/ControlBar.h"
+#include "GameClient/GXBuildTabsHooks.h"
 #include "GameClient/ControlBarScheme.h"
 #include "GameClient/GXAnimTrace.h"
 #include "GameClient/GXClientAnimPolicy.h"
@@ -2639,7 +2640,9 @@ void ControlBar::onDrawableDeselected( Drawable *draw )
 	// we have some and are in the middle of a build process, it must obviously be over now
 	// because we are no longer selecting the dozer or worker
 	//
-	TheInGameUI->placeBuildAvailable( nullptr, nullptr );
+	// GeneralsX: a building from a build tab hangs on no selected builder: one of the army that dies does not end it
+	if( !gxTabPlacing() )
+		TheInGameUI->placeBuildAvailable( nullptr, nullptr );
 
 }
 

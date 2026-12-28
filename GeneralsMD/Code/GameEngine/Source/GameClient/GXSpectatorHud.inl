@@ -24,6 +24,7 @@
  */
 
 #include "GameClient/GXBuildClock.h"
+#include "GameClient/GXBuildTabs.h"
 #include "GameClient/GXFactionTheme.h"
 #include "GameClient/GXFactoryPicture.h"
 #include "GameClient/GXFactoryPictureShow.h"
@@ -53,12 +54,16 @@
 #include "Common/Upgrade.h"
 #include "Common/UserPreferences.h"
 #include "Common/OptionPreferences.h"
+#include "GameClient/Eva.h"
+#include "GameLogic/GXBuildPages.h"
 #include "GameLogic/GhostObject.h"
+#include "GameLogic/Module/DozerAIUpdate.h"
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/RankInfo.h"
 #include "GameNetwork/NetworkInterface.h"
 
 #include <map>
+#include <set>
 #include <vector>
 #include "GameClient/GXVoteKick.h"
 #include <string>
@@ -591,6 +596,7 @@ static void loadPlayerStages();
 static void picksNewMatch();			// GXHudPicks.inl
 static void keysNewMatch();				// GXHudKeys.inl
 static void keysFreeFaces();
+static void tabsNewMatch();				// GXBuildTabs.inl
 
 static void loadMatchState()
 {
@@ -605,6 +611,7 @@ static void loadMatchState()
 		TheWritableGlobalData->m_useCameraInReplay = OptionPreferences().useCameraInReplays();
 	picksNewMatch();
 	keysNewMatch();
+	tabsNewMatch();
 	loadChords();
 	loadPlayerChords();
 	loadPlayerStages();
@@ -6372,10 +6379,11 @@ static void drawStrikeWarning()
 
 #include "GXHudKeys.inl"
 #include "GXHudPicks.inl"
+#include "GXBuildTabs.inl"
 
 static Bool drawPlayerMode()
 {
-	s_queueTray.w = s_kindBox.w = s_keyPanel.w = s_keys[GXSelectKeys::ALERT].r.w = 0;		// only what this frame draws takes clicks
+	s_queueTray.w = s_kindBox.w = s_keyPanel.w = s_keys[GXSelectKeys::ALERT].r.w = s_tabPage.w = s_ears[0].w = s_ears[1].w = s_ears[2].w = 0;		// only what this frame draws takes clicks
 	GXRecorder::Timed timed( GXRecorder::SLOT_HUD );
 	drawStrikeWarning();		// before everything: it shows with the bar hidden too
 	drawAttackAlerts();
@@ -6404,6 +6412,7 @@ static Bool drawPlayerMode()
 		return TRUE;
 	drawQueueStrip();
 	drawPickKinds();
+	drawBuildTabs();
 	drawSelectKeys();
 	s_inputLive = TRUE;		// from here on the frame always ends with it
 	picksHush();
@@ -8010,4 +8019,22 @@ Bool InGameUI::gxPowerTargetDecal( const SpecialPowerTemplate *power, const Coor
 		}
 	}
 	return FALSE;
+}
+
+// ---- the build tabs, for the files that place a building and show a tooltip (GameClient/GXBuildTabsHooks.h) -----------
+Bool gxTabPlacing() { return TheInGameUI != nullptr && GXSpecHud::tabPlacing(); }
+
+Object *gxTabBuilder( const Coord3D *spot, Bool queued )
+{
+	return gxTabPlacing() ? GXSpecHud::tabHand( GXSpecHud::s_tabHands, GXSpecHud::s_tabPlace, spot, queued ) : nullptr;
+}
+
+void gxTabOrderTo( const Object *builder ) { GXSpecHud::orderTo( builder->getID() ); }
+void gxTabOrderBack() { GXSpecHud::orderBack(); }
+
+Bool gxTabsCoverMouse()
+{
+	const MouseIO *m = TheMouse != nullptr ? TheMouse->getMouseStatus() : nullptr;
+	const void *what = nullptr;
+	return m != nullptr && GXSpecHud::s_inputLive && GXSpecHud::tabsUnder( m->pos.x, m->pos.y, &what );
 }

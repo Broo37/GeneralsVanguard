@@ -282,7 +282,7 @@ void ControlBar::gxDrawBuildTooltipOnTop()
 		return;
 	GameWindow *box = m_buildToolTipLayout->getFirstWindow();
 	if( box != nullptr && !box->winIsHidden() )
-		TheWindowManager->drawWindow( box );
+		TheWindowManager->gxDrawWindowAgain( box );
 }
 
 void ControlBar::repopulateBuildTooltipLayout()

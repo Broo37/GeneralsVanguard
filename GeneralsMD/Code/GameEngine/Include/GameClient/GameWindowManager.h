@@ -339,6 +339,10 @@ protected:
 	void processDestroyList();  ///< process windows waiting to be killed
 
 	Int drawWindow( GameWindow *window );  ///< draw this window
+public:
+	/// GeneralsX: draws one shown window and its children again, over what was painted after the windows (the HUD).
+	Int gxDrawWindowAgain( GameWindow *window ) { return drawWindow( window ); }
+protected:
 
 	void dumpWindow( GameWindow *window );  ///< for debugging
 

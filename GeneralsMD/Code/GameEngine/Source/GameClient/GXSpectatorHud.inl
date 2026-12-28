@@ -3647,11 +3647,14 @@ static void placePowers( Bool skin )
 	GXPowersGridAt( true, (onIt ? general.y : hud.y - S( 14 )) - S( 8 ), TheDisplay->getHeight() * 2 / 5 );
 }
 
+static void hideCrestBehindPicture( Bool skin );
+
 /// The bar's look for THIS frame's repaint (set before the windows paint): skin = the GeneralsX panels (no art, the radar
 /// on the corner); otherwise the retail art with the radar centred in its box. Both draw the map in its own shape.
 static void applyLook( Bool skin )
 {
 	gxControlBarArtOff = skin;
+	hideCrestBehindPicture( skin );
 	// The same window shows a briefing/campaign movie, stretched over its rectangle (W3DLeftHUDDraw): while one plays it
 	// keeps the retail rect, and the map's shape resumes after.
 	const Bool movie = TheInGameUI != nullptr && TheInGameUI->videoBuffer() != nullptr;
@@ -4001,14 +4004,20 @@ static const Row *ownRow()
 }
 
 // ---- the faction theme (GXHud.ini PlayerHudTheme, written by a launcher) ---------------------------------------------
-/// The local player's faction while the theme is on; FACTION_NONE switches every part of it off.
-static GXFactionTheme::Faction ownFaction()
+/// The local player's faction, the theme on or off.
+static GXFactionTheme::Faction playedFaction()
 {
 	const Row *me = ownRow();
-	if (!s_set.playerTheme || s_mode != MODE_PLAYER || me == nullptr || me->player == nullptr)
+	if (s_mode != MODE_PLAYER || me == nullptr || me->player == nullptr)
 		return GXFactionTheme::FACTION_NONE;
 	const PlayerTemplate *pt = me->player->getPlayerTemplate();
 	return pt != nullptr ? GXFactionTheme::faction( pt->getBaseSide().str(), pt->getSide().str() ) : GXFactionTheme::FACTION_NONE;
+}
+
+/// The same while the theme is on; FACTION_NONE switches every part of it off.
+static GXFactionTheme::Faction ownFaction()
+{
+	return s_set.playerTheme ? playedFaction() : GXFactionTheme::FACTION_NONE;
 }
 
 static Color themeColor( const GXFactionTheme::Rgb &c, Int a ) { return GameMakeColor( c.r, c.g, c.b, a ); }
@@ -4194,11 +4203,11 @@ static void drawSymbolTest()
 
 /// The player's own picture in the portrait box while nothing is selected (PlayerPicture: its width over its height,
 /// times 1000). A launcher puts it in the user's Textures folder as GXOwnPicture.tga, stretched over a 512 square; here
-/// it is cropped back so it fills the box unsquashed (GXOwnLook::coverCrop). Looked for once per run.
-static void drawOwnPicture()
+/// it is cropped back so it fills the box unsquashed (GXOwnLook::coverCrop). Looked for once per run; nullptr = none.
+static Image *ownPicture()
 {
-	if (s_set.playerPicture <= 0 || TheInGameUI == nullptr || TheInGameUI->getSelectCount() > 0)
-		return;
+	if (s_set.playerPicture <= 0)
+		return nullptr;
 	static Image *s_pic = nullptr;
 	static Bool s_picLooked = FALSE;
 	if (!s_picLooked)
@@ -4218,8 +4227,16 @@ static void drawOwnPicture()
 			s_pic->setImageSize( &size );
 		}
 	}
+	return s_pic;
+}
+
+static void drawOwnPicture()
+{
+	Image *pic = ownPicture();
+	if (pic == nullptr || TheInGameUI == nullptr || TheInGameUI->getSelectCount() > 0)
+		return;
 	const Rect r = screenRect( barChild( BW_RIGHTHUD ) );
-	if (s_pic == nullptr || r.w <= S( 12 ) || r.h <= S( 12 ))
+	if (r.w <= S( 12 ) || r.h <= S( 12 ))
 		return;
 	const Rect in = { r.x + S( 3 ), r.y + S( 3 ), r.w - S( 6 ), r.h - S( 6 ) };
 	const GXOwnLook::Crop c = GXOwnLook::coverCrop( s_set.playerPicture, in.w, in.h );
@@ -4228,10 +4245,62 @@ static void drawOwnPicture()
 	uv.lo.y = c.v0;
 	uv.hi.x = c.u1;
 	uv.hi.y = c.v1;
-	s_pic->setUV( &uv );
-	TheDisplay->drawImage( s_pic, in.x, in.y, in.x + in.w, in.y + in.h, 0xFFFFFFFF );
+	pic->setUV( &uv );
+	TheDisplay->drawImage( pic, in.x, in.y, in.x + in.w, in.y + in.h, 0xFFFFFFFF );
 	box( in, steel() );
 }
+
+/// Before the windows paint: the bar's own big crest leaves the portrait box while the player's picture stands there
+/// (a see-through picture would show bits of it), and comes back when the picture goes. With a unit selected the
+/// control bar switches that image itself.
+static void hideCrestBehindPicture( Bool skin )
+{
+	static Bool s_crestHidden = FALSE;
+	GameWindow *w = barChild( BW_RIGHTHUD );
+	if (w == nullptr || TheInGameUI == nullptr)
+		return;
+	const Bool idle = TheInGameUI->getSelectCount() == 0;
+	if (skin && idle && ownPicture() != nullptr)
+	{
+		if (BitIsSet( w->winGetStatus(), WIN_STATUS_IMAGE ))
+		{
+			w->winClearStatus( WIN_STATUS_IMAGE );
+			s_crestHidden = TRUE;
+		}
+	}
+	else if (s_crestHidden)
+	{
+		if (idle)
+			w->winSetStatus( WIN_STATUS_IMAGE );
+		s_crestHidden = FALSE;
+	}
+}
+
+/// The faction crest as a badge on the unit box's top left corner, while the player's own picture has the place the
+/// big crest stood in (PlayerCornerLogo). It stays with a unit selected. Half of it hangs over the map: nothing to click.
+static void drawCornerLogo()
+{
+	if (!s_set.playerCornerLogo || ownPicture() == nullptr || TheMappedImageCollection == nullptr)
+		return;
+	const GXFactionTheme::Faction f = playedFaction();
+	const char *name = GXFactionTheme::crestImage( f );
+	const Rect up = screenRect( barChild( BW_UPGRADES ) );
+	if (name == nullptr || up.w <= 0 || up.h <= 0)
+		return;
+	static GXFactionTheme::Faction s_for = GXFactionTheme::FACTION_NONE;		// looked up once per faction, not per frame
+	static const Image *s_crest = nullptr;
+	if (s_for != f)
+	{
+		s_for = f;
+		s_crest = TheMappedImageCollection->findImageByNameNoMint( name );
+	}
+	if (s_crest == nullptr)
+		return;
+	const Int size = S( 84 ), x = up.x + S( 5 ) - size / 2, y = up.y + S( 5 ) - size / 2, drop = max( 1, S( 2 ) );
+	TheDisplay->drawImage( s_crest, x + drop, y + drop, x + drop + size, y + drop + size, GameMakeColor( 0, 0, 0, 130 ) );
+	TheDisplay->drawImage( s_crest, x, y, x + size, y + size, 0xFFFFFFFF );
+}
+
 /// My economy on ONE row with the $ box:
 /// INCOME and POWER to its left, ARMY and XP to its right, the same height and plate as the money's, so
 /// the money sits IN the line instead of under it. A bar with no money box gets the row on top of the command window.
@@ -6397,6 +6466,7 @@ static Bool drawPlayerMode()
 		drawOwnMoney( *ownRow() );
 	drawGeneralButton();
 	drawOwnPicture();
+	drawCornerLogo();
 	if (s_set.playerSymbolTest)
 		drawSymbolTest();
 	drawTrayFrames();
@@ -6981,6 +7051,7 @@ static void act( const Hit &h )
 			s_set.playerIcons = keep.playerIcons;
 			s_set.playerPowerBar = keep.playerPowerBar;
 			s_set.playerPicture = keep.playerPicture;
+			s_set.playerCornerLogo = keep.playerCornerLogo;
 			s_set.playerTheme = keep.playerTheme;
 			s_set.playerSoloMaps = keep.playerSoloMaps;
 			for (Int i = 0; i < MAX_SLOTS; ++i)

@@ -102,11 +102,13 @@ struct Settings
 	int playerPowerBar;			///< PlayerPowerBar: PowerBar
 	int playerPicture;				///< PlayerPicture: the player's own picture in the portrait box while nothing is
 													///< selected; its width over its height, times 1000 (0 = none)
+	bool playerCornerLogo;	///< PlayerCornerLogo: with that picture on, the faction crest as a small badge on the
+													///< corner of the unit box, a unit selected or not (0 = off)
 	bool playerSymbolTest;	///< PlayerHudSymbolTest: THROWAWAY TEST, a line of icon-font symbols under the top of the screen
 	bool playerTheme;				///< PlayerHudTheme: the bar wears the player's faction colour, and the economy row ends
 													///< in a plate with the faction crest, the general's badge and name
 	Settings() : generalsx( false ), opacity( OPACITY_DEFAULT ), hideDead( false ), playerStrip( true ), playerTabBoard( true ),
-		playerSoloMaps( false ), minimapSize( MINIMAP_MEDIUM ), playerIcons( false ), playerPowerBar( POWERBAR_OLD ), playerPicture( 0 ), playerSymbolTest( false ),
+		playerSoloMaps( false ), minimapSize( MINIMAP_MEDIUM ), playerIcons( false ), playerPowerBar( POWERBAR_OLD ), playerPicture( 0 ), playerCornerLogo( true ), playerSymbolTest( false ),
 		playerTheme( false )
 	{
 		for (int i = 0; i < SHOW_COUNT; ++i)
@@ -194,6 +196,8 @@ inline Settings parseSettings( const std::string &iniText )
 				s.playerTheme = parseIntOr( value, s.playerTheme ? 1 : 0 ) != 0;
 			else if (equalsNoCase( key, "PlayerPicture" ))
 				s.playerPicture = parseIntOr( value, s.playerPicture ) > 0 ? parseIntOr( value, s.playerPicture ) : 0;
+			else if (equalsNoCase( key, "PlayerCornerLogo" ))
+				s.playerCornerLogo = parseIntOr( value, s.playerCornerLogo ? 1 : 0 ) != 0;
 			else if (equalsNoCase( key, "SpectatorMinimapSize" ))
 				s.minimapSize = clampMinimapSize( parseIntOr( value, s.minimapSize ) );
 			else

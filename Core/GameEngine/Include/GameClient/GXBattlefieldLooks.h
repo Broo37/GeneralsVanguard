@@ -13,7 +13,7 @@
 //   Wind=1            trees sway, smoke drifts     WindStrength=50  0 .. 100
 //   BlowingSand=1     sand or snow on the ground   SmokeShadows=1   soft shadows under smoke
 //   CameraShake=1     smooth shake from blasts     CameraShakeStrength=100  0 (none) .. 200
-//   Ragdolls=1        killed infantry fall limp
+//   Ragdolls=1        killed infantry fall limp  FlameJet=1       flamethrowers shoot a jet of fire (needs NewFire; from 4793112)
 // Rain is off unless set: mission copies' names do not tell a desert from a green map. All of them only draw, except BusierEnemyAI, which changes the simulation (AISkirmishPlayer.cpp).
 #pragma once
 

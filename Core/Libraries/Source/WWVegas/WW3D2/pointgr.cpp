@@ -915,6 +915,62 @@ void PointGroupClass::Render(RenderInfoClass &rinfo)
 	Update_Arrays(current_loc, current_diffuse, current_size, current_orient, current_frame,
 		PointCount, PointLoc->Get_Count(), vnum, pnum);
 
+	// 0 Hour Remastered (flamethrower): points with a stretch vector become long quads along it, still facing the camera.
+	if (PointAxes && Billboard && PointMode == QUADS && current_size && APT == nullptr && Get_Flag(TRANSFORM))
+	{
+		for (int point = 0; point < PointCount; ++point)
+		{
+			const Vector3& axis = PointAxes[point];
+			if (axis.X == 0.0f && axis.Y == 0.0f && axis.Z == 0.0f)
+				continue;
+			const Vector3& loc = current_loc[point];
+			const float depth = loc.Z < -0.1f ? loc.Z : -0.1f;	// (the camera looks down -Z)
+			const float az = view[2][0] * axis.X + view[2][1] * axis.Y + view[2][2] * axis.Z;
+			// the vector as the picture shows it at this depth
+			float ax = view[0][0] * axis.X + view[0][1] * axis.Y + view[0][2] * axis.Z - loc.X / depth * az;
+			float ay = view[1][0] * axis.X + view[1][1] * axis.Y + view[1][2] * axis.Z - loc.Y / depth * az;
+			const float half = current_size[point] * 0.5f;
+			float length = WWMath::Sqrt(ax * ax + ay * ay);
+			if (length > 0.001f)
+			{
+				ax /= length;
+				ay /= length;
+			}
+			else
+			{
+				ax = 1.0f;
+				ay = 0.0f;
+			}
+			const float least = WWMath::Fabs(half) * 0.5f;	// seen end-on: not thinner than this
+			if (length < least)
+				length = least;
+			const Vector3 along(ax * length, ay * length, 0.0f), across(-ay * half, ax * half, 0.0f);
+			Vector3* quad = &VertexLoc[point * 4];
+			quad[0] = loc - along + across;
+			quad[1] = loc - along - across;
+			quad[2] = loc + along - across;
+			quad[3] = loc + along + across;
+		}
+		for (int point = 0; PointPlanes != nullptr && point < PointCount; ++point)
+		{
+			const Vector4& plane = PointPlanes[point];
+			if (plane.X <= 0.0f)
+				continue;
+			// the plane's upright in camera space
+			const float nx = view[0][2] - view[0][0] * plane.Y - view[0][1] * plane.Z;
+			const float ny = view[1][2] - view[1][0] * plane.Y - view[1][1] * plane.Z;
+			const float nz = view[2][2] - view[2][0] * plane.Y - view[2][1] * plane.Z;
+			for (int i = 0; i < 4; ++i)
+			{
+				Vector3& corner = VertexLoc[point * 4 + i];
+				const float down = -(nx * corner.X + ny * corner.Y + nz * corner.Z);
+				const float k = down * 1.3f > plane.W ? plane.W / down : 1.3f;	// (a flat look across the land: not to the horizon)
+				if (k > 0.0f)
+					corner *= 1.0f + (k - 1.0f) * plane.X;
+			}
+		}
+	}
+
 	// the locations are now in view space
 	// so set world and view matrices to identity and render
 
@@ -929,7 +985,8 @@ void PointGroupClass::Render(RenderInfoClass &rinfo)
 	// Enable sorting if the primitives are translucent and alpha testing is not enabled.
 	// TheSuperHackers @bugfix stephanmeesters 30/06/2026 However, do not apply sorting to ground-aligned particles.
 	// This improves performance and resolves rendering artifacts caused by clipping between ground-aligned particles and billboard particles.
-	const bool sort = Billboard &&
+	// 0 Hour Remastered (flamethrower): nor to quads laid on a plane (their two halves are not equally far away: a hard line between them).
+	const bool sort = Billboard && PointPlanes == nullptr &&
 	                  Shader.Get_Dst_Blend_Func() != ShaderClass::DSTBLEND_ZERO &&
 	                  Shader.Get_Alpha_Test() == ShaderClass::ALPHATEST_DISABLE &&
 	                  WW3D::Is_Sorting_Enabled();

@@ -69,6 +69,7 @@ set(GAMEENGINEDEVICE_SRC
     Include/W3DDevice/GameClient/W3DRemasterCratersSim.h
     Include/W3DDevice/GameClient/W3DRemasterGroundParticles.h
     Include/W3DDevice/GameClient/W3DRemasterGroundParticlesMath.h
+    Include/W3DDevice/GameClient/W3DRemasterFlameJetMath.h
     Include/W3DDevice/GameClient/W3DRemasterNewFireMath.h
     Include/W3DDevice/GameClient/W3DRemasterRagdollSim.h
     Include/W3DDevice/GameClient/W3DRemasterRain.h

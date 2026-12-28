@@ -29,6 +29,7 @@
 
 #include "Common/Xfer.h"
 #include "GameClient/Drawable.h"
+#include "GameClient/RemasterNewFire.h"	// 0 Hour Remastered (flamethrower): our jet in place of the thin line (drawing only)
 #include "GameLogic/Object.h"
 #include "W3DDevice/GameClient/Module/W3DProjectileStreamDraw.h"
 #include "W3DDevice/GameClient/W3DDisplay.h"
@@ -145,6 +146,11 @@ void W3DProjectileStreamDraw::doDrawModule(const Matrix3D* )
 	Int pointsUsed;
 
 	update->getAllPoints( allPoints, &pointsUsed );
+
+	// 0 Hour Remastered (flamethrower): with new fire on, the Dragon Tank's jet is drawn with the particles
+	// (W3DRemasterNewFire.cpp), not as this line; zero points = no lines below
+	if (pointsUsed > 0 && RemasterNewFire_ReplacesStream(data->m_textureName.str(), &allPoints[0].X, pointsUsed))
+		pointsUsed = 0;
 
 	Vector3 stagingPoints[MAX_PROJECTILE_STREAM];
 	Vector3 zeroVector(0, 0, 0);

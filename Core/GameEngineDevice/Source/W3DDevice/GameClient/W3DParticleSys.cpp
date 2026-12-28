@@ -53,6 +53,10 @@
 // GeneralsX: battlefield looks (new fire): each fire particle's flipbook moment, next to the manager's own per-particle arrays
 // (made the first time the switch is found on; never used while it is off).
 static ShareBufferClass<uint8>* s_newFireFrames = nullptr;
+// The flamethrower (FlameJet): how each point is stretched, and what a point laid on the ground lies on.
+static Vector3 s_flameAxes[MAX_POINTS_PER_GROUP];
+static Vector4 s_flamePlanes[MAX_POINTS_PER_GROUP];
+static Bool s_flameLaid = false;	// the batch being drawn uses the planes
 
 W3DParticleSystemManager::W3DParticleSystemManager()
 {
@@ -167,6 +171,12 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 	const Bool newFire = RemasterNewFire_On();
 	if (newFire && s_newFireFrames == nullptr)
 		s_newFireFrames = NEW_REF( ShareBufferClass<uint8>, (MAX_POINTS_PER_GROUP, "W3DParticleSystemManager::s_newFireFrames") );
+	if (newFire)
+	{
+		const Matrix3D& cameraTm = rinfo.Camera.Get_Transform();
+		const Vector3 cameraRight = cameraTm.Get_X_Vector(), cameraUp = cameraTm.Get_Y_Vector(), cameraEye = cameraTm.Get_Translation();
+		RemasterNewFire_FlameBegin(&cameraRight.X, &cameraUp.X, &cameraEye.X, FALSE);	// (this renderer has no soft particles)
+	}
 	const Bool windDrift = W3DRemasterWindDrift_FrameBegin();
 	{
 		TextureClass *spotTexture = nullptr;
@@ -202,6 +212,20 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 		if (sys->isUsingDrawables())
 			continue;
 
+		// GeneralsX: battlefield looks (flamethrower): a stream system's shot is noted, also off screen; its jet is drawn after this loop
+		Int flameRole = 0;
+		Bool flameJet = false;
+		if (newFire && sys->isUsingParticles())
+		{
+			if (RemasterNewFire_KindOf(sys) >= REMASTER_FLAME_KIND_FIRST)
+			{
+				flameRole = RemasterNewFire_FlameRole(sys);
+				flameJet = RemasterNewFire_FlameNote(sys, flameRole);
+			}
+			else
+				flameJet = RemasterNewFire_FlameCovers(sys);
+		}
+
 		// TheSuperHackers @performance Mauller 16/08/2026 Skip processing particle system if no particles are in view.
 		UnsignedInt particleCount = 0;
 		for (Particle* vp = sys->getFirstParticle(); vp; vp = vp->m_systemNext)
@@ -225,6 +249,12 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 		// Particle system has no particles on screen
 		if (particleCount == 0)
 			continue;
+
+		if (flameJet)	// drawn as the jet
+		{
+			m_onScreenParticleCount += particleCount;
+			continue;
+		}
 
 		// Handle smudge type particles
 		if (sys->isUsingSmudge())
@@ -346,7 +376,13 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 
 			angleArray[pointCount] = (uint8)(p->getAngle() * 255.0f / (2.0f * PI));
 
-			if (fireKind)
+			if (flameRole && fireKind >= REMASTER_FLAME_KIND_FIRST)	// the flamethrower's hit, drops, glow and fire wall
+			{
+				if (!RemasterNewFire_FlameParticle(fireKind, flameRole, p, &posArray[pointCount].X, &sizeArray[pointCount], &RGBAArray[pointCount].X,
+					&s_newFireFrames->Get_Array()[pointCount], &angleArray[pointCount], &s_flameAxes[pointCount].X))
+					continue;
+			}
+			else if (fireKind)
 				RemasterNewFire_Particle(fireKind, color, p->m_lifetime, p->getLifetimeLeft(), p->getPersonality(),
 					&RGBAArray[pointCount].X, &s_newFireFrames->Get_Array()[pointCount], &angleArray[pointCount]);
 
@@ -490,6 +526,52 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 	// TheSuperHackers @info Flush the last batch if one is pending.
 	flushParticleBatch(rinfo, pointCount);
 
+	// GeneralsX: battlefield looks (flamethrower): the jets, all tanks together, one batch per picture
+	if (newFire)
+	{
+		// the ground lit by the fire walls: on the ground, so units stand in front of it
+		Int glows = 0;
+		TextureClass *glowTexture = RemasterNewFire_FlameGround(MAX_POINTS_PER_GROUP, &m_posBuffer->Get_Array()->X, m_sizeBuffer->Get_Array(),
+			&m_RGBABuffer->Get_Array()->X, m_angleBuffer->Get_Array(), &glows);
+		if (glows > 0 && glowTexture != nullptr)
+		{
+			glowTexture->Add_Ref();
+			m_batchTexture.Assign_No_Add_Ref(glowTexture);
+			m_batchShaderType = ParticleSystemInfo::ADDITIVE;
+			m_batchParticleAlignment = ParticleSystemInfo::PARTICLE_ALIGNMENT_XYPLANAR;
+			pointCount = (UnsignedInt)glows;
+			flushParticleBatch(rinfo, pointCount);
+		}
+
+		const Real boxC[3] = { bcX, bcY, bcZ }, boxE[3] = { beX, beY, beZ };
+		const Int kinds = REMASTER_FLAME_KIND_END - REMASTER_FLAME_KIND_FIRST;
+		for (Int pass = 0; pass < 2 * kinds; ++pass)	// first what is laid on the ground around soldiers
+		{
+			const Int kind = REMASTER_FLAME_KIND_FIRST + pass % kinds;
+			const Bool laid = pass < kinds;
+			for (Int first = 0; ; first += MAX_POINTS_PER_GROUP)
+			{
+				const Int n = RemasterNewFire_FlameJets(kind, laid, first, MAX_POINTS_PER_GROUP, boxC, boxE, &m_posBuffer->Get_Array()->X,
+					m_sizeBuffer->Get_Array(), &m_RGBABuffer->Get_Array()->X, s_newFireFrames->Get_Array(), m_angleBuffer->Get_Array(),
+					&s_flameAxes->X, &s_flamePlanes->X);
+				if (n > 0)
+				{
+					TextureClass *jetTexture = RemasterNewFire_Texture(kind);
+					jetTexture->Add_Ref();
+					m_batchTexture.Assign_No_Add_Ref(jetTexture);
+					m_batchShaderType = ParticleSystemInfo::ADDITIVE;
+					m_batchParticleAlignment = ParticleSystemInfo::PARTICLE_ALIGNMENT_BILLBOARD;
+					pointCount = (UnsignedInt)n;
+					s_flameLaid = laid;
+					flushParticleBatch(rinfo, pointCount);
+					s_flameLaid = false;
+				}
+				if (n < MAX_POINTS_PER_GROUP)
+					break;
+			}
+		}
+	}
+
 	// GeneralsX: battlefield looks (blowing sand): wisps lying just over the ground near the camera, sliding downwind. Not part
 	// of the game's particle lists; drawn with the shared buffers after every batch was flushed.
 	if (windDrift)
@@ -572,7 +654,10 @@ void W3DParticleSystemManager::flushParticleBatch(RenderInfoClass& rinfo, Unsign
 			ShaderClass fireShader = ShaderClass::_PresetAlphaSpriteShader;
 			fireShader.Set_Src_Blend_Func(ShaderClass::SRCBLEND_ONE);
 			m_pointGroup->Set_Shader(fireShader);
-			m_pointGroup->Set_Frame_Row_Column_Count_Log2(2);
+			const Bool flame = fireKind >= REMASTER_FLAME_KIND_FIRST;
+			m_pointGroup->Set_Frame_Row_Column_Count_Log2(flame ? 3 : 2);
+			m_pointGroup->Set_Point_Axes(flame ? s_flameAxes : nullptr);
+			m_pointGroup->Set_Point_Planes(s_flameLaid ? s_flamePlanes : nullptr);
 			RemasterNewFire_NoteDrawn(fireKind, pointCount);
 		}
 
@@ -583,7 +668,11 @@ void W3DParticleSystemManager::flushParticleBatch(RenderInfoClass& rinfo, Unsign
 		m_pointGroup->Set_Point_Frame(0);
 		m_pointGroup->Render(rinfo);
 		if (fireKind)
+		{
 			m_pointGroup->Set_Frame_Row_Column_Count_Log2(0);
+			m_pointGroup->Set_Point_Axes(nullptr);
+			m_pointGroup->Set_Point_Planes(nullptr);
+		}
 
 		pointCount = 0;
 	}

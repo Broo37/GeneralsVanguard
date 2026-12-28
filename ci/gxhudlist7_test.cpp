@@ -44,7 +44,7 @@ int main()
 		if (n > 1)
 			CHECK( grid( n - 1, p.w, p.h, 5 ).h >= g.h );		// more pictures never makes them larger
 	}
-	CHECK( grid( 8, p.w, p.h, 5 ).rows == 2 && leaves( grid( 73, p.w, p.h, 5 ), 73 ) == 3 );
+	CHECK( grid( 8, p.w, p.h, 5 ).rows == 2 && leaves( grid( 73, p.w, p.h, 5 ), 73 ) == 4 );	// 8 x 3 on a leaf
 	CHECK( grid( 5, 3, 100, 5 ).cols == 0 && leaves( grid( 5, 3, 100, 5 ), 5 ) == 1 && leaves( grid( 0, p.w, p.h, 5 ), 0 ) == 1 );
 	CHECK( turned( 0, 1, 3 ) == 1 && turned( 2, 1, 3 ) == 0 && turned( 0, -1, 3 ) == 2 && turned( 0, 1, 1 ) == 0 );
 

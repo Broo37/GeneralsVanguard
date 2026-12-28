@@ -92,6 +92,7 @@
 #include "GameClient/MetaEvent.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/DisplayStringManager.h"
+#include "GameClient/GXBuildTabsHooks.h"
 #include "GameClient/GXTooltipDraw.h"	// each part of the tooltip in its own colour
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Module/OverchargeBehavior.h"
@@ -105,6 +106,9 @@ static GameWindow *theWindow = nullptr;
 static AnimateWindowManager *theAnimateWindowManager = nullptr;
 static GameWindow *prevWindow = nullptr;
 static Bool useAnimation = FALSE;
+// GeneralsX: gxShowBuildCard's, for the time it fills the card in; null and empty for every other tooltip
+static Object *gxCardMaker = nullptr;
+static std::vector<const CommandButton *> gxCardMenu;
 void ControlBarPopupDescriptionUpdateFunc( WindowLayout *layout, void *param )
 {
 	if(TheScriptEngine->isGameEnding())
@@ -134,6 +138,9 @@ void ControlBarPopupDescriptionUpdateFunc( WindowLayout *layout, void *param )
 
 void ControlBar::showBuildTooltipLayout( GameWindow *cmdButton )
 {
+	if( gxTabsCoverMouse() )
+		return;		// GeneralsX: an open build tab lies over that button
+
 	if (TheInGameUI->areTooltipsDisabled() 	|| TheScriptEngine->isGameEnding())
 	{
 		return;
@@ -239,6 +246,36 @@ void ControlBar::showBuildTooltipLayout( GameWindow *cmdButton )
 }
 
 
+void ControlBar::gxShowBuildCard( const CommandButton *button, Object *maker, const std::vector<const CommandButton *> &menu )
+{
+	static const CommandButton *last = nullptr;
+	static UnsignedInt since = 0, asked = 0, filled = 0;
+	if( button == nullptr || m_buildToolTipLayout == nullptr || TheInGameUI->areTooltipsDisabled() || TheScriptEngine->isGameEnding()
+			|| TheInGameUI->isQuitMenuVisible() )
+		return;
+	const UnsignedInt now = timeGetTime();
+	if( button != last || now - asked > 300 )
+	{
+		last = button;
+		since = now;
+		filled = 0;
+	}
+	asked = now;
+	if( now - since < 150 )
+		return;
+	m_showBuildToolTipLayout = TRUE;
+	if( filled != 0 && now - filled < 500 && !m_buildToolTipLayout->isHidden() )
+		return;
+	filled = now;
+	prevWindow = nullptr;
+	gxCardMaker = maker;
+	gxCardMenu = menu;
+	populateBuildTooltipLayout( button, nullptr );
+	gxCardMaker = nullptr;
+	gxCardMenu.clear();
+	m_buildToolTipLayout->hide( FALSE );
+}
+
 void ControlBar::repopulateBuildTooltipLayout()
 {
 	if(!prevWindow || !m_buildToolTipLayout || m_buildToolTipLayout->isHidden())
@@ -319,7 +356,7 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 			descrip = TheGameText->fetch(commandButton->getDescriptionLabel());
 
 			Drawable *draw = TheInGameUI->getFirstSelectedDrawable();
-			Object *selectedObject = draw ? draw->getObject() : nullptr;
+			Object *selectedObject = gxCardMaker ? gxCardMaker : draw ? draw->getObject() : nullptr;
 			if( selectedObject )
 			{
 				//Special case: Append status of overcharge on China power plant.
@@ -706,7 +743,13 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 		GameGetColorComponents( player->getPlayerColor(), &gxRed, &gxGreen, &gxBlue, &gxAlpha );
 		gxStrip = GameMakeColor( (UnsignedByte)( gxRed * 55 / 100 ), (UnsignedByte)( gxGreen * 55 / 100 ), (UnsignedByte)( gxBlue * 55 / 100 ), 255 );
 		// the best of each number among the things this menu builds: what the bars are measured against
-		for( Int i = 0; i < MAX_COMMANDS_PER_SET; ++i )
+		for( const CommandButton *otherButton : gxCardMenu )		// an open build tab's (gxShowBuildCard)
+			if( otherButton->getDescriptionLabel().isNotEmpty() )
+			{
+				const UnicodeString otherText = TheGameText->fetch( otherButton->getDescriptionLabel() );
+				gxBest.add( GXTooltipCard::statsOf( std::wstring( otherText.str(), (size_t)otherText.getLength() ) ) );
+			}
+		for( Int i = 0; i < MAX_COMMANDS_PER_SET && gxCardMenu.empty(); ++i )
 		{
 			GameWindow *other = m_commandWindows[ i ];
 			if( !other || other->winIsHidden() || !BitIsSet( other->winGetStyle(), GWS_PUSH_BUTTON ) )

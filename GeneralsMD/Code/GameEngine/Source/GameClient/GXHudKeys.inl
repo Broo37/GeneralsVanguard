@@ -175,6 +175,8 @@ static UnicodeString keyHint( GameMessage::Type meta )
 	return text;
 }
 
+static Int tabsHeight();		// GXBuildTabs.inl
+
 static void drawKeyTip( Int key, const Rect &at, Int above, Int limit )
 {
 	static const wchar_t *const names[GXSelectKeys::KEYS] = { L"Whole army", L"Soldiers", L"Tanks and vehicles", L"Aircraft", L"Last alert" };
@@ -310,7 +312,7 @@ static void drawSelectKeys()
 	if (hot >= 0 && !modalUp())
 	{
 		const Rect row = ownRowRect( cw, screenRect( barChild( BW_MONEY ) ) );
-		drawKeyTip( hot, s_keys[hot].r, min( row.y, cw.y ), limit );
+		drawKeyTip( hot, s_keys[hot].r, min( row.y, cw.y ) - tabsHeight(), limit );
 	}
 	s_keysDrawnMs = timeGetTime();
 }

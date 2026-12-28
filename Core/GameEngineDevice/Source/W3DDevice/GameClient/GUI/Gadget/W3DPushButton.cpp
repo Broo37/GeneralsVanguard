@@ -62,6 +62,13 @@
 #include "W3DDevice/GameClient/W3DGadget.h"
 #include "W3DDevice/GameClient/GXButtonNames.h"
 
+/// GeneralsX: a command button's name and badges on a picture that is no window (the build tabs, GXBuildTabs.inl).
+void gxDrawCommandName( const CommandButton *button, Bool enabled, Int x, Int y, Int w, Int h )
+{
+	const ICoord2D start = { x, y }, size = { w, h };
+	gxnames::drawOnPicture( GX_NAME_BUTTON, button, enabled, FALSE, start, size, 0, 0 );
+}
+
 
 
 

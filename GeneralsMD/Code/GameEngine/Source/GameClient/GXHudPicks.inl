@@ -56,6 +56,10 @@ static Int s_picksPress = 0;							///< mouse buttons (1 left, 2 right) that wen
 static ObjectID s_pressAt = INVALID_ID;
 static const void *s_pressWhat = nullptr;
 
+static Bool tabsUnder( Int x, Int y, const void **what );		// GXBuildTabs.inl
+static Bool tabsClick( const void *what, Int button, Bool shift );
+static Bool tabsWheel( Int x, Int y, Real notches );
+
 static const void *queueWhat( const QueueCell &c )
 {
 	return c.kind == QUEUE_UPGRADE ? (const void *)c.upgrade : (const void *)c.thing;
@@ -583,6 +587,8 @@ static Bool picksUnder( Int x, Int y, ObjectID *at, const void **what, const Que
 	*cell = nullptr;
 	if (!s_inputLive || s_mode != MODE_PLAYER || modalUp())
 		return FALSE;
+	if (tabsUnder( x, y, what ))
+		return TRUE;
 	const UnsignedInt now = timeGetTime();
 	if (s_kindBox.w > 0 && now - s_kindDrawnMs < 300 && s_kindBox.contains( x, y ))
 	{
@@ -648,6 +654,8 @@ static Bool picksMouse( const GameMessage *msg )
 		return (s_picksPress & 1) != 0;
 	if (t == GameMessage::MSG_RAW_MOUSE_RIGHT_DRAG)
 		return (s_picksPress & 2) != 0;
+	if (t == GameMessage::MSG_RAW_MOUSE_WHEEL)
+		return tabsWheel( msg->getArgument( 0 )->pixel.x, msg->getArgument( 0 )->pixel.y, msg->getArgument( 1 )->real );
 	if (!leftDown && !rightDown && !leftUp && !rightUp)
 		return FALSE;
 	const ICoord2D at = msg->getArgument( 0 )->pixel;
@@ -670,6 +678,8 @@ static Bool picksMouse( const GameMessage *msg )
 		return FALSE;
 	s_picksPress &= ~button;
 	if (!inside || what == nullptr || what != s_pressWhat || building != s_pressAt)
+		return TRUE;
+	if (cell == nullptr && building == INVALID_ID && tabsClick( what, button, TheKeyboard != nullptr && TheKeyboard->isShift() ))
 		return TRUE;
 	const Int key = keyOf( what );
 	if (key >= 0)

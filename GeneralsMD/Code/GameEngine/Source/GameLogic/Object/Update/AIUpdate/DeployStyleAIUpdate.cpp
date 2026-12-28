@@ -468,7 +468,12 @@ void DeployStyleAIUpdate::xfer( Xfer *xfer )
   XferVersion currentVersion = 4;
 #endif
   XferVersion version = currentVersion;
+#if GX_LOGIC_60HZ
   xfer->xferVersion( &version, currentVersion );
+#else
+  // A 30 Hz build writes 4 and also reads the 5 of a 60 Hz build: refusing it refused every 60 Hz save with such a unit in it.
+  xfer->xferVersion( &version, xfer->getXferMode() == XFER_LOAD ? (XferVersion)5 : currentVersion );
+#endif
 
  // extend base class
 	AIUpdateInterface::xfer(xfer);
@@ -489,6 +494,16 @@ void DeployStyleAIUpdate::xfer( Xfer *xfer )
 			const UnsignedInt longest = getUnpackTime() > getPackTime() ? getUnpackTime() : getPackTime();
 			if( m_frameToWaitForDeploy > legacyNow + longest )
 				m_frameToWaitForDeploy = m_frameToWaitForDeploy > 1 ? m_frameToWaitForDeploy / 2 : 1;
+		}
+#else
+		// A version-5 record (a 60 Hz build's) holds the deadline in legacy frames (frame / 2); this build counts whole frames.
+		// What is left of the wait is the same number of ticks on both clocks, so it is put after this build's own frame.
+		if( version >= 5 && xfer->getXferMode() == XFER_LOAD && m_frameToWaitForDeploy != 0 )
+		{
+			const UnsignedInt now = TheGameLogic->getFrame();
+			const UnsignedInt legacyNow = now / 2;
+			const UnsignedInt left = m_frameToWaitForDeploy > legacyNow ? m_frameToWaitForDeploy - legacyNow : 0;
+			m_frameToWaitForDeploy = now + left > 0 ? now + left : 1;
 		}
 #endif
 	}

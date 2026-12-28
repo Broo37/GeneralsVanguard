@@ -39,6 +39,7 @@
 #include "GameClient/ControlBar.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/Eva.h"
+#include "GameClient/GXBuildTabsHooks.h"	// GeneralsX: a building placed from a build tab
 #include "GameClient/Keyboard.h"	// GeneralsX: SHIFT_PLACE_BUILDINGS, is Shift held
 #include "GameClient/PlaceEventTranslator.h"
 
@@ -93,6 +94,10 @@ GameMessageDisposition PlaceEventTranslator::translateGameMessage(const GameMess
 				// from the in game UI
 				//
 				Object *builderObject = TheGameLogic->findObjectByID( TheInGameUI->getPendingPlaceSourceObjectID() );
+
+				// GeneralsX: placed from a build tab, the builder is chosen for the spot: another can take over
+				if( builderObject == nullptr )
+					builderObject = gxTabBuilder( &world, FALSE );
 
 				// if our source object is gone cancel this whole placement process
 				if( builderObject == nullptr )
@@ -199,6 +204,22 @@ GameMessageDisposition PlaceEventTranslator::translateGameMessage(const GameMess
 				const Bool gxKeepPlacing = FALSE;
 #endif
 
+				// GeneralsX: placed from a build tab: the free builder nearest to the spot goes. None: say so, and the building stays on
+				// the cursor for when one is free.
+				const Bool gxFromTab = gxTabPlacing();
+				if( gxFromTab )
+				{
+					builderObj = gxTabBuilder( &worldStart, gxKeepPlacing );
+					if( builderObj == nullptr )
+					{
+						TheInGameUI->message( UnicodeString( L"Every builder is putting something up" ) );
+						TheInGameUI->setPlacementStart( nullptr );
+						disp = DESTROY_MESSAGE;
+						m_frameOfUpButton = TheGameLogic->getFrame();
+						break;
+					}
+				}
+
 				//Kris: September 27, 2002
 				//Make sure we have enough CASH to build it! It's possible that between the
 				//time we initiated it and the time we confirm it, a hacker has stolen some of
@@ -282,6 +303,10 @@ GameMessageDisposition PlaceEventTranslator::translateGameMessage(const GameMess
 						}
 					}
 
+					// GeneralsX: from a build tab the order is that builder's, whatever is selected
+					if( gxFromTab )
+						gxTabOrderTo( builderObj );
+
 					// create the right kind of message
 					if( isLineBuild )
 						placeMsg = TheMessageStream->appendMessage( GameMessage::MSG_DOZER_CONSTRUCT_LINE );
@@ -299,7 +324,15 @@ GameMessageDisposition PlaceEventTranslator::translateGameMessage(const GameMess
 					if( gxKeepPlacing )
 						placeMsg->appendBooleanArgument( TRUE );
 
-					pickAndPlayUnitVoiceResponse( TheInGameUI->getAllSelectedDrawables(), placeMsg->getType() );
+					if( gxFromTab )
+					{
+						gxTabOrderBack();
+						DrawableList gxVoice;
+						gxVoice.push_back( builderObj->getDrawable() );
+						pickAndPlayUnitVoiceResponse( &gxVoice, placeMsg->getType() );
+					}
+					else
+						pickAndPlayUnitVoiceResponse( TheInGameUI->getAllSelectedDrawables(), placeMsg->getType() );
 
 					// get out of pending placement mode, this will also clear the arrow anchor status
 					if( gxKeepPlacing )

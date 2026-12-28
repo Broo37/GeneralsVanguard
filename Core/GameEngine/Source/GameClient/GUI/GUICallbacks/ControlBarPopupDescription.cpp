@@ -762,6 +762,33 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 
 		DisplayString *tempDString = TheDisplayStringManager->newDisplayString();
 		win->winGetSize(&size.x, &size.y);
+		// GeneralsX @feature The smaller cards are narrower than the tooltip's own box ("TooltipCardSize" in GXHud.ini):
+		// the box and this text take the card's width for a card, and their own again for every other tooltip.
+		{
+			static GameWindow *gxSized = nullptr;
+			static Int gxFullText = 0, gxFullBox = 0;
+			GameWindow *gxBox = m_buildToolTipLayout->getFirstWindow();
+			if( gxBox )
+			{
+				ICoord2D gxBoxSize;
+				gxBox->winGetSize( &gxBoxSize.x, &gxBoxSize.y );
+				if( gxSized != win || size.x > gxFullText || gxBoxSize.x > gxFullBox )
+				{
+					gxSized = win;
+					gxFullText = size.x;
+					gxFullBox = gxBoxSize.x;
+				}
+				const Int gxText = gxCard ? GXTooltipDraw::cardWidth( gxFullText ) : gxFullText;
+				if( gxText != size.x )
+				{
+					win->winSetSize( gxText, size.y );
+					size.x = gxText;
+				}
+				const Int gxWide = gxFullBox - ( gxFullText - gxText );
+				if( gxWide != gxBoxSize.x )
+					gxBox->winSetSize( gxWide, gxBoxSize.y );
+			}
+		}
 		const Int gxWrap = size.x - 10;
 		tempDString->setFont(tooltipFont);
 		tempDString->setWordWrap(size.x - 10);

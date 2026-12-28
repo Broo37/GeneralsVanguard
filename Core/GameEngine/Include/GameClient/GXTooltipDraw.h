@@ -356,6 +356,7 @@ namespace GXTooltipDraw
 		GXTooltipCard::Stats stats;
 		GXTooltipCard::Best best;
 		Int kind = CARD_KIND_NONE;
+		GXTooltipCard::Size size = GXTooltipCard::sizeOf( GXTooltipCard::SIZE_LARGE );
 		Color strip = 0;
 		Int unit = 12;						// one text row: every size of the card follows it
 		Int wrap = 0;
@@ -463,6 +464,53 @@ namespace GXTooltipDraw
 		return hudSwitch( "tooltipgirl", setting );
 	}
 
+	/// "TooltipCardSize": which of the card's sizes, 0 the largest (GXTooltipCard::sizeOf). Read once.
+	inline Int cardSize()
+	{
+		static Int size = -1;
+		if( size >= 0 )
+			return size;
+		size = GXTooltipCard::SIZE_USUAL;
+		if( !TheGlobalData )
+			return size;
+		AsciiString path = TheGlobalData->getPath_UserData();
+		path.concat( "GXHud.ini" );
+		FILE *f = fopen( path.str(), "r" );
+		if( !f )
+			return size;
+		static const char key[] = "tooltipcardsize";
+		char line[256];
+		while( fgets( line, sizeof( line ), f ) )
+		{
+			const char *p = line;
+			while( *p == ' ' || *p == '\t' )
+				++p;
+			size_t i = 0;
+			while( key[i] && ( p[i] | 0x20 ) == key[i] )
+				++i;
+			if( key[i] )
+				continue;
+			p += i;
+			while( *p == ' ' || *p == '\t' )
+				++p;
+			if( *p != '=' )
+				continue;
+			char *end = nullptr;
+			const long v = strtol( p + 1, &end, 10 );
+			if( end != p + 1 && v >= 0 && v < GXTooltipCard::SIZE_COUNT )
+				size = (Int)v;
+		}
+		fclose( f );
+		fprintf( stderr, "[GXTIP] tooltipcardsize %d\n", size );
+		return size;
+	}
+
+	/// The width of the card's box when the tooltip's own box is `full` wide.
+	inline Int cardWidth( Int full )
+	{
+		return full * GXTooltipCard::sizeOf( cardSize() ).widthPct / 100;
+	}
+
 	inline Int textWidth( DisplayString *s )
 	{
 		return s ? s->getWidth() : 0;
@@ -476,10 +524,10 @@ namespace GXTooltipDraw
 		return h;
 	}
 
-	inline Int headerHeight( const Card &k ) { return k.unit * 2; }
-	inline Int padding( const Card &k ) { return k.unit / 3 > 3 ? k.unit / 3 : 3; }
-	inline Int chipHeight( const Card &k ) { return k.unit * 5 / 4; }
-	inline Int barRow( const Card &k ) { return k.unit * 3 / 2; }
+	inline Int headerHeight( const Card &k ) { return k.unit * k.size.headerPct / 100; }
+	inline Int padding( const Card &k ) { return k.unit / k.size.padDivisor > 3 ? k.unit / k.size.padDivisor : 3; }
+	inline Int chipHeight( const Card &k ) { return k.size.badgesInHeader ? k.unit * 11 / 10 : k.unit * 5 / 4; }
+	inline Int barRow( const Card &k ) { return k.unit * k.size.rowPct / 100; }
 	/// The height of her strip: her picture, or her words in their bubble when they are taller.
 	inline Int sayHeight( const Card &k )
 	{
@@ -500,7 +548,16 @@ namespace GXTooltipDraw
 		k.strip = strip;
 		k.font = font;
 		k.wrap = wrap;
-		k.lower = UnicodeString( GXTooltipCard::lowerText( text ).c_str() );
+		k.size = GXTooltipCard::sizeOf( cardSize() );
+		if( k.size.fontPct != 100 && TheFontLibrary )
+		{
+			GameFont *smaller = TheFontLibrary->getFont( font->nameString, font->pointSize * k.size.fontPct / 100, font->bold );
+			if( smaller )
+				font = smaller;
+		}
+		k.font = font;
+		const std::wstring lower = GXTooltipCard::lowerText( text );
+		k.lower = UnicodeString( ( k.size.joined ? GXTooltipCard::joinedText( lower ) : lower ).c_str() );
 		rebuild( k.lower, font, wrap );
 		k.unit = cache().lineHeight > 0 ? cache().lineHeight : 12;
 
@@ -552,7 +609,7 @@ namespace GXTooltipDraw
 		if( girlSetting() )
 		{
 			const std::wstring line = GXTooltipSay::lineOf( (GXGirl::Girl)GXSpecHud::gxGirlForTooltip(), k.stats, k.best, kind == CARD_KIND_BUILDING );
-			k.sayHead = k.unit * 4;
+			k.sayHead = k.unit * k.size.headRows;
 			if( !line.empty() && wrap - k.sayHead - pad * 5 > k.unit * 8 )
 			{
 				k.say = newString( font, wrap - k.sayHead - pad * 5, line );
@@ -560,7 +617,8 @@ namespace GXTooltipDraw
 			}
 		}
 #endif
-		k.height = 2 + headerHeight( k ) + pad + ( k.stats.labelled ? chipHeight( k ) + pad : 0 ) + bars * barRow( k )
+		const Int barRows = k.size.pairs ? ( bars + 1 ) / 2 : bars;
+		k.height = 2 + headerHeight( k ) + pad + ( k.stats.labelled && !k.size.badgesInHeader ? chipHeight( k ) + pad : 0 ) + barRows * barRow( k )
 				+ ( rows > 0 ? pad * 2 + rows : 0 ) + sayRows + pad + 2;
 		k.on = TRUE;
 		return k.height;
@@ -573,12 +631,19 @@ namespace GXTooltipDraw
 			TheDisplay->drawImage( image, x, y, x + size, y + size, tint );
 	}
 
+	/// The width of one GND / AIR badge: its picture alone, as on the unit's button; its word where there is no picture.
+	inline Int chipWidth( const Card &k, DisplayString *text, const char *picture )
+	{
+		const Int h = chipHeight( k );
+		return imageNamed( picture ) ? h + h / 2 : 6 + textWidth( text ) + 6;
+	}
+
 	/// One GND / AIR badge, as on the unit's picture: filled in its colour = can hit, a dim outline = cannot.
 	inline Int drawChip( const Card &k, Int x, Int y, DisplayString *text, const char *picture, Color colour, Bool can, const IRegion2D &clip )
 	{
 		const Int h = chipHeight( k );
-		const Int icon = imageNamed( picture ) ? h - 4 : 0;
-		const Int w = 6 + icon + ( icon ? 4 : 0 ) + textWidth( text ) + 6;
+		const Int icon = imageNamed( picture ) ? h - 2 : 0;
+		const Int w = chipWidth( k, text, picture );
 		const Color dark = GameMakeColor( 10, 10, 12, 255 );
 		const Color dim = GameMakeColor( 96, 98, 106, 255 );
 		if( can )
@@ -586,10 +651,13 @@ namespace GXTooltipDraw
 		else
 			TheDisplay->drawOpenRect( x, y, w, h, 1.0f, dim );
 		if( icon )
-			drawPicture( picture, x + 6, y + 2, icon, can ? dark : dim );
-		IRegion2D region = clip;
-		text->setClipRegion( &region );
-		text->draw( x + 6 + icon + ( icon ? 4 : 0 ), y + ( h - textHeight( text ) ) / 2, can ? dark : dim, 0 );
+			drawPicture( picture, x + ( w - icon ) / 2, y + 1, icon, can ? dark : dim );
+		else
+		{
+			IRegion2D region = clip;
+			text->setClipRegion( &region );
+			text->draw( x + 6, y + ( h - textHeight( text ) ) / 2, can ? dark : dim, 0 );
+		}
 		if( !can )
 			TheDisplay->drawLine( x + 3, y + h - 3, x + w - 3, y + 3, 1.0f, dim );
 		return x + w + 6;
@@ -663,6 +731,17 @@ namespace GXTooltipDraw
 			}
 			x -= pad * 2;
 		}
+		const Color groundColour = GameMakeColor( 242, 169, 59, 255 );
+		const Color airColour = GameMakeColor( 94, 200, 255, 255 );
+		if( k.stats.labelled && k.size.badgesInHeader )
+		{
+			const Int chipY = y + ( headerH - chipHeight( k ) ) / 2;
+			x -= chipWidth( k, k.chip[1], "CCNEmoji_KindAircraft" );
+			drawChip( k, x, chipY, k.chip[1], "CCNEmoji_KindAircraft", airColour, k.stats.air, clip );
+			x -= chipWidth( k, k.chip[0], "CCNEmoji_KindVehicle" ) + 4;
+			drawChip( k, x, chipY, k.chip[0], "CCNEmoji_KindVehicle", groundColour, k.stats.ground, clip );
+			x -= pad * 2;
+		}
 		static const char *const kinds[] = { nullptr, "CCNEmoji_KindVehicle", "CCNEmoji_KindAircraft", "CCNEmoji_KindInfantry", "CCNEmoji_KindBuilding" };
 		Int nameLeft = left;
 		if( k.kind > CARD_KIND_NONE && k.kind <= CARD_KIND_BUILDING && imageNamed( kinds[k.kind] ) )
@@ -677,10 +756,10 @@ namespace GXTooltipDraw
 		k.name->draw( nameLeft, y + ( headerH - textHeight( k.name ) ) / 2, white, drop );
 		y += headerH + pad;
 
-		if( k.stats.labelled )
+		if( k.stats.labelled && !k.size.badgesInHeader )
 		{
-			Int cx = drawChip( k, left, y, k.chip[0], "CCNEmoji_KindVehicle", GameMakeColor( 242, 169, 59, 255 ), k.stats.ground, clip );
-			drawChip( k, cx, y, k.chip[1], "CCNEmoji_KindAircraft", GameMakeColor( 94, 200, 255, 255 ), k.stats.air, clip );
+			Int cx = drawChip( k, left, y, k.chip[0], "CCNEmoji_KindVehicle", groundColour, k.stats.ground, clip );
+			drawChip( k, cx, y, k.chip[1], "CCNEmoji_KindAircraft", airColour, k.stats.air, clip );
 			y += chipHeight( k ) + pad;
 		}
 
@@ -697,19 +776,25 @@ namespace GXTooltipDraw
 				numberWidth = textWidth( k.number[i] );
 		}
 		const Bool crownPicture = imageNamed( "CCNEmoji_Crown" ) != nullptr;
-		const Int barLeft = left + icon + pad + labelWidth + pad * 2;
-		const Int numberLeft = right - ( crownPicture ? icon + pad : 0 ) - numberWidth;
-		const Int barRight = numberLeft - pad * 2;
 		const Int rowH = barRow( k );
-		const Int barH = k.unit / 2 > 4 ? k.unit / 2 : 4;
+		const Int barThick = k.size.rowPct >= 150 ? k.unit / 2 : k.unit * 2 / 5;
+		const Int barH = barThick > 4 ? barThick : 4;
+		const Int middle = ( left + right ) / 2;
+		Int shown = 0;		// the bars drawn so far: in pairs, every second one starts a row
 		for( Int i = 0; i < GXTooltipCard::STAT_COUNT; ++i )
 		{
 			if( !k.stats.has[i] || !k.label[i] || !k.number[i] )
 				continue;
-			drawPicture( pictures[i], left, y + ( rowH - icon ) / 2, icon );
+			const Bool second = k.size.pairs && shown % 2 == 1;
+			const Int cellLeft = second ? middle + pad : left;
+			const Int cellRight = k.size.pairs && !second ? middle - pad : right;
+			const Int barLeft = cellLeft + icon + pad + labelWidth + pad * 2;
+			const Int numberLeft = cellRight - ( crownPicture ? icon + pad : 0 ) - numberWidth;
+			const Int barRight = numberLeft - pad * 2;
+			drawPicture( pictures[i], cellLeft, y + ( rowH - icon ) / 2, icon );
 			IRegion2D region = clip;
 			k.label[i]->setClipRegion( &region );
-			k.label[i]->draw( left + icon + pad, y + ( rowH - textHeight( k.label[i] ) ) / 2, grey, drop );
+			k.label[i]->draw( cellLeft + icon + pad, y + ( rowH - textHeight( k.label[i] ) ) / 2, grey, drop );
 			if( barRight - barLeft >= 16 )
 			{
 				const Int width = barRight - barLeft;
@@ -723,9 +808,13 @@ namespace GXTooltipDraw
 			k.number[i]->setClipRegion( &region );
 			k.number[i]->draw( numberLeft, y + ( rowH - textHeight( k.number[i] ) ) / 2, white, drop );
 			if( crownPicture && k.best.crown( k.stats, i ) )
-				drawPicture( "CCNEmoji_Crown", right - icon, y + ( rowH - icon ) / 2, icon );
-			y += rowH;
+				drawPicture( "CCNEmoji_Crown", cellRight - icon, y + ( rowH - icon ) / 2, icon );
+			++shown;
+			if( !k.size.pairs || shown % 2 == 0 )
+				y += rowH;
 		}
+		if( k.size.pairs && shown % 2 == 1 )
+			y += rowH;
 
 		// her strip keeps its place at the bottom; the text rows get what is left above it
 		const Int sayH = k.say ? sayHeight( k ) : 0;

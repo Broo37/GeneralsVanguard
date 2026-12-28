@@ -358,4 +358,63 @@ namespace GXTooltipCard
 			out.pop_back();
 		return out;
 	}
+
+	/// The sizes of the card ("TooltipCardSize" in GXHud.ini). 0 is the first card, the largest; each next one is smaller.
+	enum { SIZE_LARGE, SIZE_TIGHT, SIZE_COMPACT, SIZE_SMALL, SIZE_COUNT, SIZE_USUAL = SIZE_COMPACT };
+
+	struct Size
+	{
+		int widthPct;		// of the tooltip box's own width
+		int fontPct;		// of the tooltip's own letters
+		int headerPct;		// the header's height, of one text row
+		int rowPct;			// a bar's row
+		int padDivisor;		// the gaps: one text row divided by this
+		int headRows;		// the side of the girl's picture, in text rows
+		bool pairs;			// two bars side by side
+		bool badgesInHeader;	// GND / AIR stand in the header, not on a row of their own
+		bool joined;		// the description runs on as one paragraph, without blank rows
+	};
+
+	inline Size sizeOf( int size )
+	{
+		static const Size sizes[SIZE_COUNT] = {
+			{ 100, 100, 200, 150, 3, 4, false, false, false },
+			{ 100, 100, 150, 115, 4, 3, false, true, true },
+			{ 80, 100, 150, 115, 4, 3, true, true, true },
+			{ 66, 82, 150, 115, 4, 3, true, true, true },
+		};
+		return sizes[size < 0 || size >= SIZE_COUNT ? (int)SIZE_USUAL : size];
+	}
+
+	/// lowerText() for the smaller cards: rows of plain words that follow each other become one paragraph, and the blank
+	/// rows go. Our own rows (strong, weak, weapons, numbers) keep a row each.
+	inline std::wstring joinedText( const std::wstring &lower )
+	{
+		const std::vector<std::wstring> raws = detail::split( lower );
+		std::wstring out;
+		bool lastPlain = false;
+		for( size_t i = 0; i < raws.size(); ++i )
+		{
+			const GXTooltipParts::Part part = GXTooltipParts::detail::partOf( raws[i] );
+			if( part == GXTooltipParts::PART_BLANK )
+			{
+				lastPlain = false;
+				continue;
+			}
+			const bool plain = part == GXTooltipParts::PART_PLAIN && !detail::isWeapon( raws[i] );
+			size_t from = 0;
+			if( plain && lastPlain )
+			{
+				from = GXTooltipParts::detail::firstInk( raws[i] );
+				out.push_back( L' ' );
+			}
+			else if( !out.empty() )
+				out.push_back( L'\n' );
+			out += raws[i].substr( from < raws[i].size() ? from : 0 );
+			while( !out.empty() && out.back() == L' ' )
+				out.pop_back();
+			lastPlain = plain;
+		}
+		return out;
+	}
 }

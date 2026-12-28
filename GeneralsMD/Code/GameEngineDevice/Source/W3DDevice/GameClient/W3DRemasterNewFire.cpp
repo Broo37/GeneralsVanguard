@@ -381,6 +381,7 @@ namespace
 	{
 		UnsignedInt owner = 0;
 		int kind = 0;
+		int barrel = 0;				///< GeneralsX: a tank with two barrels fires them in turn: a jet for each
 		float reach = 60.0f;			///< how far its shots fly before they hit
 		std::vector<SeenShot> shots;	///< oldest first
 	};
@@ -401,17 +402,42 @@ namespace
 	std::vector<float> s_soldiers;			///< where they are drawn this frame, x y z each
 	UnsignedInt s_soldierFrame = 0;
 
+	/// GeneralsX: which of its barrels the shooter fired this shot from: the one whose line it is nearest to
+	int barrelOf(const Object* owner, const Coord3D& shot)
+	{
+		const Drawable* draw = owner ? owner->getDrawable() : nullptr;
+		const int barrels = draw && owner->getContainedBy() == nullptr ? draw->getBarrelCount(PRIMARY_WEAPON) : 1;
+		int best = 0;
+		float least = 0.0f;
+		for (int b = 0; b < barrels && barrels > 1; ++b)
+		{
+			Matrix3D launch(true);
+			Coord3D from;
+			Weapon::calcProjectileLaunchPosition(owner, PRIMARY_WEAPON, b, launch, from);
+			const Vector3 way = launch.Get_X_Vector(), d(shot.x - from.x, shot.y - from.y, shot.z - from.z);
+			const float along = d.X * way.X + d.Y * way.Y + d.Z * way.Z, beside = d.X * d.X + d.Y * d.Y + d.Z * d.Z - along * along;
+			if (b == 0 || beside < least)
+			{
+				best = b;
+				least = beside;
+			}
+		}
+		return best;
+	}
+
 	/// The mouth of the shooter's barrel as it is drawn, against the place the game lets its shots go (it reckons with a tank
 	/// that stands level; the drawn tank tilts with the ground). Only for shooters with the Dragon Tank's barrel; reads only.
-	void drawnMuzzle(const Object* owner, SeenShot& s)
+	void drawnMuzzle(const Object* owner, int barrel, SeenShot& s)
 	{
 		const Drawable* draw = owner ? owner->getDrawable() : nullptr;
 		Matrix3D mouth(true), launch(true);
+		char bone[16];
+		snprintf(bone, sizeof(bone), "WeaponA%02d", barrel + 1);
 		if (draw == nullptr || owner->getContainedBy() != nullptr
-			|| !(draw->getCurrentWorldspaceClientBonePositions("WeaponA01", mouth) || draw->getCurrentWorldspaceClientBonePositions("WeaponA", mouth)))
+			|| !(draw->getCurrentWorldspaceClientBonePositions(bone, mouth) || draw->getCurrentWorldspaceClientBonePositions("WeaponA", mouth)))
 			return;
 		Coord3D from;
-		Weapon::calcProjectileLaunchPosition(owner, PRIMARY_WEAPON, 0, launch, from);
+		Weapon::calcProjectileLaunchPosition(owner, PRIMARY_WEAPON, barrel, launch, from);
 		const Vector3 at = mouth.Get_Translation(), way = mouth.Get_X_Vector();
 		const float d[3] = { at.X - from.x, at.Y - from.y, at.Z - from.z };
 		if (d[0] * d[0] + d[1] * d[1] + d[2] * d[2] > 34.0f * 34.0f)
@@ -422,13 +448,13 @@ namespace
 
 	/// GeneralsX: how far the shot had flown when it was first seen, and which way. A mod may hang the fire on a shot only after
 	/// it left (Chaos does): without this the jet would begin in the air in front of the barrel.
-	void firstSeen(const Object* owner, const std::vector<SeenShot>& shots, SeenShot& s)
+	void firstSeen(const Object* owner, int barrel, const std::vector<SeenShot>& shots, SeenShot& s)
 	{
 		if (owner == nullptr || owner->getContainedBy() != nullptr || owner->getDrawable() == nullptr)
 			return;
 		Matrix3D launch(true);
 		Coord3D from;
-		Weapon::calcProjectileLaunchPosition(owner, PRIMARY_WEAPON, 0, launch, from);
+		Weapon::calcProjectileLaunchPosition(owner, PRIMARY_WEAPON, barrel, launch, from);
 		const float d[3] = { s.from[0] - from.x, s.from[1] - from.y, s.from[2] - from.z };
 		const float len = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
 		static int told = 0;
@@ -630,9 +656,16 @@ Bool RemasterNewFire_FlameNote(ParticleSystem* sys, Int role)
 		return TRUE;
 	const UnsignedInt owner = (UnsignedInt)obj->getProducerID();
 	const int kind = RemasterNewFire_KindOf(sys);
+	for (const Stream& s : s_streams)
+		if (s.owner == owner && s.kind == kind)
+			for (size_t i = s.shots.size(); i-- > 0; )
+				if (s.shots[i].id == (UnsignedInt)id)
+					return TRUE;	// known (moved on in RemasterNewFire_FlameJets)
+	const Object* shooter = TheGameLogic->findObjectByID((ObjectID)owner);
+	const int barrel = barrelOf(shooter, *obj->getPosition());
 	Stream* stream = nullptr;
 	for (Stream& s : s_streams)
-		if (s.owner == owner && s.kind == kind)
+		if (s.owner == owner && s.kind == kind && s.barrel == barrel)
 			stream = &s;
 	if (stream == nullptr)
 	{
@@ -640,10 +673,8 @@ Bool RemasterNewFire_FlameNote(ParticleSystem* sys, Int role)
 		stream = &s_streams.back();
 		stream->owner = owner;
 		stream->kind = kind;
+		stream->barrel = barrel;
 	}
-	for (size_t i = stream->shots.size(); i-- > 0; )
-		if (stream->shots[i].id == (UnsignedInt)id)
-			return TRUE;	// known (moved on in RemasterNewFire_FlameJets)
 	s_jetShots.insert(obj->getTemplate());
 	SeenShot shot;
 	const Coord3D* p = obj->getPosition();
@@ -653,9 +684,8 @@ Bool RemasterNewFire_FlameNote(ParticleSystem* sys, Int role)
 	ZHRJet::set3(shot.prev, p->x, p->y, p->z);
 	ZHRJet::set3(shot.cur, p->x, p->y, p->z);
 	ZHRJet::set3(shot.dir, 0.0f, 0.0f, 0.0f);
-	const Object* shooter = TheGameLogic->findObjectByID((ObjectID)owner);
-	drawnMuzzle(shooter, shot);
-	firstSeen(shooter, stream->shots, shot);
+	drawnMuzzle(shooter, barrel, shot);
+	firstSeen(shooter, barrel, stream->shots, shot);
 	// in the order they were fired (the ids count up)
 	size_t at = stream->shots.size();
 	while (at > 0 && stream->shots[at - 1].id > shot.id)

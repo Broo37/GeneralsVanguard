@@ -4201,45 +4201,67 @@ static void drawSymbolTest()
 	putC( little, x + w / 2, row, white() );
 }
 
-/// The player's own picture in the portrait box while nothing is selected (PlayerPicture: its width over its height,
-/// times 1000). A launcher puts it in the user's Textures folder as GXOwnPicture.tga, stretched over a 512 square; here
-/// it is cropped back so it fills the box unsquashed (GXOwnLook::coverCrop). Looked for once per run; nullptr = none.
-static Image *ownPicture()
+/// One picture file of the player's, made ready to draw. A launcher puts it in the user's Textures folder, stretched over
+/// a 512 square. nullptr = no such file.
+static Image *loadOwnPicture( const char *file )
 {
-	if (s_set.playerPicture <= 0)
+	AsciiString path;
+	path.format( USER_TGA_DIR_PATH, TheGlobalData ? TheGlobalData->getPath_UserData().str() : "" );
+	path.concat( file );
+	if (TheFileSystem == nullptr || !TheFileSystem->doesFileExist( path.str() ))
 		return nullptr;
-	static Image *s_pic = nullptr;
-	static Bool s_picLooked = FALSE;
-	if (!s_picLooked)
+	Image *pic = newInstance( Image );
+	ICoord2D size = { 512, 512 };
+	pic->setName( file );
+	pic->setFilename( file );
+	pic->setTextureWidth( 512 );
+	pic->setTextureHeight( 512 );
+	pic->setImageSize( &size );
+	return pic;
+}
+
+/// The player's own picture in the portrait box while nothing is selected: the one for the side being played
+/// (PlayerPictureUSA / China / GLA, GXOwnPicture_usa.tga and so on), else the one for every side (PlayerPicture,
+/// GXOwnPicture.tga). `shape` gets its width over its height, times 1000: drawOwnPicture crops the square back with it, so
+/// it fills the box unsquashed (GXOwnLook::coverCrop). Each file is looked for once per run; nullptr = none.
+static Image *ownPicture( Int *shape = nullptr )
+{
+	static const char *const FILES[PICTURE_SIDES + 1] = { "GXOwnPicture.tga", "GXOwnPicture_usa.tga", "GXOwnPicture_china.tga", "GXOwnPicture_gla.tga" };
+	static Image *s_pic[PICTURE_SIDES + 1] = { nullptr, nullptr, nullptr, nullptr };
+	static Bool s_looked[PICTURE_SIDES + 1] = { FALSE, FALSE, FALSE, FALSE };
+	const Int side = (Int)playedFaction();
+	const Int tries[2] = { side, 0 };		// 0 = the picture for every side, which is also where FACTION_NONE lands
+	for (Int t = 0; t < 2; ++t)
 	{
-		s_picLooked = TRUE;
-		AsciiString path;
-		path.format( USER_TGA_DIR_PATH, TheGlobalData ? TheGlobalData->getPath_UserData().str() : "" );
-		path.concat( "GXOwnPicture.tga" );
-		if (TheFileSystem != nullptr && TheFileSystem->doesFileExist( path.str() ))
+		const Int at = tries[t];
+		const Int wide = at == 0 ? s_set.playerPicture : s_set.playerSidePicture[at - 1];
+		if (wide <= 0)
+			continue;
+		if (!s_looked[at])
 		{
-			s_pic = newInstance( Image );
-			ICoord2D size = { 512, 512 };
-			s_pic->setName( "GXOwnPicture" );
-			s_pic->setFilename( "GXOwnPicture.tga" );
-			s_pic->setTextureWidth( 512 );
-			s_pic->setTextureHeight( 512 );
-			s_pic->setImageSize( &size );
+			s_looked[at] = TRUE;
+			s_pic[at] = loadOwnPicture( FILES[at] );
 		}
+		if (s_pic[at] == nullptr)
+			continue;
+		if (shape != nullptr)
+			*shape = wide;
+		return s_pic[at];
 	}
-	return s_pic;
+	return nullptr;
 }
 
 static void drawOwnPicture()
 {
-	Image *pic = ownPicture();
+	Int shape = 0;
+	Image *pic = ownPicture( &shape );
 	if (pic == nullptr || TheInGameUI == nullptr || TheInGameUI->getSelectCount() > 0)
 		return;
 	const Rect r = screenRect( barChild( BW_RIGHTHUD ) );
 	if (r.w <= S( 12 ) || r.h <= S( 12 ))
 		return;
 	const Rect in = { r.x + S( 3 ), r.y + S( 3 ), r.w - S( 6 ), r.h - S( 6 ) };
-	const GXOwnLook::Crop c = GXOwnLook::coverCrop( s_set.playerPicture, in.w, in.h );
+	const GXOwnLook::Crop c = GXOwnLook::coverCrop( shape, in.w, in.h );
 	Region2D uv;
 	uv.lo.x = c.u0;
 	uv.lo.y = c.v0;
@@ -7052,6 +7074,8 @@ static void act( const Hit &h )
 			s_set.playerIcons = keep.playerIcons;
 			s_set.playerPowerBar = keep.playerPowerBar;
 			s_set.playerPicture = keep.playerPicture;
+			for (Int i = 0; i < PICTURE_SIDES; ++i)
+				s_set.playerSidePicture[i] = keep.playerSidePicture[i];
 			s_set.playerCornerLogo = keep.playerCornerLogo;
 			s_set.playerTheme = keep.playerTheme;
 			s_set.playerSoloMaps = keep.playerSoloMaps;

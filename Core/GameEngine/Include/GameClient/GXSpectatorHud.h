@@ -84,6 +84,8 @@ inline void minimapBox( int size, int &w, int &h )
 enum PowerBar { POWERBAR_OLD, POWERBAR_USAGE, POWERBAR_OFF };
 inline int clampPowerBar( int v ) { return v < POWERBAR_OLD ? POWERBAR_OLD : (v > POWERBAR_OFF ? POWERBAR_OFF : v); }
 
+enum { PICTURE_SIDES = 3 };	///< USA, China, GLA: the order of GXFactionTheme::Faction after FACTION_NONE
+
 struct Settings
 {
 	bool generalsx;					///< SpectatorUI=generalsx; anything else, or absent, is legacy. The ONE switch: it
@@ -102,6 +104,8 @@ struct Settings
 	int playerPowerBar;			///< PlayerPowerBar: PowerBar
 	int playerPicture;				///< PlayerPicture: the player's own picture in the portrait box while nothing is
 													///< selected; its width over its height, times 1000 (0 = none)
+	int playerSidePicture[PICTURE_SIDES];	///< PlayerPictureUSA / PlayerPictureChina / PlayerPictureGLA: the same for a
+													///< picture shown only while playing that side, in place of the one above (0 = none)
 	bool playerCornerLogo;	///< PlayerCornerLogo: with that picture on, the faction crest as a small badge on the
 													///< corner of the unit box, a unit selected or not (0 = off)
 	bool playerSymbolTest;	///< PlayerHudSymbolTest: THROWAWAY TEST, a line of icon-font symbols under the top of the screen
@@ -113,6 +117,8 @@ struct Settings
 	{
 		for (int i = 0; i < SHOW_COUNT; ++i)
 			show[i] = showDefault( i );
+		for (int i = 0; i < PICTURE_SIDES; ++i)
+			playerSidePicture[i] = 0;
 	}
 };
 
@@ -196,6 +202,12 @@ inline Settings parseSettings( const std::string &iniText )
 				s.playerTheme = parseIntOr( value, s.playerTheme ? 1 : 0 ) != 0;
 			else if (equalsNoCase( key, "PlayerPicture" ))
 				s.playerPicture = parseIntOr( value, s.playerPicture ) > 0 ? parseIntOr( value, s.playerPicture ) : 0;
+			else if (equalsNoCase( key, "PlayerPictureUSA" ))
+				s.playerSidePicture[0] = parseIntOr( value, 0 ) > 0 ? parseIntOr( value, 0 ) : 0;
+			else if (equalsNoCase( key, "PlayerPictureChina" ))
+				s.playerSidePicture[1] = parseIntOr( value, 0 ) > 0 ? parseIntOr( value, 0 ) : 0;
+			else if (equalsNoCase( key, "PlayerPictureGLA" ))
+				s.playerSidePicture[2] = parseIntOr( value, 0 ) > 0 ? parseIntOr( value, 0 ) : 0;
 			else if (equalsNoCase( key, "PlayerCornerLogo" ))
 				s.playerCornerLogo = parseIntOr( value, s.playerCornerLogo ? 1 : 0 ) != 0;
 			else if (equalsNoCase( key, "SpectatorMinimapSize" ))

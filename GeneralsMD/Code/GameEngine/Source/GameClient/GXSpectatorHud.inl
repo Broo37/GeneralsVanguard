@@ -4277,7 +4277,7 @@ static void hideCrestBehindPicture( Bool skin )
 }
 
 /// The faction crest as a badge on the unit box's top left corner, while the player's own picture has the place the
-/// big crest stood in (PlayerCornerLogo). It stays with a unit selected. Half of it hangs over the map: nothing to click.
+/// big crest stood in (PlayerCornerLogo). It stays with a unit selected. Most of it hangs over the map: nothing to click.
 static void drawCornerLogo()
 {
 	if (!s_set.playerCornerLogo || ownPicture() == nullptr || TheMappedImageCollection == nullptr)
@@ -4296,7 +4296,8 @@ static void drawCornerLogo()
 	}
 	if (s_crest == nullptr)
 		return;
-	const Int size = S( 84 ), x = up.x + S( 5 ) - size / 2, y = up.y + S( 5 ) - size / 2, drop = max( 1, S( 2 ) );
+	// Its middle lies just outside the corner, so it stays clear of the can-hit tile in the portrait's own corner.
+	const Int size = S( 63 ), x = up.x - S( 7 ) - size / 2, y = up.y - S( 7 ) - size / 2, drop = max( 1, S( 2 ) );
 	TheDisplay->drawImage( s_crest, x + drop, y + drop, x + drop + size, y + drop + size, GameMakeColor( 0, 0, 0, 130 ) );
 	TheDisplay->drawImage( s_crest, x, y, x + size, y + size, 0xFFFFFFFF );
 }

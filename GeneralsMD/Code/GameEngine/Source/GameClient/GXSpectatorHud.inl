@@ -4274,7 +4274,7 @@ static void drawOwnPicture()
 
 /// Before the windows paint: the bar's own big crest leaves the portrait box while the player's picture stands there
 /// (a see-through picture would show bits of it), and comes back when the picture goes. With a unit selected the
-/// control bar switches that image itself.
+/// control bar switches that image itself. PICTURELOGO_BEHIND leaves the crest there: the player wants to see it.
 static void hideCrestBehindPicture( Bool skin )
 {
 	static Bool s_crestHidden = FALSE;
@@ -4282,7 +4282,7 @@ static void hideCrestBehindPicture( Bool skin )
 	if (w == nullptr || TheInGameUI == nullptr)
 		return;
 	const Bool idle = TheInGameUI->getSelectCount() == 0;
-	if (skin && idle && ownPicture() != nullptr)
+	if (skin && idle && s_set.playerPictureLogo != PICTURELOGO_BEHIND && ownPicture() != nullptr)
 	{
 		if (BitIsSet( w->winGetStatus(), WIN_STATUS_IMAGE ))
 		{
@@ -4299,10 +4299,10 @@ static void hideCrestBehindPicture( Bool skin )
 }
 
 /// The faction crest as a badge on the unit box's top left corner, while the player's own picture has the place the
-/// big crest stood in (PlayerCornerLogo). It stays with a unit selected. Most of it hangs over the map: nothing to click.
+/// big crest stood in (PICTURELOGO_CORNER). It stays with a unit selected. Most of it hangs over the map: nothing to click.
 static void drawCornerLogo()
 {
-	if (!s_set.playerCornerLogo || ownPicture() == nullptr || TheMappedImageCollection == nullptr)
+	if (s_set.playerPictureLogo != PICTURELOGO_CORNER || ownPicture() == nullptr || TheMappedImageCollection == nullptr)
 		return;
 	const GXFactionTheme::Faction f = playedFaction();
 	const char *name = GXFactionTheme::crestImage( f );
@@ -7076,7 +7076,8 @@ static void act( const Hit &h )
 			s_set.playerPicture = keep.playerPicture;
 			for (Int i = 0; i < PICTURE_SIDES; ++i)
 				s_set.playerSidePicture[i] = keep.playerSidePicture[i];
-			s_set.playerCornerLogo = keep.playerCornerLogo;
+			s_set.playerPictureLogo = keep.playerPictureLogo;
+			s_set.playerLogoLook = keep.playerLogoLook;
 			s_set.playerTheme = keep.playerTheme;
 			s_set.playerSoloMaps = keep.playerSoloMaps;
 			for (Int i = 0; i < MAX_SLOTS; ++i)

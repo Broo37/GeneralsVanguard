@@ -160,6 +160,7 @@ public:
 
 protected:
 	void gxKeepOriginals( Int textureSize );
+	void gxLogoLook();		///< GeneralsX: the faction logos a launcher put in the user's Textures folder (GXHud.ini PlayerLogoLook)
 
 	struct GxImageDef
 	{

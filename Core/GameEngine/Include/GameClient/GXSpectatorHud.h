@@ -84,6 +84,11 @@ inline void minimapBox( int size, int &w, int &h )
 enum PowerBar { POWERBAR_OLD, POWERBAR_USAGE, POWERBAR_OFF };
 inline int clampPowerBar( int v ) { return v < POWERBAR_OLD ? POWERBAR_OLD : (v > POWERBAR_OFF ? POWERBAR_OFF : v); }
 
+/// Where the faction logo goes while the player's own picture stands in its box: nowhere, a badge on the box's corner, or
+/// in the box behind the picture (it shows through a see-through one).
+enum PictureLogo { PICTURELOGO_OFF, PICTURELOGO_CORNER, PICTURELOGO_BEHIND };
+inline int clampPictureLogo( int v ) { return v < PICTURELOGO_OFF || v > PICTURELOGO_BEHIND ? PICTURELOGO_CORNER : v; }
+
 enum { PICTURE_SIDES = 3 };	///< USA, China, GLA: the order of GXFactionTheme::Faction after FACTION_NONE
 
 struct Settings
@@ -106,13 +111,14 @@ struct Settings
 													///< selected; its width over its height, times 1000 (0 = none)
 	int playerSidePicture[PICTURE_SIDES];	///< PlayerPictureUSA / PlayerPictureChina / PlayerPictureGLA: the same for a
 													///< picture shown only while playing that side, in place of the one above (0 = none)
-	bool playerCornerLogo;	///< PlayerCornerLogo: with that picture on, the faction crest as a small badge on the
-													///< corner of the unit box, a unit selected or not (0 = off)
+	int playerPictureLogo;	///< PlayerPictureLogo: PictureLogo
+	int playerLogoLook;			///< PlayerLogoLook: 0 = the faction logos the game came with; else a launcher put its own in
+													///< the user's Textures folder (ImageCollection::gxLogoLook), and the number is which
 	bool playerSymbolTest;	///< PlayerHudSymbolTest: THROWAWAY TEST, a line of icon-font symbols under the top of the screen
 	bool playerTheme;				///< PlayerHudTheme: the bar wears the player's faction colour, and the economy row ends
 													///< in a plate with the faction crest, the general's badge and name
 	Settings() : generalsx( false ), opacity( OPACITY_DEFAULT ), hideDead( false ), playerStrip( true ), playerTabBoard( true ),
-		playerSoloMaps( false ), minimapSize( MINIMAP_MEDIUM ), playerIcons( false ), playerPowerBar( POWERBAR_OLD ), playerPicture( 0 ), playerCornerLogo( true ), playerSymbolTest( false ),
+		playerSoloMaps( false ), minimapSize( MINIMAP_MEDIUM ), playerIcons( false ), playerPowerBar( POWERBAR_OLD ), playerPicture( 0 ), playerPictureLogo( PICTURELOGO_CORNER ), playerLogoLook( 0 ), playerSymbolTest( false ),
 		playerTheme( false )
 	{
 		for (int i = 0; i < SHOW_COUNT; ++i)
@@ -208,8 +214,10 @@ inline Settings parseSettings( const std::string &iniText )
 				s.playerSidePicture[1] = parseIntOr( value, 0 ) > 0 ? parseIntOr( value, 0 ) : 0;
 			else if (equalsNoCase( key, "PlayerPictureGLA" ))
 				s.playerSidePicture[2] = parseIntOr( value, 0 ) > 0 ? parseIntOr( value, 0 ) : 0;
-			else if (equalsNoCase( key, "PlayerCornerLogo" ))
-				s.playerCornerLogo = parseIntOr( value, s.playerCornerLogo ? 1 : 0 ) != 0;
+			else if (equalsNoCase( key, "PlayerPictureLogo" ))
+				s.playerPictureLogo = clampPictureLogo( parseIntOr( value, s.playerPictureLogo ) );
+			else if (equalsNoCase( key, "PlayerLogoLook" ))
+				s.playerLogoLook = parseIntOr( value, 0 ) > 0 ? parseIntOr( value, 0 ) : 0;
 			else if (equalsNoCase( key, "SpectatorMinimapSize" ))
 				s.minimapSize = clampMinimapSize( parseIntOr( value, s.minimapSize ) );
 			else

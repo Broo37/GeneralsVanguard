@@ -385,6 +385,67 @@ void ImageCollection::load( Int textureSize )
 {
 	gxLoadMappedImages( textureSize, TRUE );
 	gxKeepOriginals( textureSize );
+	gxLogoLook();
+}
+
+/// The text of GXHud.ini in the user's folder, "" without one (a launcher writes it before a launch).
+static std::string gxHudIniText()
+{
+	std::string text;
+	if( TheGlobalData == nullptr )
+		return text;
+	AsciiString path = TheGlobalData->getPath_UserData();
+	path.concat( "GXHud.ini" );
+	if( FILE *f = fopen( path.str(), "rb" ) )
+	{
+		char buf[ 4096 ];
+		size_t n;
+		while( ( n = fread( buf, 1, sizeof( buf ), f ) ) > 0 )
+			text.append( buf, n );
+		fclose( f );
+	}
+	return text;
+}
+
+/** GeneralsX: other faction logos (GXHud.ini PlayerLogoLook, not 0). A launcher puts them in the user's Textures folder;
+	* here the images that show the logos point at them: the big one in the bar's right box, 512 square and stretched over the
+	* box, and the crest beside the general's name, the corner badge and the versus screen, 96 pixels in the middle of a 128
+	* square. A logo whose file or whose image is missing stays the game's own. */
+void ImageCollection::gxLogoLook()
+{
+	if( TheMappedImageCollection != this || TheFileSystem == nullptr || TheGlobalData == nullptr
+		|| GXSpectatorHud::parseSettings( gxHudIniText() ).playerLogoLook == 0 )
+		return;
+	static const struct { const char *image; const char *file; Int side; Int edge; } LOGOS[] =
+	{
+		{ "AmericaProLogo", "GXLogo_usa.tga", 512, 0 },
+		{ "ChinaProLogo", "GXLogo_china.tga", 512, 0 },
+		{ "GlaProLogo", "GXLogo_gla.tga", 512, 0 },
+		{ "SAFactionLogoLg_US", "GXLogoSmall_usa.tga", 128, 16 },
+		{ "SNFactionLogoLg_China", "GXLogoSmall_china.tga", 128, 16 },
+		{ "SUFactionLogoLg_GLA", "GXLogoSmall_gla.tga", 128, 16 },
+	};
+	Int changed = 0;
+	for( size_t i = 0; i < sizeof( LOGOS ) / sizeof( LOGOS[ 0 ] ); ++i )
+	{
+		Image *im = const_cast<Image *>( findImageByNameNoMint( LOGOS[ i ].image ) );
+		AsciiString path;
+		path.format( USER_TGA_DIR_PATH, TheGlobalData->getPath_UserData().str() );
+		path.concat( LOGOS[ i ].file );
+		if( im == nullptr || im->m_rawTextureData != nullptr || !TheFileSystem->doesFileExist( path.str() ) )
+			continue;
+		const Int side = LOGOS[ i ].side, edge = LOGOS[ i ].edge;
+		im->m_filename = LOGOS[ i ].file;
+		im->m_textureSize.x = im->m_textureSize.y = side;
+		im->m_UVCoords.lo.x = im->m_UVCoords.lo.y = (Real)edge / (Real)side;
+		im->m_UVCoords.hi.x = im->m_UVCoords.hi.y = (Real)( side - edge ) / (Real)side;
+		im->m_imageSize.x = im->m_imageSize.y = side - 2 * edge;
+		im->m_status = IMAGE_STATUS_NONE;
+		gxNoteRedefined( im );		// the look swap leaves it alone from now on
+		++changed;
+	}
+	fprintf( stderr, "[GXLOOK] faction logos: %d of 6 from the user's folder\n", changed );
+	fflush( stderr );
 }
 
 /** An image swapped only while it still holds the definition this collection last gave it. A map's map.ini may redefine any
@@ -461,20 +522,7 @@ void ImageCollection::gxKeepOriginals( Int textureSize )
 	// already hold the right look's art. The HUD keeps it current every frame of a match.
 	Bool startGeneralsX = FALSE;
 	if( TheGlobalData )
-	{
-		AsciiString path = TheGlobalData->getPath_UserData();
-		path.concat( "GXHud.ini" );
-		std::string text;
-		if( FILE *f = fopen( path.str(), "rb" ) )
-		{
-			char buf[ 4096 ];
-			size_t n;
-			while( ( n = fread( buf, 1, sizeof( buf ), f ) ) > 0 )
-				text.append( buf, n );
-			fclose( f );
-		}
-		startGeneralsX = GXSpectatorHud::parseSettings( text ).generalsx ? TRUE : FALSE;
-	}
+		startGeneralsX = GXSpectatorHud::parseSettings( gxHudIniText() ).generalsx ? TRUE : FALSE;
 	gxShowGeneralsXLook( startGeneralsX );
 	fprintf( stderr, "[GXLOOK] look layers redefine %d images; their originals are kept for the legacy look; starting %s\n",
 		(Int)m_gxLook.size(), startGeneralsX ? "generalsx" : "legacy" );

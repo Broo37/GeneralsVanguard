@@ -56,6 +56,7 @@
 #include "GameLogic/Module/CreateModule.h"
 #include "GameLogic/Module/ProductionUpdate.h"
 #include "GameLogic/Module/ParkingPlaceBehavior.h"
+#include "GameLogic/GXBuildPages.h"	// GeneralsX: a dozer with several pages of buttons
 
 // PUBLIC DATA ////////////////////////////////////////////////////////////////////////////////////
 BuildAssistant *TheBuildAssistant = nullptr;
@@ -1422,6 +1423,23 @@ Bool BuildAssistant::isPossibleToMakeUnit( Object *builder, const ThingTemplate 
 				commandButton->getThingTemplate() && commandButton->getThingTemplate()->isEquivalentTo(whatToBuild) )
 			foundCommand = commandButton;
 
+	}
+	// GeneralsX: a builder or factory with several pages of buttons (a dozer's structures and defenses): what a person's own one has
+	// on a page its free switch buttons lead to, it can make without the page being turned first (the build tabs, GXBuildTabs.inl).
+	// Never for a computer player: what it can build stays as it was.
+	if( foundCommand == nullptr && builder->getControllingPlayer() != nullptr
+			&& builder->getControllingPlayer()->getPlayerType() == PLAYER_HUMAN )
+	{
+		gxForBuildPages( builder, [&foundCommand, whatToBuild]( const CommandSet *page )
+		{
+			for( Int k = 0; k < MAX_COMMANDS_PER_SET && foundCommand == nullptr; ++k )
+			{
+				const CommandButton *button = page->getCommandButton( k );
+				if( gxIsBuildButton( button ) && button->getThingTemplate()->isEquivalentTo( whatToBuild ) )
+					foundCommand = button;
+			}
+			return foundCommand != nullptr;
+		} );
 	}
 	if( foundCommand == nullptr )
 		return FALSE;

@@ -1072,6 +1072,9 @@ public:
 	// when commandButton is set (its title then marks the key bound to that window), or the generic window otherwise.
 	void populateBuildTooltipLayout( const CommandButton *commandButton, GameWindow *tooltipWin = nullptr );
 	void repopulateBuildTooltipLayout();
+	/// GeneralsX: the card of a button no window shows (the build tabs), asked every frame while the mouse is on it. `maker` is the one
+	/// its "cannot build because" line is about, `menu` the buttons its bars are measured against.
+	void gxShowBuildCard( const CommandButton *button, Object *maker, const std::vector<const CommandButton *> &menu );
 	GameFont *overrideTooltipGadgetFont( GameWindow *win );
 private:
 

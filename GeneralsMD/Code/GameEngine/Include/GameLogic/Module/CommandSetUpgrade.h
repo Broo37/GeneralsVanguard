@@ -61,6 +61,8 @@ public:
 	CommandSetUpgrade( Thing *thing, const ModuleData* moduleData );
 	// virtual destructor prototype defined by MemoryPoolObject
 
+	const CommandSetUpgradeModuleData *gxData() const { return getCommandSetUpgradeModuleData(); }	///< GeneralsX: GXBuildPages.h
+
 protected:
 	virtual void upgradeImplementation( ) override; ///< Here's the actual work of Upgrading
 	virtual Bool isSubObjectsUpgrade() override { return false; }

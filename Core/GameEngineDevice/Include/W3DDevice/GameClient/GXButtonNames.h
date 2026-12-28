@@ -415,15 +415,12 @@ inline void drawHitBlock( State &s, const Row &row, const ICoord2D &start, const
 	}
 }
 
-/// Draw the name strip and the badges of `window`'s name source over its picture at start/size.
+/// Draw the name strip and the badges of what `kind` and `ref` name over a picture at start/size (`shortcut`: a side-bar button).
 /// keepLeft / keepRight: pixels of the bottom line the hotkey plate takes; the name's last line stays clear of them.
-inline void drawOnButton( GameWindow *window, const ICoord2D &start, const ICoord2D &size, Int keepLeft, Int keepRight )
+inline void drawOnPicture( GXNameKind kind, const void *ref, Bool enabled, Bool shortcut, const ICoord2D &start, const ICoord2D &size,
+	Int keepLeft, Int keepRight )
 {
-	if( window == nullptr || TheDisplay == nullptr || size.x < 16 || size.y < 16 )
-		return;
-	const void *ref = nullptr;
-	const GXNameKind kind = GadgetButtonGetNameSource( window, &ref );
-	if( kind == GX_NAME_NONE || ref == nullptr )
+	if( TheDisplay == nullptr || size.x < 16 || size.y < 16 || kind == GX_NAME_NONE || ref == nullptr )
 		return;
 
 	State &s = state();
@@ -445,7 +442,6 @@ inline void drawOnButton( GameWindow *window, const ICoord2D &start, const ICoor
 
 	std::string fallback;
 	const Row *row = rowOf( s, kind, ref, fallback );
-	const Bool enabled = BitIsSet( window->winGetStatus(), WIN_STATUS_ENABLED ) != 0;
 
 	if( s.settings.names )
 	{
@@ -497,8 +493,18 @@ inline void drawOnButton( GameWindow *window, const ICoord2D &start, const ICoor
 
 	// A side-bar power button writes its countdown in the top left corner: no can-hit block there.
 	if( s.settings.badges && row != nullptr )
-		drawBadges( s, *row, start, size, BitIsSet( window->winGetStatus(), WIN_STATUS_SHORTCUT_BUTTON ) == 0,
-			kind == GX_NAME_BUTTON );
+		drawBadges( s, *row, start, size, !shortcut, kind == GX_NAME_BUTTON );
+}
+
+/// The same for a button window and its name source.
+inline void drawOnButton( GameWindow *window, const ICoord2D &start, const ICoord2D &size, Int keepLeft, Int keepRight )
+{
+	if( window == nullptr )
+		return;
+	const void *ref = nullptr;
+	const GXNameKind kind = GadgetButtonGetNameSource( window, &ref );
+	drawOnPicture( kind, ref, BitIsSet( window->winGetStatus(), WIN_STATUS_ENABLED ) != 0,
+		BitIsSet( window->winGetStatus(), WIN_STATUS_SHORTCUT_BUTTON ) != 0, start, size, keepLeft, keepRight );
 }
 
 }	// namespace gxnames

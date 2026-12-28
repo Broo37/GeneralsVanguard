@@ -3523,8 +3523,53 @@ void PartitionManager::shutdown()
 
 //-----------------------------------------------------------------------------
 //DECLARE_PERF_TIMER(PartitionManager_update)
+// GeneralsX: the flight recorder's split of the partition update: which step takes the time, and for which kind of
+// object. Counted only while the recorder is on; one report every 300 frames.
+#include "GameLogic/GXLogicProbe.h"
+#include <chrono>
+#include <map>
+#include <vector>
+namespace
+{
+	struct GXPartKind { unsigned n; double cells; double coll; };
+	std::map<const ThingTemplate *, GXPartKind> g_gxPartKinds;
+	double g_gxPartCells = 0.0, g_gxPartColl = 0.0, g_gxPartContact = 0.0, g_gxPartShroud = 0.0;
+	double g_gxPartFoot = 0.0;
+	unsigned g_gxPartDirty = 0, g_gxPartFrames = 0;
+	inline bool gxPartOn() { static const bool on = GXLogicProbe::on(); return on; }
+	inline double gxPartNow()
+	{
+		return std::chrono::duration<double, std::milli>( std::chrono::steady_clock::now().time_since_epoch() ).count();
+	}
+	bool gxPartSlower( const std::pair<const ThingTemplate *, GXPartKind> &a, const std::pair<const ThingTemplate *, GXPartKind> &b )
+	{
+		return a.second.cells + a.second.coll > b.second.cells + b.second.coll;
+	}
+	void gxPartReport( unsigned frame )
+	{
+		const double f = g_gxPartFrames > 0 ? (double)g_gxPartFrames : 1.0;
+		fprintf( stderr, "[GXPART] f=%u per frame: dirty %.1f cells %.2f ms coll %.2f ms contact %.2f ms shroud %.2f ms foot %.2f ms\n",
+			frame, g_gxPartDirty / f, g_gxPartCells / f, g_gxPartColl / f, g_gxPartContact / f, g_gxPartShroud / f, g_gxPartFoot / f );
+		std::vector< std::pair<const ThingTemplate *, GXPartKind> > kinds( g_gxPartKinds.begin(), g_gxPartKinds.end() );
+		std::sort( kinds.begin(), kinds.end(), gxPartSlower );
+		for( size_t i = 0; i < kinds.size() && i < 8; ++i )
+			fprintf( stderr, "[GXPART]   %-40s dirty %.2f per frame, cells %.3f ms, coll %.3f ms per frame\n",
+				kinds[i].first != nullptr ? kinds[i].first->getName().str() : "(ghost)", kinds[i].second.n / f,
+				kinds[i].second.cells / f, kinds[i].second.coll / f );
+		fflush( stderr );
+		g_gxPartKinds.clear();
+		g_gxPartCells = g_gxPartColl = g_gxPartContact = g_gxPartShroud = g_gxPartFoot = 0.0;
+		g_gxPartDirty = g_gxPartFrames = 0;
+	}
+}
+
+/// The time the played soldier's own step took this frame (GameLogic calls it just before the partition update).
+void gxPartFootSpent( double ms ) { g_gxPartFoot += ms; }
+double gxPartClock() { return gxPartOn() ? gxPartNow() : 0.0; }
+
 void PartitionManager::update()
 {
+	const bool gxOn = gxPartOn();
 	//USE_PERF_TIMER(PartitionManager_update)
 	{
 #ifdef INTENSE_DEBUG
@@ -3559,25 +3604,49 @@ void PartitionManager::update()
 			// detach it from the dirty list.
 			removeFromDirtyModules(dirty);
 
+			const ThingTemplate *gxOf = gxOn && dirty->getObject() != nullptr ? dirty->getObject()->getTemplate() : nullptr;
+			const double gxT0 = gxOn ? gxPartNow() : 0.0;
 			if (updateEm)
 			{
 				dirty->friend_updateCellsTouched();
 			}
+			const double gxT1 = gxOn ? gxPartNow() : 0.0;
 
 			if (collideEm && !dirty->getObject()->isKindOf(KINDOF_IMMOBILE))
 			{
 				dirty->addPossibleCollisions(&ctList, updateEm);
 			}
+			if (gxOn)
+			{
+				const double gxT2 = gxPartNow();
+				GXPartKind &gxKind = g_gxPartKinds[ gxOf ];
+				++gxKind.n;
+				++g_gxPartDirty;
+				gxKind.cells += gxT1 - gxT0;
+				gxKind.coll += gxT2 - gxT1;
+				g_gxPartCells += gxT1 - gxT0;
+				g_gxPartColl += gxT2 - gxT1;
+			}
 		}
 		s_inDirtyLoop = false;
 
+		const double gxT3 = gxOn ? gxPartNow() : 0.0;
 		ctList.processContactList();
+		if (gxOn)
+			g_gxPartContact += gxPartNow() - gxT3;
 #ifdef INTENSE_DEBUG
 		DEBUG_ASSERTLOG(cc==0,("updated partition info for %d objects",cc));
 #endif
 		TheContactList = nullptr;
 
+		const double gxT4 = gxOn ? gxPartNow() : 0.0;
 		processPendingUndoShroudRevealQueue();
+		if (gxOn)
+		{
+			g_gxPartShroud += gxPartNow() - gxT4;
+			if( ++g_gxPartFrames >= 300 )
+				gxPartReport( TheGameLogic->getFrame() );
+		}
 #if defined(GX_TEST_INSTRUMENTS)
 		if ((TheGameLogic->getFrame() + 1) % 600 == 0 && gxCollReporting())
 		{

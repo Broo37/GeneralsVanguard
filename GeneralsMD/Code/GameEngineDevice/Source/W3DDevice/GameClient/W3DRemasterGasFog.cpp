@@ -370,6 +370,18 @@ void W3DRemasterGasFog_Draw(RenderInfoClass& rinfo)
 	}
 }
 
+/// PROBE: the mode, changed while the game runs
+void W3DRemasterGasFog_Probe(int mode)
+{
+	if (mode == 0 && s_wanted && s_pass != nullptr)
+	{
+		DX8Ring::Drain();
+		s_pass->Want(FALSE);
+		s_wanted = false;
+	}
+	s_mode = mode;
+}
+
 void W3DRemasterGasFog_Release()
 {
 	if (s_pass != nullptr)

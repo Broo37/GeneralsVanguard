@@ -28,6 +28,8 @@
 #include "shaders/gx_fog_up.frag.h"
 
 #include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 namespace GXRender { namespace Dev {
@@ -89,10 +91,25 @@ bool GxFog::make(std::string* why)
 		vkCreateShaderModule(dev, &ci, nullptr, &m);
 		return m;
 	};
-	m_vs = module(spv_gx_fog_vert, sizeof(spv_gx_fog_vert));
-	m_fsDepth = module(spv_gx_fog_depth_frag, sizeof(spv_gx_fog_depth_frag));
-	m_fsMarch = module(spv_gx_fog_march_frag, sizeof(spv_gx_fog_march_frag));
-	m_fsUp = module(spv_gx_fog_up_frag, sizeof(spv_gx_fog_up_frag));
+	// PROBE: XX_FOG_SPV = a folder with newer .spv files
+	std::vector<std::vector<uint32_t>> files(4);
+	auto pick = [&](int i, const char* name, const uint32_t* code, size_t bytes) {
+		const char* dir = std::getenv("XX_FOG_SPV");
+		if (FILE* in = dir ? std::fopen((std::string(dir) + "/" + name).c_str(), "rb") : nullptr) {
+			std::fseek(in, 0, SEEK_END);
+			files[size_t(i)].resize(size_t(std::ftell(in)) / 4);
+			std::fseek(in, 0, SEEK_SET);
+			const size_t got = std::fread(files[size_t(i)].data(), 4, files[size_t(i)].size(), in);
+			std::fclose(in);
+			std::fprintf(stderr, "[STEPS] fog shader %s from a file, %u words\n", name, unsigned(got));
+			return module(files[size_t(i)].data(), got * 4);
+		}
+		return module(code, bytes);
+	};
+	m_vs = pick(0, "gx_fog.vert.spv", spv_gx_fog_vert, sizeof(spv_gx_fog_vert));
+	m_fsDepth = pick(1, "gx_fog_depth.frag.spv", spv_gx_fog_depth_frag, sizeof(spv_gx_fog_depth_frag));
+	m_fsMarch = pick(2, "gx_fog_march.frag.spv", spv_gx_fog_march_frag, sizeof(spv_gx_fog_march_frag));
+	m_fsUp = pick(3, "gx_fog_up.frag.spv", spv_gx_fog_up_frag, sizeof(spv_gx_fog_up_frag));
 	if (!m_vs || !m_fsDepth || !m_fsMarch || !m_fsUp) {
 		*why = "shader modules";
 		return false;

@@ -64,7 +64,7 @@ inline const char *const *gxEnvAllowListTable(size_t &count)
 		// read by harness tooling, not by the engine: the port-isolation shim (scripts/test/gx-loopshim.c, on every socket call) and the tag lib-gxpeer finds its processes by
 		"GX_SHIM_BIND_SHIFT", "GX_SHIM_RELAY_BASE", "GX_SHIM_DELAY_MS", "GX_BOT_TAG",
 		// settings the harness picture and input runs set, and the Windows DXVK seed
-		"GX_GFX", "GX_GFX_LOAD", "GX_GROUND", "GX_RENDERER", "GX_RSPLIT", "GX_FONT", "GX_UI", "GX_UI_SCALE", "GX_KEYS_TRACE", "GX_KEYTRACE", "GX_MAPDBG", "GX_DXVK_SEED_DIR",
+		"GX_GFX", "GX_GPUTIME", "GX_GFX_LOAD", "GX_GROUND", "GX_RENDERER", "GX_RSPLIT", "GX_FONT", "GX_UI", "GX_UI_SCALE", "GX_KEYS_TRACE", "GX_KEYTRACE", "GX_MAPDBG", "GX_DXVK_SEED_DIR",
 		// the launcher's Benchmark (scripts/launcher-rs/gxio/src/bench.rs sets these with GX_STRESS* and GX_TEAMS on a shipped engine)
 		"GX_BENCH_OUT", "GX_BENCH_FROM", "GX_BENCH_FRAMES", "GX_BENCH_LABEL", "GX_BENCH_MAXMS", "GX_STARTS",
 		// and the benchmark overlay's off arm (GX_BENCH_HUD=0: no readout, no card), which measures what the overlay costs

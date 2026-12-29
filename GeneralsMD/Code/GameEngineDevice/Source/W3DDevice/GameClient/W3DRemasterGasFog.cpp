@@ -48,17 +48,20 @@ namespace
 		float colour[3];
 		float ground[ZHRGas::GROUND_N * ZHRGas::GROUND_N];	///< the ground minus z
 		int firstFrame, lastNewFrame;
+		float strongest;	///< the strongest its fog was drawn: the puddles give way by it
 		unsigned int maxSystemId, seed;
 	};
 
 	int s_mode = -1;			///< GXHud.ini ToxinFog, read once
 	int s_thickness = 2;
 	IGxFogPass* s_pass = nullptr;
-	bool s_asked = false, s_dead = false, s_wanted = false, s_armed = false;
+	bool s_asked = false, s_dead = false, s_wanted = false, s_armed = false, s_drawn = false;
 	Field s_fields[ZHRGas::MAX_FIELDS];
 	std::unordered_map<const ParticleSystemTemplate*, unsigned char> s_kinds;	///< templates live as long as the game
 	int s_lastFrame = -1;
 	unsigned int s_fieldsTotal = 0;
+	unsigned int s_newestEnded = 0;	///< the newest system of the fields that ended: what is left of them starts no new fog
+	unsigned int s_newestCovered = 0;	///< ... of those whose fog took the place of the puddles
 
 	void resolve()
 	{
@@ -189,47 +192,56 @@ namespace
 	}
 }
 
-bool W3DRemasterGasFog_FrameBegin()
+namespace
 {
-	if (s_mode < 0)
+	/// The field this system belongs to, or -1
+	int fieldOf(int kind, float x, float y, float radius)
 	{
-		if (TheGlobalData == nullptr)
-			return false;
-		resolve();
-	}
-	if (s_mode == 0 || s_dead || TheGameLogic == nullptr || pass() == nullptr)
-		return false;
-	const int now = (int)TheGameLogic->getFrame();
-	if (now < s_lastFrame)	// another game
-		for (Field& f : s_fields)
-			f.used = false;
-	s_lastFrame = now;
-	s_armed = true;
-	return true;
-}
-
-void W3DRemasterGasFog_System(ParticleSystem* sys)
-{
-	const int kind = kindOf(sys);
-	if (kind == ZHRGas::KIND_NONE)
-		return;
-	const float radius = sys->m_emissionVolume.cylinder.radius;
-	if (!(radius > 0.5f))
-		return;
-	Coord3D pos;
-	sys->getPosition(&pos);
-	const unsigned int id = (unsigned int)sys->getSystemID();
-	int freeSlot = -1;
-	for (int i = 0; i < ZHRGas::MAX_FIELDS; ++i)
-	{
-		Field& f = s_fields[i];
-		if (!f.used)
+		for (int i = 0; i < ZHRGas::MAX_FIELDS; ++i)
 		{
-			if (freeSlot < 0)
-				freeSlot = i;
+			const Field& f = s_fields[i];
+			if (f.used && f.kind == kind && ZHRGas::sameField(f.x, f.y, f.radius, x, y, radius))
+				return i;
 		}
-		else if (f.kind == kind && ZHRGas::sameField(f.x, f.y, f.radius, pos.x, pos.y, radius))
+		return -1;
+	}
+
+	bool begin()
+	{
+		if (s_mode < 0)
 		{
+			if (TheGlobalData == nullptr)
+				return false;
+			resolve();
+		}
+		if (s_mode == 0 || s_dead || TheGameLogic == nullptr || TheParticleSystemManager == nullptr || pass() == nullptr)
+			return false;
+		const int now = (int)TheGameLogic->getFrame();
+		if (now < s_lastFrame || now > s_lastFrame + 300)	// another game
+		{
+			for (Field& f : s_fields)
+				f.used = false;
+			s_newestEnded = s_newestCovered = 0;
+		}
+		s_lastFrame = now;
+		return true;
+	}
+
+	void follow(ParticleSystem* sys)
+	{
+		const int kind = kindOf(sys);
+		if (kind == ZHRGas::KIND_NONE)
+			return;
+		const float radius = sys->m_emissionVolume.cylinder.radius;
+		if (!(radius > 0.5f))
+			return;
+		Coord3D pos;
+		sys->getPosition(&pos);
+		const unsigned int id = (unsigned int)sys->getSystemID();
+		const int known = fieldOf(kind, pos.x, pos.y, radius);
+		if (known >= 0)
+		{
+			Field& f = s_fields[known];
 			if (id > f.maxSystemId)
 			{
 				f.maxSystemId = id;
@@ -237,9 +249,38 @@ void W3DRemasterGasFog_System(ParticleSystem* sys)
 			}
 			return;
 		}
+		if (id <= s_newestEnded)
+			return;
+		for (int i = 0; i < ZHRGas::MAX_FIELDS; ++i)	// more fields than that: the rest keep the classic puddles only
+			if (!s_fields[i].used)
+			{
+				start(s_fields[i], kind, sys, pos, radius, s_lastFrame, (unsigned int)i * 2654435761u + (unsigned int)s_lastFrame);
+				return;
+			}
 	}
-	if (freeSlot >= 0)	// more fields than that: the rest keep the classic puddles only
-		start(s_fields[freeSlot], kind, sys, pos, radius, s_lastFrame, (unsigned int)freeSlot * 2654435761u + (unsigned int)s_lastFrame);
+}
+
+void W3DRemasterGasFog_NewFrame()
+{
+	s_armed = true;
+}
+
+bool W3DRemasterGasFog_Drawn()
+{
+	return s_drawn;
+}
+
+float W3DRemasterGasFog_Puddles(ParticleSystem* sys)
+{
+	const int kind = kindOf(sys);
+	if (kind == ZHRGas::KIND_NONE)
+		return 1.0f;
+	Coord3D pos;
+	sys->getPosition(&pos);
+	const int i = fieldOf(kind, pos.x, pos.y, sys->m_emissionVolume.cylinder.radius);
+	if (i >= 0)
+		return ZHRGas::puddles(s_fields[i].strongest);
+	return (unsigned int)sys->getSystemID() <= s_newestCovered ? 0.0f : 1.0f;
 }
 
 void W3DRemasterGasFog_Draw(RenderInfoClass& rinfo)
@@ -247,6 +288,12 @@ void W3DRemasterGasFog_Draw(RenderInfoClass& rinfo)
 	if (!s_armed)
 		return;
 	s_armed = false;
+	s_drawn = false;
+	if (!begin())
+		return;
+	for (ParticleSystem* sys : TheParticleSystemManager->getRenderableSystems())	// on the screen or not
+		if (sys != nullptr)
+			follow(sys);
 	const RGBColor& a = TheGlobalData->m_terrainAmbient[0];
 	const RGBColor& d = TheGlobalData->m_terrainDiffuse[0];
 	const float amb[3] = { a.red, a.green, a.blue }, dif[3] = { d.red, d.green, d.blue };
@@ -264,6 +311,10 @@ void W3DRemasterGasFog_Draw(RenderInfoClass& rinfo)
 		if (s < 0.0f)
 		{
 			f.used = false;
+			if (f.maxSystemId > s_newestEnded)
+				s_newestEnded = f.maxSystemId;
+			if (f.strongest > 0.5f && f.maxSystemId > s_newestCovered)
+				s_newestCovered = f.maxSystemId;
 			continue;
 		}
 		any = true;
@@ -277,7 +328,10 @@ void W3DRemasterGasFog_Draw(RenderInfoClass& rinfo)
 		s_pass->Want(any ? TRUE : FALSE);
 	}
 	if (frame.count == 0)
+	{
+		s_drawn = true;	// nothing to draw is no failure: what is left of a field that ended does not come back
 		return;
+	}
 
 	frame.quality = s_mode == 2 ? 1u : 0u;
 	frame.time = W3DRemasterWind_Time();
@@ -303,8 +357,17 @@ void W3DRemasterGasFog_Draw(RenderInfoClass& rinfo)
 	}
 	frame.clouds = clouds;
 	DX8Ring::Drain();	// a direct device call
-	if (FAILED(s_pass->Draw(&frame)))
-		s_dead = true;
+	const HRESULT hr = s_pass->Draw(&frame);
+	s_dead = FAILED(hr);
+	if (hr != S_OK)	// not ready yet, or no depth this time: the puddles stay
+		return;
+	s_drawn = true;
+	for (Field& f : s_fields)
+	{
+		const float s = f.used ? ZHRGas::strength(s_lastFrame, f.firstFrame, f.lastNewFrame) : 0.0f;
+		if (s > f.strongest)
+			f.strongest = s;
+	}
 }
 
 /// PROBE: the mode, changed while the game runs
@@ -324,5 +387,5 @@ void W3DRemasterGasFog_Release()
 	if (s_pass != nullptr)
 		s_pass->Release();
 	s_pass = nullptr;
-	s_asked = s_dead = s_wanted = s_armed = false;
+	s_asked = s_dead = s_wanted = s_armed = s_drawn = false;
 }

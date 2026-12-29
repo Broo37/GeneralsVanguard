@@ -107,6 +107,7 @@ W3DParticleSystemManager::~W3DParticleSystemManager()
 void W3DParticleSystemManager::queueParticleRender()
 {
 	m_readyToRender = true;
+	W3DRemasterGasFog_NewFrame();
 }
 
 /**
@@ -169,7 +170,7 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 	if (newFire && s_newFireFrames == nullptr)
 		s_newFireFrames = NEW_REF( ShareBufferClass<uint8>, (MAX_POINTS_PER_GROUP, "W3DParticleSystemManager::s_newFireFrames") );
 	const Bool windDrift = W3DRemasterWindDrift_FrameBegin();
-	const Bool gasFog = W3DRemasterGasFog_FrameBegin();
+	const Bool gasFog = W3DRemasterGasFog_Drawn();
 	{
 		TextureClass *spotTexture = nullptr;
 		const float boxC[3] = { bcX, bcY, bcZ }, boxE[3] = { beX, beY, beZ };
@@ -204,9 +205,6 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 		if (sys->isUsingDrawables())
 			continue;
 
-		if (gasFog)	// GeneralsX: battlefield looks (toxin fog): fields off the screen are followed too
-			W3DRemasterGasFog_System(sys);
-
 		// TheSuperHackers @performance Mauller 16/08/2026 Skip processing particle system if no particles are in view.
 		UnsignedInt particleCount = 0;
 		for (Particle* vp = sys->getFirstParticle(); vp; vp = vp->m_systemNext)
@@ -230,6 +228,17 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 		// Particle system has no particles on screen
 		if (particleCount == 0)
 			continue;
+
+		// GeneralsX: battlefield looks (toxin fog): a field's flat puddles give way to its 3D fog; the limit on field
+		// particles still counts them
+		const Real puddles = gasFog ? W3DRemasterGasFog_Puddles(sys) : 1.0f;
+		if (puddles < 0.02f)
+		{
+			if (sys->getPriority() == AREA_EFFECT && sys->isFieldParticle())
+				m_fieldParticleCount += particleCount;
+			continue;
+		}
+		const Bool puddlesAdd = sys->getShaderType() == ParticleSystemInfo::ADDITIVE;
 
 		// Handle smudge type particles
 		if (sys->isUsingSmudge())
@@ -348,6 +357,17 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 			RGBAArray[pointCount].Y = color->green;
 			RGBAArray[pointCount].Z = color->blue;
 			RGBAArray[pointCount].W = p->getAlpha();
+			if (puddles < 1.0f)
+			{
+				if (puddlesAdd)
+				{
+					RGBAArray[pointCount].X *= puddles;
+					RGBAArray[pointCount].Y *= puddles;
+					RGBAArray[pointCount].Z *= puddles;
+				}
+				else
+					RGBAArray[pointCount].W *= puddles;
+			}
 
 			angleArray[pointCount] = (uint8)(p->getAngle() * 255.0f / (2.0f * PI));
 

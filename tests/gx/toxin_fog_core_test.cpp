@@ -47,6 +47,7 @@ int main()
 	CHECK( strength( 100, 100, 100 ) < 0.05f && near( strength( 140, 100, 135 ), 1.0, 1e-6 ) );
 	CHECK( near( strength( 159, 100, 135 ), 1.0, 1e-6 ) && strength( 190, 100, 135 ) < 0.9f && strength( 190, 100, 135 ) > 0.0f );
 	CHECK( strength( 135 + NEW_SYSTEM_GAP + FADE_OUT_FRAMES, 100, 135 ) < 0.0f );
+	CHECK( puddles( 0.0f ) == 1.0f && puddles( 1.0f ) == 0.0f && puddles( 0.25f ) > puddles( 0.75f ) );	// the flat puddles give way
 	CHECK( sameField( 0, 0, 100, 5, 5, 100 ) && !sameField( 0, 0, 100, 90, 0, 100 ) && !sameField( 0, 0, 100, 0, 0, 50 ) );
 	CHECK( drawRadius( 10.0f, 25.0f ) > 20.0f && near( drawRadius( 100.0f, 25.0f ), 100.0, 1e-6 ) );
 	{

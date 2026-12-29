@@ -132,6 +132,10 @@ namespace ZHRGas
 		return s * s * (3.0f - 2.0f * s);
 	}
 
+	/// How much of a field's flat puddles is still drawn, for the strongest its fog has been: they give way while it grows in and
+	/// do not come back while it fades
+	inline float puddles(float strongest) { return 1.0f - clamp01(strongest); }
+
 	/// The radius the fog is drawn with: a small field's puddle reaches half a particle past the damage circle, so its fog does too
 	inline float drawRadius(float radius, float particleSize)
 	{

@@ -143,6 +143,7 @@ set(GAMEENGINE_SRC
 #    Include/GameClient/ClientRandomValue.h
     Include/GameClient/CodeGui.h
     Include/GameClient/CodeGuiSearchField.h
+    Include/GameClient/GXHonorsBoard.h
     Include/GameClient/GXProRulesPanel.h
 #    Include/GameClient/Color.h
 #    Include/GameClient/CommandXlat.h
@@ -722,6 +723,7 @@ set(GAMEENGINE_SRC
 #    Source/GameClient/GUI/ChallengeGenerals.cpp
     Source/GameClient/GUI/CodeGui.cpp
     Source/GameClient/GUI/CodeGuiSearchField.cpp
+    Source/GameClient/GUI/GXHonorsBoard.cpp
     Source/GameClient/GUI/GXProRulesPanel.cpp
 #    Source/GameClient/GUI/ControlBar/ControlBar.cpp
 #    Source/GameClient/GUI/ControlBar/ControlBarBeacon.cpp

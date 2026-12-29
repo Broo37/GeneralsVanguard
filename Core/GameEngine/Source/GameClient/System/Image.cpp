@@ -389,7 +389,7 @@ void ImageCollection::load( Int textureSize )
 }
 
 /// The text of GXHud.ini in the user's folder, "" without one (a launcher writes it before a launch).
-static std::string gxHudIniText()
+std::string gxHudIniText()
 {
 	std::string text;
 	if( TheGlobalData == nullptr )

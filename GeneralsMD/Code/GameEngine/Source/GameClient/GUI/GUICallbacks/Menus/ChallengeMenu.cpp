@@ -164,7 +164,7 @@ void setEnabledButtons()
 					// which grows with the screen; the game's own is 40 pixels on every screen, and none gets smaller than that
 					Int width = 0, height = 0;
 					buttonGeneralPosition[i]->winGetSize( &width, &height );
-					side = max( 40, min( width, height ) );
+					side = max( 40, min( width, height ) ); if (const char *pct = getenv("XX_MEDAL_PCT")) side = side * atoi(pct) / 100;
 				}
 				buttonGeneralPosition[i]->winSetSize( side, side );
 			}

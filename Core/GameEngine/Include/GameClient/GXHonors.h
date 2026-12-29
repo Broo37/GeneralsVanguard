@@ -66,6 +66,7 @@ struct Row
 
 inline const Row &rowOf( Medal m )
 {
+	// The built and destroyed goals are about 1, 4 and 10 matches of an hour, from the score sheets of ten real saves.
 	static const Row rows[COUNT] =
 	{
 		{ "Particle", "Eye in the Sky", "Fire American superweapons.", "Fired", { 1, 5, 15 } },
@@ -75,11 +76,11 @@ inline const Row &rowOf( Medal m )
 		{ "WinChina", "Pride of China", "Win as any China general.", "Won", { 1, 5, 10 } },
 		{ "WinGLA", "Pride of the GLA", "Win as any GLA general.", "Won", { 1, 5, 10 } },
 		{ "Generals", "Every General", "Win with different generals.", "Won with", { 3, 7, 12 } },
-		{ "Defenses", "Fortress", "Build base defenses.", "Built", { 25, 100, 250 } },
-		{ "Vehicles", "Tank Factory", "Build tanks and other vehicles.", "Built", { 25, 100, 250 } },
-		{ "Aircraft", "Air Wing", "Build aircraft.", "Built", { 10, 40, 100 } },
-		{ "Units", "Tank Hunter", "Destroy enemy units.", "Destroyed", { 100, 500, 1500 } },
-		{ "Buildings", "Base Breaker", "Destroy enemy buildings.", "Destroyed", { 10, 50, 150 } },
+		{ "Defenses", "Fortress", "Build base defenses.", "Built", { 10, 50, 100 } },
+		{ "Vehicles", "Tank Factory", "Build tanks and other vehicles.", "Built", { 50, 200, 500 } },
+		{ "Aircraft", "Air Wing", "Build aircraft.", "Built", { 20, 100, 250 } },
+		{ "Units", "Tank Hunter", "Destroy enemy units.", "Destroyed", { 500, 2000, 5000 } },
+		{ "Buildings", "Base Breaker", "Destroy enemy buildings.", "Destroyed", { 20, 100, 250 } },
 	};
 	return rows[m >= 0 && m < COUNT ? m : 0];
 }

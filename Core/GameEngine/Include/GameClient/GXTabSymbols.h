@@ -1,4 +1,4 @@
-// GeneralsX: the symbols on the build tabs in place of their words: a house, a soldier beside a tank, a jet. They come as runs of
+// GeneralsX: the symbols on the build tabs in place of their words: a house, a soldier, a tank, a jet. They come as runs of
 // pixels with smoothed edges, so they lie on any ground. The soldier, the tank and the jet are the select buttons' own shapes
 // (GXSelectKeys.h), the house is here. Pure, no engine types, tested stand-alone (ci/gxhudlist10_test.cpp). Drawn by
 // GXBuildTabs.inl; GXHud.ini "BuildTabs = 1" brings the words back.
@@ -98,15 +98,7 @@ inline Picture picture( int tab, int h )
 	p.w = 0;
 	if (h < 4)
 		return p;
-	if (tab == GXBuildTabs::GROUND)
-	{
-		add( p.runs, SOLDIER, 0, 0, h );
-		const int at = wide( SOLDIER, h ) + ( h / 6 > 1 ? h / 6 : 1 );
-		add( p.runs, TANK, at, 0, h );
-		p.w = at + wide( TANK, h );
-		return p;
-	}
-	const Symbol s = tab == GXBuildTabs::BUILDINGS ? HOUSE : JET;
+	const Symbol s = tab == GXBuildTabs::BUILDINGS ? HOUSE : tab == GXBuildTabs::SOLDIERS ? SOLDIER : tab == GXBuildTabs::VEHICLES ? TANK : JET;
 	add( p.runs, s, 0, 0, h );
 	p.w = wide( s, h );
 	return p;

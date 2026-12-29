@@ -26,30 +26,40 @@ layout(set = 0, binding = 3) uniform sampler2D uLowDepth;
 layout(set = 0, binding = 4) uniform sampler2D uLowCloud;
 layout(location = 0) out vec4 oColour;	// blended: colour + scene x alpha
 
+vec3 spread(float f)	// how much the small pixel before, at and after count, f from the middle one
+{
+	return vec3(0.5 * (0.5 - f) * (0.5 - f), 0.75 - f * f, 0.5 * (0.5 + f) * (0.5 + f));
+}
+
+// 3 x 3 small pixels: wide enough to even out the march's dot pattern. Only those as far away as this pixel count, so the fog
+// does not bleed over a unit's edge.
 void main()
 {
 	const float tFull = sceneT(ivec2(gl_FragCoord.xy));
 	const vec2 at = gl_FragCoord.xy / u.low.xy - 0.5;
-	const ivec2 i0 = ivec2(floor(at));
-	const vec2 f = at - vec2(i0);
+	const ivec2 mid = ivec2(floor(at + 0.5));
+	const vec2 f = at - vec2(mid);
+	const vec3 wx = spread(f.x), wy = spread(f.y);
 	const ivec2 lim = ivec2(u.low2.yz) - 1;
-	vec4 c[4];
-	float best = 1e30, worst = 0.0;
-	int bestK = 0;
-	for (int k = 0; k < 4; ++k)
-	{
-		const ivec2 t = clamp(i0 + ivec2(k & 1, k >> 1), ivec2(0), lim);
-		c[k] = texelFetch(uLowCloud, t, 0);
-		const float d = texelFetch(uLowDepth, t, 0).r;
-		const float rel = abs(d - tFull) / max(min(d, tFull), 1.0);
-		worst = max(worst, rel);
-		if (rel < best)
+	vec4 sum = vec4(0.0), nearest = vec4(0.0, 0.0, 0.0, 1.0);
+	float weights = 0.0, best = 1e30;
+	for (int j = 0; j < 3; ++j)
+		for (int i = 0; i < 3; ++i)
 		{
-			best = rel;
-			bestK = k;
+			const ivec2 t = clamp(mid + ivec2(i - 1, j - 1), ivec2(0), lim);
+			const vec4 c = texelFetch(uLowCloud, t, 0);
+			const float d = texelFetch(uLowDepth, t, 0).r;
+			const float rel = min(abs(d - tFull) / max(min(d, tFull), 1.0), 1.0);
+			const float w = wx[i] * wy[j] * exp(-rel * rel * 4000.0);
+			sum += c * w;
+			weights += w;
+			if (rel < best)
+			{
+				best = rel;
+				nearest = c;
+			}
 		}
-	}
-	const vec4 r = worst < 0.04 ? mix(mix(c[0], c[1], f.x), mix(c[2], c[3], f.x), f.y) : c[bestK];
+	const vec4 r = weights > 0.01 ? sum / weights : nearest;
 	if (abs(r.a - 1.0) <= 0.0005 && dot(r.rgb, vec3(1.0)) < 0.0003)
 		discard;
 	oColour = r;

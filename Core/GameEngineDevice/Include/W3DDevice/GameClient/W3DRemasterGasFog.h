@@ -17,17 +17,19 @@
 */
 
 // Toxin and anthrax fields as 3D ground fog (GXHud.ini ToxinFog = 1 fast / 2 fine, 0 = off, the default). Native renderer only: on
-// Classic nothing changes. DRAWING ONLY. The old flat puddles stay under the fog.
+// Classic nothing changes. DRAWING ONLY. A field's old flat puddles give way to its fog.
 #pragma once
 
 class ParticleSystem;
 class RenderInfoClass;
 
-/// Once per drawn frame, before the particle systems are walked. False = switched off (or Classic): skip the other calls.
-bool W3DRemasterGasFog_FrameBegin();
-/// Every particle system, on the screen or not.
-void W3DRemasterGasFog_System(ParticleSystem* sys);
-/// Once the particles are drawn: the fog over them. A no-op unless FrameBegin ran since the last call.
+/// A new picture begins (W3DParticleSystemManager::queueParticleRender): the next plain pass may draw the fog, once.
+void W3DRemasterGasFog_NewFrame();
+/// After the ground, the units and the water, before anything see-through: muzzle flashes, blasts and smoke lie over the fog.
 void W3DRemasterGasFog_Draw(RenderInfoClass& rinfo);
+/// Was the fog drawn in this picture? False = every puddle as always.
+bool W3DRemasterGasFog_Drawn();
+/// How much of this system is still drawn (0..1): 1 for everything that is not a field's puddles.
+float W3DRemasterGasFog_Puddles(ParticleSystem* sys);
 /// The device's interface goes with its other D3DPOOL_DEFAULT things (a reset, a new device); asked for again afterwards.
 void W3DRemasterGasFog_Release();

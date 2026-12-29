@@ -570,6 +570,8 @@ public:  // ********************************************************************
 	void gxNoteBuildingDone( void );
 	void gxNoteUpgradeDone( void );
 	void gxNoteVictory( void );
+	/// The match or mission was won or lost, for the skirmish medals (GameClient/GXHonorsBoard.h). Client state only.
+	void gxNoteMatchEnd( Bool won );
 	/// The objective list (GameClient/GXObjectives.h): a mission caption was shown; a map script pointed at a place.
 	void gxNoteCaption( const UnicodeString &text );
 	void gxNoteMapSpot( const Coord3D *pos );

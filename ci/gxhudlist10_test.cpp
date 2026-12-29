@@ -27,7 +27,8 @@ int main()
 				right = r.x + r.w > right ? r.x + r.w : right;
 				strong += r.alpha == 255 ? r.w : 0;
 			}
-			CHECK( first <= 1 && last >= h - 2 && left <= 1 && right >= p.w - 2 );		// it fills its place
+			const int lower = tab == GXBuildTabs::VEHICLES ? h - GXTabSymbols::tall( GXTabSymbols::TANK, h ) : 0;		// the tank is the low one, on the same foot
+			CHECK( first >= lower && first <= lower + 1 && last >= h - 2 && left <= 1 && right >= p.w - 2 );		// it fills its place
 			CHECK( strong * 6 > h * h && p.runs.size() < 700 );
 			if (h == 24)
 			{

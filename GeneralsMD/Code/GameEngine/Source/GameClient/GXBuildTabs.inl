@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------------------------------------------------
-// Three tabs over the command window (GameClient/GXBuildTabs.h; included once, inside GXSpectatorHud.inl's namespace, after
-// GXHudPicks.inl, which hands them their clicks): BUILDINGS, GROUND UNITS, AIRCRAFT, as symbols (GXTabSymbols.h) or words.
+// Four tabs over the command window (GameClient/GXBuildTabs.h; included once, inside GXSpectatorHud.inl's namespace, after
+// GXHudPicks.inl, which hands them their clicks): BUILDINGS, SOLDIERS, VEHICLES, AIRCRAFT, as symbols (GXTabSymbols.h) or words.
 //   * An open tab shows everything of that kind the player's factories or builders can make, in place of the commands. A click
 //     again, or selecting something new, brings the commands back.
 //   * A unit: a click orders one from the factory that would have it out first, Shift five (shared among the factories), a right
@@ -54,7 +54,8 @@ static void tabsNewMatch()
 
 static Int tabOf( const ThingTemplate *thing )
 {
-	return thing->isKindOf( KINDOF_STRUCTURE ) ? GXBuildTabs::BUILDINGS : thing->isKindOf( KINDOF_AIRCRAFT ) ? GXBuildTabs::AIR : GXBuildTabs::GROUND;
+	return thing->isKindOf( KINDOF_STRUCTURE ) ? GXBuildTabs::BUILDINGS : thing->isKindOf( KINDOF_AIRCRAFT ) ? GXBuildTabs::AIR
+		: thing->isKindOf( KINDOF_INFANTRY ) || thing->isKindOf( KINDOF_MOB_NEXUS ) ? GXBuildTabs::SOLDIERS : GXBuildTabs::VEHICLES;
 }
 
 struct TabMakers
@@ -118,8 +119,7 @@ static void tabGather( Player *local, Bool now )
 				if (!gxIsBuildButton( button ) || tabOf( button->getThingTemplate() ) != tab)
 					continue;
 				const ThingTemplate *thing = button->getThingTemplate();
-				const long long rank = tab != GXBuildTabs::GROUND ? 0 : thing->isKindOf( KINDOF_INFANTRY ) ? 0 : 1;
-				const long long order = ( rank << 40 ) | ( (long long)group.first.first->getTemplateID() << 16 ) | ( (long long)p << 8 ) | i;
+				const long long order = ( (long long)group.first.first->getTemplateID() << 16 ) | ( (long long)p << 8 ) | i;
 				size_t k = 0;
 				while (k < cells.size() && cells[k].thing != thing && !cells[k].thing->isEquivalentTo( thing ))
 					++k;
@@ -216,7 +216,7 @@ static void drawTabTip( const TabCell *cell, Int ear, Int x, Int above )
 	if (cell == nullptr && s_tabsOn == 2)
 	{
 		// a symbol says less than a word: the name first
-		static const wchar_t *const names[GXBuildTabs::TABS] = { L"Buildings", L"Ground units", L"Aircraft" };
+		static const wchar_t *const names[GXBuildTabs::TABS] = { L"Buildings", L"Soldiers", L"Tanks and vehicles", L"Aircraft" };
 		const Bool open = ear == s_tab;
 		how = txt( "bt.what", ear, 11, FALSE, open ? 1 : 0, [ear, open]() {
 			UnicodeString u;
@@ -319,9 +319,9 @@ static void drawBuildTabs()
 
 	const GXFactionTheme::Faction faction = ownFaction();
 	const Rect row = ownRowRect( cw, screenRect( barChild( BW_MONEY ) ) );
-	static const wchar_t *const names[GXBuildTabs::TABS] = { L"BUILDINGS", L"GROUND UNITS", L"AIRCRAFT" };
-	static const char *const ids[GXBuildTabs::TABS] = { "bt.ear0", "bt.ear1", "bt.ear2" };
-	Int making[GXBuildTabs::TABS] = { 0, 0, 0 };
+	static const wchar_t *const names[GXBuildTabs::TABS] = { L"BUILDINGS", L"SOLDIERS", L"VEHICLES", L"AIRCRAFT" };
+	static const char *const ids[GXBuildTabs::TABS] = { "bt.ear0", "bt.ear1", "bt.ear2", "bt.ear3" };
+	Int making[GXBuildTabs::TABS] = { 0, 0, 0, 0 };
 	queueGather( local, TheGameLogic->getFrame() );
 	for (const QueueCell &q : s_queue)
 		if (q.thing != nullptr)
@@ -331,7 +331,7 @@ static void drawBuildTabs()
 	const Int earH = symbols ? max( th( 13 ), S( 16 ) ) + 2 * S( 3 ) : th( 13 ) + 2 * S( 4 );
 	for (Int i = 0; i < GXBuildTabs::TABS; ++i)
 	{
-		const GXBuildTabs::Spot e = GXBuildTabs::ear( i, cw.x, min( row.y, cw.y ), S( symbols ? 74.0f : 124.0f ), earH, S( 3 ) );
+		const GXBuildTabs::Spot e = GXBuildTabs::ear( i, cw.x, min( row.y, cw.y ), S( symbols ? 62.0f : 112.0f ), earH, S( 3 ) );
 		const Rect r = { e.x, e.y, e.w, e.h };
 		const Bool open = s_tab == i, over = mouseIn( r );
 		s_ears[i] = r;
@@ -379,7 +379,8 @@ static void drawBuildTabs()
 		const Int pad = max( 2, S( 4 ) ), count = (Int)s_tabCells.size();
 		if (count == 0)
 			putC( s_tab == GXBuildTabs::BUILDINGS ? fixed( "bt.none0", 15, TRUE, L"No builder" )
-				: s_tab == GXBuildTabs::GROUND ? fixed( "bt.none1", 15, TRUE, L"No factory for ground units" )
+				: s_tab == GXBuildTabs::SOLDIERS ? fixed( "bt.none1", 15, TRUE, L"No barracks" )
+				: s_tab == GXBuildTabs::VEHICLES ? fixed( "bt.none3", 15, TRUE, L"No war factory" )
 				: fixed( "bt.none2", 15, TRUE, L"No airfield" ), at.x + at.w / 2, at.y + ( at.h - th( 15 ) ) / 2, label() );
 		const GXBuildTabs::Grid grid = GXBuildTabs::grid( count, at.w - 2 * pad, at.h - 2 * pad, pad );
 		const Int places = grid.cols * grid.rows;

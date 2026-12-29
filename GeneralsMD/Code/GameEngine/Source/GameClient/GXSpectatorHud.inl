@@ -6580,7 +6580,9 @@ static void drawStrikeWarning()
 
 static Bool drawPlayerMode()
 {
-	s_queueTray.w = s_kindBox.w = s_keyPanel.w = s_keys[GXSelectKeys::ALERT].r.w = s_tabPage.w = s_ears[0].w = s_ears[1].w = s_ears[2].w = 0;		// only what this frame draws takes clicks
+	s_queueTray.w = s_kindBox.w = s_keyPanel.w = s_keys[GXSelectKeys::ALERT].r.w = s_tabPage.w = 0;		// only what this frame draws takes clicks
+	for (Rect &e : s_ears)
+		e.w = 0;
 	GXRecorder::Timed timed( GXRecorder::SLOT_HUD );
 	drawStrikeWarning();		// before everything: it shows with the bar hidden too
 	drawAttackAlerts();

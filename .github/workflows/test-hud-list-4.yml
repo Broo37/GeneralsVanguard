@@ -50,4 +50,7 @@ jobs:
           gxhudlist7_test.exe || exit /b 1
           if not exist src\Core\GameEngine\Include\GameClient\GXRankRing.h exit /b 0
           cl /nologo /std:c++20 /W4 /WX /EHsc /I src\Core\GameEngine\Include /Fe:gxhudlist8_test.exe ci\gxhudlist8_test.cpp || exit /b 1
-          gxhudlist8_test.exe
+          gxhudlist8_test.exe || exit /b 1
+          findstr /c:"struct Units" src\Core\GameEngine\Include\GameClient\GXPickTypes.h >nul || exit /b 0
+          cl /nologo /std:c++20 /W4 /WX /EHsc /I src\Core\GameEngine\Include /Fe:gxhudlist9_test.exe ci\gxhudlist9_test.cpp || exit /b 1
+          gxhudlist9_test.exe

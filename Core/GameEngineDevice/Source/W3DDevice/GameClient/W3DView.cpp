@@ -2264,6 +2264,7 @@ void W3DView::stepView()
 #include "GameLogic/Module/ProductionUpdate.h"
 #include "GameLogic/Module/SpecialPowerModule.h"
 #include "GameLogic/Damage.h"
+#include "Common/ScoreKeeper.h"
 #include "GameLogic/ScriptActions.h"
 #include "GameLogic/Scripts.h"
 #include <algorithm>
@@ -2487,6 +2488,16 @@ static void play(const std::string &line)
 		di.in.m_sourceID = s_made[(size_t)b];
 		di.in.m_amount = HUGE_DAMAGE_AMOUNT;
 		victim->attemptDamage(&di);
+	}
+	else if (cmd == "sheet")		// the player's score sheet so far
+	{
+		Player *me = ThePlayerList->getLocalPlayer();
+		ScoreKeeper *k = me->getScoreKeeper();
+		KindOfMaskType def, veh, air;
+		def.set(KINDOF_FS_BASE_DEFENSE); veh.set(KINDOF_VEHICLE); air.set(KINDOF_AIRCRAFT);
+		fprintf(stderr, "[STEPS] sheet side %s minutes %d defenses %d vehicles %d aircraft %d units-destroyed %d buildings-destroyed %d\n", me->getSide().str(),
+			(Int)(TheGameLogic->getFrame() / LOGICFRAMES_PER_SECOND / 60), k->getTotalUnitsBuilt(def, KINDOFMASK_NONE), k->getTotalUnitsBuilt(veh, air),
+			k->getTotalUnitsBuilt(air, KINDOFMASK_NONE), k->getTotalUnitsDestroyed(), k->getTotalBuildingsDestroyed());
 	}
 	else if (cmd == "end")		// end win / end lose: as the map's own script does it
 	{

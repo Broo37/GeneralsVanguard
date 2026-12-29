@@ -38,6 +38,7 @@
 #include "GameClient/GXPowersGrid.h"
 #include "GameClient/GXQueueStrip.h"
 #include "GameClient/GXSelectKeys.h"
+#include "GameClient/GXTabSymbols.h"
 #include "GameClient/GXWeaponPictures.h"
 #include "GameClient/GXRankMark.h"
 #include "GameClient/GXSpectatorHud.h"

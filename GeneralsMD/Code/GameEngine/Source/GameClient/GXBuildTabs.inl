@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------------------------------------------------
 // Three tabs over the command window (GameClient/GXBuildTabs.h; included once, inside GXSpectatorHud.inl's namespace, after
-// GXHudPicks.inl, which hands them their clicks): BUILDINGS, GROUND UNITS, AIRCRAFT.
+// GXHudPicks.inl, which hands them their clicks): BUILDINGS, GROUND UNITS, AIRCRAFT, as symbols (GXTabSymbols.h) or words.
 //   * An open tab shows everything of that kind the player's factories or builders can make, in place of the commands. A click
 //     again, or selecting something new, brings the commands back.
 //   * A unit: a click orders one from the factory that would have it out first, Shift five (shared among the factories), a right
@@ -213,7 +213,18 @@ static void drawTabTip( const TabCell *cell, Int ear, Int x, Int above )
 {
 	DisplayString *how = nullptr;
 	Color colour = label();
-	if (cell == nullptr)
+	if (cell == nullptr && s_tabsOn == 2)
+	{
+		// a symbol says less than a word: the name first
+		static const wchar_t *const names[GXBuildTabs::TABS] = { L"Buildings", L"Ground units", L"Aircraft" };
+		const Bool open = ear == s_tab;
+		how = txt( "bt.what", ear, 11, FALSE, open ? 1 : 0, [ear, open]() {
+			UnicodeString u;
+			u.format( L"%ls   |   %ls", names[ear], open ? L"Click: back to the commands" : L"Click: build from anywhere, without selecting the factory" );
+			return u;
+		} );
+	}
+	else if (cell == nullptr)
 		how = ear == s_tab ? fixed( "bt.close", 11, FALSE, L"Click: back to the commands" )
 			: fixed( "bt.open", 11, FALSE, L"Click: build from anywhere, without selecting the factory" );
 	else if (!cell->can)
@@ -264,6 +275,27 @@ static void drawTabTurn( const Rect &ear, GXFactionTheme::Faction faction )
 	}
 }
 
+/// A tab's symbol, with how many are being made beside it.
+static void drawTabSymbol( Int tab, const Rect &r, Int making, Bool bright )
+{
+	static GXTabSymbols::Picture s_symbols[GXBuildTabs::TABS];
+	static Int s_ofHeight = 0;
+	const Int h = r.h - 2 * S( 4 );
+	if (s_ofHeight != h)
+	{
+		for (Int i = 0; i < GXBuildTabs::TABS; ++i)
+			s_symbols[i] = GXTabSymbols::picture( i, h );
+		s_ofHeight = h;
+	}
+	const GXTabSymbols::Picture &p = s_symbols[tab];
+	DisplayString *many = making > 0 ? number( "bt.making", tab, 14, TRUE, making ) : nullptr;
+	const Int gap = many != nullptr ? S( 6 ) : 0;
+	const Int x = r.x + ( r.w - p.w - gap - tw( many ) ) / 2, y = r.y + ( r.h - h ) / 2 + S( 1 );
+	for (const GXTabSymbols::Run &run : p.runs)
+		fill( x + run.x, y + run.y, run.w, 1, bright ? GameMakeColor( 238, 243, 250, run.alpha ) : GameMakeColor( 186, 210, 244, run.alpha ) );
+	put( many, x + p.w + gap, r.y + ( r.h - th( 14 ) ) / 2, amber() );
+}
+
 static void drawBuildTabs()
 {
 	for (Rect &e : s_ears)
@@ -272,7 +304,7 @@ static void drawBuildTabs()
 	if (!tabPlacing())
 		s_tabPlace = nullptr;
 	if (s_tabsOn < 0)
-		s_tabsOn = gxHudSetting( "BuildTabs", 1 ) != 0 ? 1 : 0;
+		s_tabsOn = clamp( 0, gxHudSetting( "BuildTabs", 2 ), 2 );		// 1 = words on the tabs, 2 = symbols
 	Player *local = ThePlayerList != nullptr ? ThePlayerList->getLocalPlayer() : nullptr;
 	const Rect cw = screenRect( barChild( BW_COMMAND ) );
 	const GXSelectKeys::Spot options = keySpot( BW_OPTIONS );
@@ -295,10 +327,11 @@ static void drawBuildTabs()
 		if (q.thing != nullptr)
 			making[tabOf( q.thing )] += q.run;
 	Int hotEar = -1;
-	const Int earH = th( 13 ) + 2 * S( 4 );
+	const Bool symbols = s_tabsOn == 2;
+	const Int earH = symbols ? max( th( 13 ), S( 16 ) ) + 2 * S( 3 ) : th( 13 ) + 2 * S( 4 );
 	for (Int i = 0; i < GXBuildTabs::TABS; ++i)
 	{
-		const GXBuildTabs::Spot e = GXBuildTabs::ear( i, cw.x, min( row.y, cw.y ), S( 124 ), earH, S( 3 ) );
+		const GXBuildTabs::Spot e = GXBuildTabs::ear( i, cw.x, min( row.y, cw.y ), S( symbols ? 74.0f : 124.0f ), earH, S( 3 ) );
 		const Rect r = { e.x, e.y, e.w, e.h };
 		const Bool open = s_tab == i, over = mouseIn( r );
 		s_ears[i] = r;
@@ -312,6 +345,11 @@ static void drawBuildTabs()
 			fill( r, GameMakeColor( 150, 200, 255, 36 ) );
 		}
 		box( r, over ? white() : open ? amber() : steel() );
+		if (symbols)
+		{
+			drawTabSymbol( i, r, making[i], open || over );
+			continue;
+		}
 		DisplayString *name = fixed( ids[i], 12, TRUE, names[i] );
 		const Int y = r.y + ( r.h - th( 12 ) ) / 2;
 		if (making[i] > 0)

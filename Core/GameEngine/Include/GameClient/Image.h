@@ -160,7 +160,7 @@ public:
 
 protected:
 	void gxKeepOriginals( Int textureSize );
-	void gxLogoLook();		///< GeneralsX: the faction logos and generals' icons a launcher put in the user's Textures folder (GXHud.ini PlayerLogoLook, PlayerGeneralLook)
+	void gxLogoLook();		///< GeneralsX: the faction logos, generals' icons and generals' medals a launcher put in the user's Textures folder (GXHud.ini PlayerLogoLook, PlayerGeneralLook, PlayerMedalLook)
 	struct GxUserImage { const char *image; const char *file; Int side; Int edge; };		///< a mapped image, the user's TGA for it, its texture side, the empty edge around the picture
 	Int gxUserImages( const GxUserImage *list, size_t count );		///< points the images at the user's files that exist; returns how many
 

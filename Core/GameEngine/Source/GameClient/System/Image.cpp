@@ -407,11 +407,13 @@ static std::string gxHudIniText()
 	return text;
 }
 
-/** GeneralsX: other faction logos (GXHud.ini PlayerLogoLook, not 0) and other generals' icons (PlayerGeneralLook, not 0). A
-	* launcher puts them in the user's Textures folder; here the images that show them point at those files.
+/** GeneralsX: other faction logos (GXHud.ini PlayerLogoLook, not 0), other generals' icons (PlayerGeneralLook, not 0) and
+	* other generals' medals (PlayerMedalLook, not 0). A launcher puts them in the user's Textures folder; here the images
+	* that show them point at those files.
 	* Logos: the big one in the bar's right box, 512 square and stretched over the box, and the crest beside the general's
 	* name, the corner badge and the versus screen, 96 pixels in the middle of a 128 square.
 	* Generals: the lobby's little side icon, also the badge beside the general's name and the score screen's, 96 in 128 too.
+	* Medals: the round buttons of the Generals Challenge menu, three pictures each: plain, under the mouse, picked.
 	* One whose file or whose image is missing stays the game's own. */
 void ImageCollection::gxLogoLook()
 {
@@ -452,6 +454,27 @@ void ImageCollection::gxLogoLook()
 			{ "GameinfoSalvage", "GXGeneral_salvage.tga", 128, 16 },
 		};
 		fprintf( stderr, "[GXLOOK] generals' icons: %d of 15 from the user's folder\n", gxUserImages( GENERALS, ARRAY_SIZE( GENERALS ) ) );
+	}
+	if( set.playerMedalLook != 0 )
+	{
+		static const struct { const char *image; const char *file; } MEDALS[] =
+		{
+			{ "AirGeneral", "airforce" }, { "LaserGeneral", "laser" }, { "SuperWGeneral", "superweapon" }, { "USAGeneral", "armor" },
+			{ "TankGeneral", "tank" }, { "InfantryGeneral", "infantry" }, { "NukeGeneral", "nuke" }, { "ChinaGeneral", "special" },
+			{ "ToxinGeneral", "toxin" }, { "DemoGeneral", "demolition" }, { "StealthGeneral", "stealth" }, { "GLAGeneral", "salvage" },
+		};
+		static const struct { const char *image; const char *file; } STATES[] = { { "_slvr", "" }, { "_blue", "_over" }, { "_orng", "_picked" } };
+		Int changed = 0;
+		for( size_t i = 0; i < ARRAY_SIZE( MEDALS ); ++i )
+			for( size_t k = 0; k < ARRAY_SIZE( STATES ); ++k )
+			{
+				AsciiString image, file;
+				image.format( "%s%s", MEDALS[ i ].image, STATES[ k ].image );
+				file.format( "GXMedal_%s%s.tga", MEDALS[ i ].file, STATES[ k ].file );
+				const GxUserImage one = { image.str(), file.str(), 128, 16 };
+				changed += gxUserImages( &one, 1 );
+			}
+		fprintf( stderr, "[GXLOOK] generals' medals: %d of 36 from the user's folder\n", changed );
 	}
 	fflush( stderr );
 }

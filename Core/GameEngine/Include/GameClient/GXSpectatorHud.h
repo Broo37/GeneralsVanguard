@@ -115,11 +115,12 @@ struct Settings
 	int playerLogoLook;			///< PlayerLogoLook: 0 = the faction logos the game came with; else a launcher put its own in
 													///< the user's Textures folder (ImageCollection::gxLogoLook), and the number is which
 	int playerGeneralLook;	///< PlayerGeneralLook: the same for the generals' icons (the badge beside the general's name)
+	int playerMedalLook;		///< PlayerMedalLook: the same for the generals' medals in the Generals Challenge menu
 	bool playerSymbolTest;	///< PlayerHudSymbolTest: THROWAWAY TEST, a line of icon-font symbols under the top of the screen
 	bool playerTheme;				///< PlayerHudTheme: the bar wears the player's faction colour, and the economy row ends
 													///< in a plate with the faction crest, the general's badge and name
 	Settings() : generalsx( false ), opacity( OPACITY_DEFAULT ), hideDead( false ), playerStrip( true ), playerTabBoard( true ),
-		playerSoloMaps( false ), minimapSize( MINIMAP_MEDIUM ), playerIcons( false ), playerPowerBar( POWERBAR_OLD ), playerPicture( 0 ), playerPictureLogo( PICTURELOGO_CORNER ), playerLogoLook( 0 ), playerGeneralLook( 0 ), playerSymbolTest( false ),
+		playerSoloMaps( false ), minimapSize( MINIMAP_MEDIUM ), playerIcons( false ), playerPowerBar( POWERBAR_OLD ), playerPicture( 0 ), playerPictureLogo( PICTURELOGO_CORNER ), playerLogoLook( 0 ), playerGeneralLook( 0 ), playerMedalLook( 0 ), playerSymbolTest( false ),
 		playerTheme( false )
 	{
 		for (int i = 0; i < SHOW_COUNT; ++i)
@@ -221,6 +222,8 @@ inline Settings parseSettings( const std::string &iniText )
 				s.playerLogoLook = parseIntOr( value, 0 ) > 0 ? parseIntOr( value, 0 ) : 0;
 			else if (equalsNoCase( key, "PlayerGeneralLook" ))
 				s.playerGeneralLook = parseIntOr( value, 0 ) > 0 ? parseIntOr( value, 0 ) : 0;
+			else if (equalsNoCase( key, "PlayerMedalLook" ))
+				s.playerMedalLook = parseIntOr( value, 0 ) > 0 ? parseIntOr( value, 0 ) : 0;
 			else if (equalsNoCase( key, "SpectatorMinimapSize" ))
 				s.minimapSize = clampMinimapSize( parseIntOr( value, s.minimapSize ) );
 			else

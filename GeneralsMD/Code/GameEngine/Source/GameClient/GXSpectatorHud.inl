@@ -7192,6 +7192,7 @@ static void act( const Hit &h )
 			s_set.playerPictureLogo = keep.playerPictureLogo;
 			s_set.playerLogoLook = keep.playerLogoLook;
 			s_set.playerGeneralLook = keep.playerGeneralLook;
+			s_set.playerMedalLook = keep.playerMedalLook;
 			s_set.playerTheme = keep.playerTheme;
 			s_set.playerSoloMaps = keep.playerSoloMaps;
 			for (Int i = 0; i < MAX_SLOTS; ++i)

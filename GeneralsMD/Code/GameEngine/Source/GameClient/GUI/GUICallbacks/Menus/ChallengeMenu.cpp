@@ -155,8 +155,19 @@ void setEnabledButtons()
 			const Image *enabledImage = TheMappedImageCollection->findImageByName( playerTemplate->getMedallionNormal() );
 			GadgetCheckBoxSetEnabledImage( buttonGeneralPosition[i], enabledImage );
 			if (enabledImage)
+			{
 				// image size keeps changing, so it'll drive the window size directly
-				buttonGeneralPosition[i]->winSetSize( enabledImage->getImageWidth(), enabledImage->getImageWidth() );
+				Int side = enabledImage->getImageWidth();
+				if (enabledImage->getFilename().startsWithNoCase( "GXMedal_" ))
+				{
+					// GeneralsX: a medal from the user's folder (GXHud.ini PlayerMedalLook) fills the place the layout has for it,
+					// which grows with the screen; the game's own is 40 pixels on every screen, and none gets smaller than that
+					Int width = 0, height = 0;
+					buttonGeneralPosition[i]->winGetSize( &width, &height );
+					side = max( 40, min( width, height ) );
+				}
+				buttonGeneralPosition[i]->winSetSize( side, side );
+			}
 
 			const Image *selectedImage = TheMappedImageCollection->findImageByName( playerTemplate->getMedallionSelected() );
 			GadgetCheckBoxSetHiliteUncheckedBoxImage( buttonGeneralPosition[i], selectedImage);

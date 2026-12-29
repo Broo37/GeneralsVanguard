@@ -2265,8 +2265,14 @@ void W3DView::stepView()
 #include <string>
 #include <vector>
 
+void W3DRemasterGasFog_Probe(int mode);
+
 namespace XXSteps
 {
+
+static Int s_benchFrames = 0;
+static std::string s_benchName;
+static std::chrono::steady_clock::time_point s_benchAt;
 
 struct Step { double at; std::string line; };
 static Int s_mods = 0;
@@ -2496,6 +2502,17 @@ static void play(const std::string &line)
 		s_tip = n > 0 ? TheWindowManager->winGetWindowFromId(nullptr, TheNameKeyGenerator->nameToKey(name)) : nullptr;
 		if (n > 0 && !s_tip) fprintf(stderr, "[STEPS] FAILED: no command button %d\n", n);
 	}
+	else if (cmd == "pause") TheGameLogic->setGamePaused(TRUE, FALSE, FALSE);
+	else if (cmd == "fog") { Int m = 0; sscanf(rest, "%d", &m); W3DRemasterGasFog_Probe(m); }
+	else if (cmd == "bench")		// frames and time since the last bench, under that one's name
+	{
+		const auto t = std::chrono::steady_clock::now();
+		const double ms = std::chrono::duration<double, std::milli>(t - s_benchAt).count();
+		if (!s_benchName.empty() && s_benchName != "-") fprintf(stderr, "[STEPS] BENCH %s frames %d ms %.2f\n", s_benchName.c_str(), s_benchFrames, ms);
+		s_benchName = word;
+		s_benchFrames = 0;
+		s_benchAt = t;
+	}
 	else if (cmd == "status") status();
 	else if (cmd == "done") fprintf(stderr, "[STEPS] done\n");
 	else fprintf(stderr, "[STEPS] FAILED: no such command: %s\n", line.c_str());
@@ -2567,6 +2584,7 @@ static void everyFrame()
 		putMouse(TheDisplay->getWidth() / 2, TheDisplay->getHeight() / 2);		// in the corner it would scroll the map away
 	}
 	TheGameEngine->setIsActive(TRUE);		// the window is never in front
+	++s_benchFrames;
 	if (s_tip) TheControlBar->showBuildTooltipLayout(s_tip);
 	const double now = std::chrono::duration<double>(std::chrono::steady_clock::now() - begun).count();
 	while (next < steps.size() && now >= steps[next].at)

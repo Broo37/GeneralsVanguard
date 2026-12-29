@@ -20,6 +20,11 @@
 // on persistent workers plus the caller and returns once every chunk has run. One dispatch at a time;
 // a nested dispatch runs inline. RENDER SIDE ONLY: jobs never touch simulation state; chunk order is not fixed.
 // Workers: min(hardware threads - 1, 7), or GX_PARALLEL_WORKERS (0-15); 0 runs on the caller.
+//
+// The quick hand-off (gxParallelQuick(true); GXHud.ini UnitCores): the classic one wakes every worker for every dispatch, and the
+// next dispatch waits until each of them has woken and checked in, also one that found nothing left to do. The quick one wakes
+// only as many as there are chunks for, a worker joins only while the dispatch is open, and the caller waits only for those that
+// joined. The two can follow each other in any order. Off by default: the classic one, as it was.
 #pragma once
 
 #include <algorithm>
@@ -37,6 +42,7 @@ typedef void (*GxParallelFn)(void *ctx, int begin, int end);
 namespace gxparallel_detail
 {
 inline thread_local bool t_inJob = false;
+inline std::atomic<bool> g_quick{ false };	// the hand-off of the dispatches from now on; set on the main thread
 
 struct Pool
 {
@@ -51,6 +57,9 @@ struct Pool
 	int chunk = 1;
 	std::atomic<int> next{ 0 };
 	std::atomic<int> done{ 0 };		// chunks finished in the current generation
+	bool quick = false;				// the quick hand-off's: this generation uses it (under m)
+	bool open = false;				// ... and workers may still join it (under m)
+	std::atomic<int> joined{ 0 };	// ... and this many are in it
 	int workers = 0;
 
 	void runChunks(GxParallelFn f, void *c, int n, int ch)
@@ -74,13 +83,24 @@ struct Pool
 			GxParallelFn f;
 			void *c;
 			int n, ch;
+			bool q;
 			{
 				std::unique_lock<std::mutex> lk(m);
 				wake.wait(lk, [&] { return generation != seen; });
 				seen = generation;
+				q = quick;
+				if (q && !open)
+					continue;	// too late for this one, and nobody waits for it
+				if (q)
+					joined.fetch_add(1, std::memory_order_relaxed);
 				f = fn; c = ctx; n = count; ch = chunk;
 			}
 			runChunks(f, c, n, ch);
+			if (q)
+			{
+				joined.fetch_sub(1, std::memory_order_release);
+				continue;
+			}
 			{
 				std::lock_guard<std::mutex> lk(m);
 				if (--busy == 0)
@@ -126,6 +146,12 @@ inline Pool *pool()
 }
 } // namespace gxparallel_detail
 
+/// The hand-off of every dispatch from now on. Main thread only, never from a job.
+inline void gxParallelQuick(bool on)
+{
+	gxparallel_detail::g_quick.store(on, std::memory_order_relaxed);
+}
+
 inline int gxParallelWorkers()
 {
 	gxparallel_detail::Pool *p = gxparallel_detail::pool();
@@ -147,6 +173,34 @@ inline void gxParallelFor(int count, int chunk, GxParallelFn fn, void *ctx)
 		return;
 	}
 	Pool &p = *pp;
+	const int chunks = (count + chunk - 1) / chunk;
+	if (g_quick.load(std::memory_order_relaxed))
+	{
+		{
+			std::unique_lock<std::mutex> lk(p.m);
+			p.idle.wait(lk, [&] { return p.busy == 0; });	// a classic dispatch before this one: its workers have checked in
+			p.fn = fn;
+			p.ctx = ctx;
+			p.count = count;
+			p.chunk = chunk;
+			p.next.store(0, std::memory_order_relaxed);
+			p.quick = true;
+			p.open = true;
+			++p.generation;
+		}
+		for (int i = std::min(p.workers, chunks - 1); i > 0; --i)	// the caller takes chunks too
+			p.wake.notify_one();
+		t_inJob = true;
+		p.runChunks(fn, ctx, count, chunk);
+		t_inJob = false;
+		{
+			std::lock_guard<std::mutex> lk(p.m);
+			p.open = false;	// every chunk is taken: who has not joined by now is not needed
+		}
+		while (p.joined.load(std::memory_order_acquire) != 0)	// only workers still running a chunk
+			std::this_thread::yield();
+		return;
+	}
 	{
 		std::unique_lock<std::mutex> lk(p.m);
 		p.idle.wait(lk, [&] { return p.busy == 0; });	// the previous dispatch's late workers have checked in
@@ -157,13 +211,13 @@ inline void gxParallelFor(int count, int chunk, GxParallelFn fn, void *ctx)
 		p.next.store(0, std::memory_order_relaxed);
 		p.done.store(0, std::memory_order_relaxed);
 		p.busy = p.workers;
+		p.quick = false;
 		++p.generation;
 	}
 	p.wake.notify_all();
 	t_inJob = true;
 	p.runChunks(fn, ctx, count, chunk);
 	t_inJob = false;
-	const int chunks = (count + chunk - 1) / chunk;
 	while (p.done.load(std::memory_order_acquire) < chunks)	// only chunks other workers are still running
 		std::this_thread::yield();
 }

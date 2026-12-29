@@ -44,6 +44,7 @@
 #include "Common/GlobalData.h"
 #include "Common/OptionPreferences.h"	// GeneralsX S3: GXInfantryLight
 #include "GameClient/GXNoShroud.h"
+#include "GameClient/GXBattlefieldLooks.h"	// GXHud.ini UnitCores
 #include "Common/PerfTimer.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
@@ -2432,18 +2433,25 @@ static void gxOcclFlush( int64_t *also = nullptr, bool plain = false )
 // Parallel object collection. Objects are prepared on the main thread in render order (prepareOneObject: the shroud
 // query writes simulation caches), then the plain ones are lit and walked on the GXParallel workers; shared-list
 // adds are recorded and replayed in serial order. GX_COLLECTPAR: 0 off, 1 on, 2 on + check, 3-4 test-only
-// negative controls. On by default on macOS only.
+// negative controls. On by default on macOS only; elsewhere GXHud.ini UnitCores = 1 turns it on, together with the quick
+// hand-off of the helper pool (GXParallel.h), which every other parallel step of the drawing then uses too.
 #if defined(__APPLE__) && !TARGET_OS_IPHONE
 static constexpr int GX_COLLECTPAR_DEFAULT = 1;	// macOS
 #else
 static constexpr int GX_COLLECTPAR_DEFAULT = 0;	// Windows, iOS, Linux
 #endif
-static int gxCollectMode()
+static int gxCollectMode()	// main thread only
 {
-	static const int s_mode = [] {
+	static int s_mode = -1;
+	if (s_mode < 0)
+	{
+		const Bool cores = !TheGlobalData->m_headless && gxLooksSetting("UnitCores", 0) != 0;
 		const char *v = getenv("GX_COLLECTPAR");
-		return (v == nullptr || *v == 0) ? GX_COLLECTPAR_DEFAULT : atoi(v);
-	}();
+		s_mode = (v != nullptr && *v != 0) ? max(0, atoi(v)) : (cores ? 1 : GX_COLLECTPAR_DEFAULT);
+		gxParallelQuick(cores != FALSE);
+		gxLooksLog("UnitCores: %s (units are prepared for drawing %s, %d helpers)", cores ? "on" : "off",
+			s_mode != 0 ? "on several cores" : "on one core", gxParallelWorkers());
+	}
 	return s_mode;
 }
 

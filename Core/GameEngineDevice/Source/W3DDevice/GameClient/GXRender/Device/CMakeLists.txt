@@ -41,6 +41,10 @@ add_library(gx_device STATIC
     GxSceneCopy.h
     GxSceneCopy.cpp
     GxNativeSceneTap.cpp
+    GxFog.h
+    GxFog.cpp
+    GxFogMath.h
+    GxNativeFog.cpp
     GxNativeDlss.cpp
     GxFsr1.h
     GxFsr1.cpp

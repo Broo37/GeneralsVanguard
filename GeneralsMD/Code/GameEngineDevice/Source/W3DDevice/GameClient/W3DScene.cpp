@@ -106,6 +106,7 @@
 #include "WW3D2/vertmaterial.h"
 
 // GeneralsX: battlefield looks
+#include "W3DDevice/GameClient/W3DRemasterGasFog.h"
 #include "W3DDevice/GameClient/W3DRemasterRain.h"
 #include "W3DDevice/GameClient/W3DRemasterRotorWash.h"
 #include "W3DDevice/GameClient/W3DRemasterWakes.h"
@@ -1706,6 +1707,7 @@ void RTS3DScene::Flush(RenderInfoClass & rinfo)
 	{
 		W3DRemasterRotorWash_AfterWater(rinfo);
 		W3DRemasterWakes_AfterWater(rinfo);
+		W3DRemasterGasFog_Draw(rinfo);	// toxin and anthrax fields as 3D fog (Native only); flashes, blasts and smoke go over it
 	}
 
 	if (m_customPassMode == SCENE_PASS_DEFAULT && Get_Extra_Pass_Polygon_Mode() == EXTRA_PASS_DISABLE)

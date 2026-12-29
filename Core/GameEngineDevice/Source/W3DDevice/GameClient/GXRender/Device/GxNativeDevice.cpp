@@ -326,6 +326,7 @@ GxNativeDevice::~GxNativeDevice()
 	destroySwapchainObjects();
 	drainDestroys();
 	m_dropCandidates.clear();
+	m_fog.shutdown(m_writer, m_gx);   // joins its thread; before the depth copies it reads
 	if (m_sceneInit)
 		m_scene.shutdown(m_writer);   // disarm, copies and probe - before the writer and GXRES go
 	m_sceneInit = false;
@@ -408,6 +409,12 @@ HRESULT GxNativeDevice::QueryInterface(REFIID riid, void** pp)
 		m_sceneTap.dev = this;
 		AddRef();
 		*pp = static_cast<IGxSceneTap*>(&m_sceneTap);
+		return S_OK;
+	}
+	if (isIID(riid, IID_GxFogPass) && m_sceneInit) {   // the 3D ground fog (GxFogPass.h)
+		m_fogPass.dev = this;
+		AddRef();
+		*pp = static_cast<IGxFogPass*>(&m_fogPass);
 		return S_OK;
 	}
 	*pp = nullptr;
@@ -3581,6 +3588,7 @@ HRESULT GxNativeDevice::Reset(D3DPRESENT_PARAMETERS* pp)
 	m_sceneTapped = false;
 	if (m_sceneInit)
 		m_scene.dropTargets(m_writer);
+	m_fog.dropTargets(m_writer, m_gx);
 	// The last present's answer belongs to the swapchain about to go - applied first, so a SurfaceLost makes this Reset build
 	// on a new surface exactly as today's inline handling did
 	if (m_haveSwapchain && !m_debug.resetDropsPresentStatus)

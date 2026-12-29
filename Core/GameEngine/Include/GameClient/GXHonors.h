@@ -66,6 +66,7 @@ struct Row
 
 inline const Row &rowOf( Medal m )
 {
+	// The built and destroyed goals are about 1, 4 and 10 matches of an hour, from the score sheets of ten real saves.
 	static const Row rows[COUNT] =
 	{
 		{ "Particle", "Eye in the Sky", "Fire American superweapons.", "Fired", { 1, 5, 15 } },
@@ -75,11 +76,11 @@ inline const Row &rowOf( Medal m )
 		{ "WinChina", "Pride of China", "Win as any China general.", "Won", { 1, 5, 10 } },
 		{ "WinGLA", "Pride of the GLA", "Win as any GLA general.", "Won", { 1, 5, 10 } },
 		{ "Generals", "Every General", "Win with different generals.", "Won with", { 3, 7, 12 } },
-		{ "Defenses", "Fortress", "Build base defenses.", "Built", { 25, 100, 250 } },
-		{ "Vehicles", "Tank Factory", "Build tanks and other vehicles.", "Built", { 25, 100, 250 } },
-		{ "Aircraft", "Air Wing", "Build aircraft.", "Built", { 10, 40, 100 } },
-		{ "Units", "Tank Hunter", "Destroy enemy units.", "Destroyed", { 100, 500, 1500 } },
-		{ "Buildings", "Base Breaker", "Destroy enemy buildings.", "Destroyed", { 10, 50, 150 } },
+		{ "Defenses", "Fortress", "Build base defenses.", "Built", { 10, 50, 100 } },
+		{ "Vehicles", "Tank Factory", "Build tanks and other vehicles.", "Built", { 50, 200, 500 } },
+		{ "Aircraft", "Air Wing", "Build aircraft.", "Built", { 20, 100, 250 } },
+		{ "Units", "Tank Hunter", "Destroy enemy units.", "Destroyed", { 500, 2000, 5000 } },
+		{ "Buildings", "Base Breaker", "Destroy enemy buildings.", "Destroyed", { 20, 100, 250 } },
 	};
 	return rows[m >= 0 && m < COUNT ? m : 0];
 }
@@ -191,11 +192,14 @@ struct Cell
 	int textX, textY;			///< the line under it: its middle, its top
 };
 
+/// The menu's list box begins this much above the frame drawn around it (8 of its 119 units): nothing goes there.
+inline int topOf( int h ) { return h * 8 / 119; }
+
 /// The place of medal `i` in a box of w by h pixels, over a line of text `textH` high.
 inline Cell cellOf( int w, int h, int textH, int i )
 {
-	const int cw = w / COLUMNS, ch = h / ROWS, gap = h / 60;
-	int size = ch - textH - 3 * gap;
+	const int top = topOf( h ), cw = w / COLUMNS, ch = ( h - top ) / ROWS, gap = h / 90;
+	int size = ch - textH - 2 * gap;
 	if( size > cw * 9 / 10 )
 		size = cw * 9 / 10;
 	if( size < 1 )
@@ -203,16 +207,17 @@ inline Cell cellOf( int w, int h, int textH, int i )
 	Cell c;
 	c.size = size;
 	c.x = ( i % COLUMNS ) * cw + ( cw - size ) / 2;
-	c.y = ( i / COLUMNS ) * ch + ( ch - textH - 3 * gap - size ) / 2 + gap;
+	c.y = top + ( i / COLUMNS ) * ch + ( ch - textH - 2 * gap - size ) / 2 + gap;
 	c.textX = c.x + size / 2;
-	c.textY = c.y + size + gap;
+	c.textY = c.y + size;
 	return c;
 }
 
 /// The medal whose part of the box a spot is in, -1 outside.
 inline int medalAt( int w, int h, int x, int y )
 {
-	const int cw = w / COLUMNS, ch = h / ROWS;
+	const int cw = w / COLUMNS, ch = ( h - topOf( h ) ) / ROWS;
+	y -= topOf( h );
 	if( x < 0 || y < 0 || cw <= 0 || ch <= 0 || x >= cw * COLUMNS || y >= ch * ROWS )
 		return -1;
 	return ( y / ch ) * COLUMNS + x / cw;

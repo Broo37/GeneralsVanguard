@@ -3504,13 +3504,22 @@ AGAIN:
 				gxGfxMark(GXGFX_SCENE);
 
 				// draw the user interface
+				double XXNow();
+				void XXUiAdd(const char *what, double us);
+				void XXUiFrame();
+				const double xx0 = XXNow();
 				TheInGameUI->DRAW();
-
+				const double xx1 = XXNow();
 				TheGameClient->DRAW();
+				const double xx2 = XXNow();
 
 				// draw the mouse
 				if( TheMouse )
 					TheMouse->DRAW();
+				XXUiAdd("ALL:InGameUI", xx1 - xx0);
+				XXUiAdd("ALL:GameClient", xx2 - xx1);
+				XXUiAdd("ALL:Mouse", XXNow() - xx2);
+				XXUiFrame();
 
 				if ( m_videoStream && m_videoBuffer )
 				{

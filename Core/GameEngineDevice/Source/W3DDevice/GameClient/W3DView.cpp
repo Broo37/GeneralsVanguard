@@ -2266,11 +2266,18 @@ void W3DView::stepView()
 #include <vector>
 
 void W3DRemasterGasFog_Probe(int mode);
+void XXCores(int mode);
+void XXQuick(int on);
+void XXHelpers(int n);
+extern Int XXBlendNative;
+extern Bool XXUiTimers;
 
 namespace XXSteps
 {
 
 static Int s_benchFrames = 0;
+static std::vector<double> s_benchMs;
+static std::chrono::steady_clock::time_point s_benchLast;
 static std::string s_benchName;
 static std::chrono::steady_clock::time_point s_benchAt;
 
@@ -2503,12 +2510,56 @@ static void play(const std::string &line)
 		if (n > 0 && !s_tip) fprintf(stderr, "[STEPS] FAILED: no command button %d\n", n);
 	}
 	else if (cmd == "pause") TheGameLogic->setGamePaused(TRUE, FALSE, FALSE);
+	else if (cmd == "resume") TheGameLogic->setGamePaused(FALSE, FALSE, FALSE);
+	else if (cmd == "knob")
+	{
+		char k[64] = "";
+		Int v = 0;
+		sscanf(rest, "%63s %d", k, &v);
+		const std::string knob(k);
+		if (knob == "cores") XXCores(v);
+		else if (knob == "quick") XXQuick(v);
+		else if (knob == "helpers") XXHelpers(v);
+		else if (knob == "outline") TheWritableGlobalData->m_enableBehindBuildingMarkers = v != 0;
+		else if (knob == "blend") XXBlendNative = v;
+		else if (knob == "uitimers") XXUiTimers = v != 0;
+		else fprintf(stderr, "[STEPS] FAILED: no such knob: %s\n", k);
+	}
+	else if (cmd == "where")		// where the units are thickest: the camera spot for a busy picture
+	{
+		std::vector<Coord3D> at;
+		for (Object *o = TheGameLogic->getFirstObject(); o; o = o->getNextObject())
+			if (!o->isKindOf(KINDOF_PROJECTILE) && o->getDrawable() && (o->isKindOf(KINDOF_SCORE) || o->isKindOf(KINDOF_SELECTABLE)))
+				at.push_back(*o->getPosition());
+		size_t best = 0;
+		Int most = 0;
+		for (size_t i = 0; i < at.size(); ++i)
+		{
+			Int n = 0;
+			for (const Coord3D &c : at)
+				if (fabs(c.x - at[i].x) < 350.0f && fabs(c.y - at[i].y) < 300.0f) ++n;
+			if (n > most) { most = n; best = i; }
+		}
+		if (!at.empty())
+		{
+			fprintf(stderr, "[STEPS] busiest %.0f %.0f: %d of %d\n", at[best].x, at[best].y, most, (Int)at.size());
+			TheTacticalView->lookAt(&at[best]);
+		}
+	}
 	else if (cmd == "fog") { Int m = 0; sscanf(rest, "%d", &m); W3DRemasterGasFog_Probe(m); }
 	else if (cmd == "bench")		// frames and time since the last bench, under that one's name
 	{
 		const auto t = std::chrono::steady_clock::now();
 		const double ms = std::chrono::duration<double, std::milli>(t - s_benchAt).count();
-		if (!s_benchName.empty() && s_benchName != "-") fprintf(stderr, "[STEPS] BENCH %s frames %d ms %.2f\n", s_benchName.c_str(), s_benchFrames, ms);
+		if (!s_benchName.empty() && s_benchName != "-" && !s_benchMs.empty())
+		{
+			std::sort(s_benchMs.begin(), s_benchMs.end());
+			fprintf(stderr, "[STEPS] BENCH %s frames %d ms %.2f median %.4f p90 %.4f\n", s_benchName.c_str(), s_benchFrames, ms,
+				s_benchMs[s_benchMs.size() / 2], s_benchMs[s_benchMs.size() * 9 / 10]);
+		}
+		s_benchMs.clear();
+		s_benchLast = t;
+		if (word != "-") fprintf(stderr, "[STEPS] BENCHSTART %s\n", word.c_str());
 		s_benchName = word;
 		s_benchFrames = 0;
 		s_benchAt = t;
@@ -2585,6 +2636,11 @@ static void everyFrame()
 	}
 	TheGameEngine->setIsActive(TRUE);		// the window is never in front
 	++s_benchFrames;
+	{
+		const auto t = std::chrono::steady_clock::now();
+		s_benchMs.push_back(std::chrono::duration<double, std::milli>(t - s_benchLast).count());
+		s_benchLast = t;
+	}
 	if (s_tip) TheControlBar->showBuildTooltipLayout(s_tip);
 	const double now = std::chrono::duration<double>(std::chrono::steady_clock::now() - begun).count();
 	while (next < steps.size() && now >= steps[next].at)

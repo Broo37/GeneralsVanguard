@@ -390,8 +390,12 @@ void W3DInGameUI::reset()
 //-------------------------------------------------------------------------------------------------
 /** Draw member for the W3D implementation of the game user interface */
 //-------------------------------------------------------------------------------------------------
+double XXNow();
+void XXUiAdd(const char *what, double us);
 void W3DInGameUI::draw()
 {
+	double xxT = XXNow();
+	auto xxPart = [&xxT](const char *what) { const double n = XXNow(); XXUiAdd(what, n - xxT); xxT = n; };
 	TheDisplay->beginBatch();
 	if( gxPhotoOn() )
 	{
@@ -406,6 +410,7 @@ void W3DInGameUI::draw()
 		return;
 	}
 	preDraw();
+	xxPart("ui:preDraw");
 
 	// draw selection region if drag selecting
 	if( m_isDragSelecting )
@@ -447,17 +452,22 @@ void W3DInGameUI::draw()
 	if (!g_UT_startTiming)
 #endif
 
+	xxPart("ui:hints");
 	postDraw();
+	xxPart("ui:postDraw");
 
 	TheWindowManager->winRepaint();
+	xxPart("ui:windows");
 
 	postWindowDraw();
+	xxPart("ui:postWindowDraw");
 
 #ifdef EXTENDED_STATS
 	}
 #endif
 
 	TheDisplay->endBatch();
+	xxPart("ui:endBatch");
 
 }
 

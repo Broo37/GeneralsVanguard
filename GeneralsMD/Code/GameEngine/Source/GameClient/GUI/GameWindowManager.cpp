@@ -1305,6 +1305,31 @@ Int GameWindowManager::drawWindow( GameWindow *window )
 //-------------------------------------------------------------------------------------------------
 /** Draw the GUI in reverse order to correlate with clicking priority */
 //-------------------------------------------------------------------------------------------------
+// PROBE, never merge: what each window at the top costs, and the parts of the interface's drawing.
+#include <algorithm>
+#include <chrono>
+#include <map>
+#include <string>
+#include <vector>
+Bool XXUiTimers = FALSE;
+static std::map<std::string, double> s_xxUi;
+static Int s_xxUiFrames = 0;
+double XXNow() { return std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+void XXUiAdd(const char *what, double us) { if (XXUiTimers) s_xxUi[what] += us; }
+void XXUiFrame()
+{
+	if (!XXUiTimers || ++s_xxUiFrames < 300)
+		return;
+	std::vector<std::pair<double, std::string>> v;
+	for (const auto &p : s_xxUi) v.push_back({ p.second / s_xxUiFrames, p.first });
+	std::sort(v.rbegin(), v.rend());
+	fprintf(stderr, "[XXUI]");
+	for (size_t i = 0; i < v.size() && i < 26; ++i) fprintf(stderr, " %s=%.1f", v[i].second.c_str(), v[i].first);
+	fprintf(stderr, " (us per frame)\n");
+	s_xxUi.clear();
+	s_xxUiFrames = 0;
+}
+#define drawWindow(w) do { const double xxT = XXNow(); drawWindow(w); if (XXUiTimers) XXUiAdd((std::string("win:") + w->winGetInstanceData()->m_decoratedNameString.str()).c_str(), XXNow() - xxT); } while (0)
 void GameWindowManager::winRepaint()
 {
 	GameWindow *window, *next;
@@ -1340,6 +1365,7 @@ void GameWindowManager::winRepaint()
 	if(TheTransitionHandler)
 		TheTransitionHandler->draw();
 }
+#undef drawWindow
 
 //-------------------------------------------------------------------------------------------------
 /** Dump information about all the windows for resource problems */

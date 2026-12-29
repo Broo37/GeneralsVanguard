@@ -2440,9 +2440,13 @@ static constexpr int GX_COLLECTPAR_DEFAULT = 1;	// macOS
 #else
 static constexpr int GX_COLLECTPAR_DEFAULT = 0;	// Windows, iOS, Linux
 #endif
+static int s_xxCollectMode = -1;	// PROBE
+void XXCores(int mode) { s_xxCollectMode = mode; }
+void XXQuick(int on) { gxParallelQuick(on != 0); }
+void XXHelpers(int n) { gxparallel_detail::g_helpers.store(n); }
 static int gxCollectMode()	// main thread only
 {
-	static int s_mode = -1;
+	int &s_mode = s_xxCollectMode;
 	if (s_mode < 0)
 	{
 		const Bool cores = !TheGlobalData->m_headless && gxLooksSetting("UnitCores", 0) != 0;

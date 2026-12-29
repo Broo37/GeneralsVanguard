@@ -42,6 +42,7 @@ typedef void (*GxParallelFn)(void *ctx, int begin, int end);
 namespace gxparallel_detail
 {
 inline thread_local bool t_inJob = false;
+inline std::atomic<int> g_helpers{ 15 };	// PROBE
 inline std::atomic<bool> g_quick{ false };	// the hand-off of the dispatches from now on; set on the main thread
 
 struct Pool
@@ -188,7 +189,7 @@ inline void gxParallelFor(int count, int chunk, GxParallelFn fn, void *ctx)
 			p.open = true;
 			++p.generation;
 		}
-		for (int i = std::min(p.workers, chunks - 1); i > 0; --i)	// the caller takes chunks too
+		for (int i = std::min(std::min(p.workers, g_helpers.load()), chunks - 1); i > 0; --i)	// the caller takes chunks too
 			p.wake.notify_one();
 		t_inJob = true;
 		p.runChunks(fn, ctx, count, chunk);

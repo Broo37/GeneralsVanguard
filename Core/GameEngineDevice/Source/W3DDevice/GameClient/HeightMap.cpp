@@ -1000,13 +1000,14 @@ enum { BLEND_REFRESH = 600 };	// HeightMap.h: a held build is re-uploaded every 
 // runs later on its command-stream worker, so a held build could not know it never reached the GPU; native is worker-bound, so the
 // main-thread saving does not move its frame today (s2.1). Off in WorldBuilder, whose material picker
 // repacks the terrain atlas in place without a terrain update.
+Int XXBlendNative = 0;	// PROBE
 static Int blendCacheMode()
 {
 	static const Int s_mode = [] {
 		const char *v = getenv("GX_BLENDCACHE");
 		return (v == nullptr || *v == 0) ? 1 : atoi(v);
 	}();
-	if (GxNative::SessionLive() || (TheGlobalData && TheGlobalData->m_isWorldBuilder))
+	if ((GxNative::SessionLive() && !XXBlendNative) || (TheGlobalData && TheGlobalData->m_isWorldBuilder))
 		return 0;
 	return blendLightMode() == 1 ? s_mode : 0;
 }

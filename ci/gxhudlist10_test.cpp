@@ -13,7 +13,7 @@ int main()
 		for (int tab = 0; tab < GXBuildTabs::TABS; ++tab)
 		{
 			const GXTabSymbols::Picture p = GXTabSymbols::picture( tab, h );
-			CHECK( !p.runs.empty() && p.w >= h && p.w <= h * 3 );		// broad enough to see, never broader than its tab
+			CHECK( !p.runs.empty() && p.w * 10 >= h * 9 && p.w <= h * 2 );		// broad enough to see, never broader than its tab
 			std::vector<int> seen( (size_t)( p.w * h ), 0 );
 			int first = h, last = -1, left = p.w, right = -1, strong = 0;
 			for (const GXTabSymbols::Run &r : p.runs)

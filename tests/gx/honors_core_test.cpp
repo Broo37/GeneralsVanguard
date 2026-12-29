@@ -116,13 +116,13 @@ int main()
 			for( int i = 0; i < COUNT; ++i )
 			{
 				const Cell c = cellOf( w, h, text, i );
-				CHECK( c.size > 20 && c.x >= 0 && c.y >= 0 && c.x + c.size <= w && c.textY + text <= h );
+				CHECK( c.size > 20 && c.x >= 0 && c.y >= topOf( h ) && topOf( h ) > 0 && c.x + c.size <= w && c.textY + text <= h );
 				CHECK( c.textY >= c.y + c.size && c.textX == c.x + c.size / 2 );
 				CHECK( medalAt( w, h, c.x + c.size / 2, c.y + c.size / 2 ) == i );
 				CHECK( i % 6 == 0 || cellOf( w, h, text, i - 1 ).x + c.size <= c.x );
 				CHECK( i < 6 || cellOf( w, h, text, i - 6 ).textY + text <= c.y );
 			}
-			CHECK( medalAt( w, h, -1, 5 ) == -1 && medalAt( w, h, 5, h ) == -1 && medalAt( w, h, w, 5 ) == -1 );
+			CHECK( medalAt( w, h, -1, h / 2 ) == -1 && medalAt( w, h, 5, h ) == -1 && medalAt( w, h, w, h / 2 ) == -1 && medalAt( w, h, 5, 0 ) == -1 );
 		}
 	}
 

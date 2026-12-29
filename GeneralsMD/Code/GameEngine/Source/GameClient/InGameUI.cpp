@@ -140,6 +140,8 @@
 #include "GameClient/GXHostCamera.h"
 #include "Common/GameEngine.h"
 #include "GameClient/Keyboard.h"
+#include "GameClient/GXHonors.h"			// the skirmish medals: whose superweapon was fired
+#include "GameClient/GXHonorsBoard.h"
 #include "GameClient/GXGirl.h"				// faction girls: her face on warnings, notes and special moments
 #include "GameLogic/VictoryConditions.h"
 #include "Common/UnitTimings.h" //Contains the DO_UNIT_TIMINGS define jba.

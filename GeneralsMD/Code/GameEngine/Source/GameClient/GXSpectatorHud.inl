@@ -5287,6 +5287,7 @@ static void trackGeneralPointUpdate()
 	if (!s_loaded)
 		loadMatchState();
 	trackGeneralPoint();
+	GXHonorsBoard::update();		// the skirmish medals, read here for the same reason
 }
 
 /// Every frame BEFORE the windows paint (InGameUI::postDraw): the mode, the Dead/Left times, and the bar's look for this
@@ -6994,6 +6995,7 @@ static void reset()
 	clearReticle();
 	s_notes.clear();			// last match's ids and frames mean nothing in this one
 	girlReset();
+	GXHonorsBoard::matchChanged();
 	s_rightOwned = FALSE;
 	s_leftOwned = FALSE;
 	s_inspectID = INVALID_ID;
@@ -7193,6 +7195,7 @@ static void act( const Hit &h )
 			s_set.playerLogoLook = keep.playerLogoLook;
 			s_set.playerGeneralLook = keep.playerGeneralLook;
 			s_set.playerMedalLook = keep.playerMedalLook;
+			s_set.playerHonorLook = keep.playerHonorLook;
 			s_set.playerTheme = keep.playerTheme;
 			s_set.playerSoloMaps = keep.playerSoloMaps;
 			for (Int i = 0; i < MAX_SLOTS; ++i)
@@ -7994,12 +7997,17 @@ Bool InGameUI::gxNewestSkillBanner( Int nth, UnicodeString &text, Color &color, 
 	return TRUE;
 }
 
+static void gxHonorsNoteShot( const Object *caster );		// below: the skirmish medals
+
 /// Called by the simulation where it triggers a special power (SpecialPowerModule::triggerSpecialPower), on every peer alike:
 /// it only copies the caster, the power and the point into this client's map (the newest per caster and power) - deferred to
 /// the end of the tick like the banners, so the HUD reads it on its own side - and reads nothing back into the simulation.
 void InGameUI::gxNoteSpecialPowerTarget( const Object *caster, const SpecialPowerTemplate *power, const Coord3D *target )
 {
-	if (caster == nullptr || power == nullptr || target == nullptr || caster->getControllingPlayer() == nullptr || TheGameLogic == nullptr)
+	if (caster == nullptr || power == nullptr || caster->getControllingPlayer() == nullptr || TheGameLogic == nullptr)
+		return;
+	gxHonorsNoteShot( caster );
+	if (target == nullptr)
 		return;
 	GXSpectatorHud::PowerNote note;
 	note.caster = (unsigned)caster->getID();
@@ -8024,6 +8032,36 @@ void InGameUI::gxNoteSpecialPowerTarget( const Object *caster, const SpecialPowe
 	GXSpecHud::notePowerTarget( note, at );
 	if (warn)
 		GXSpecHud::strikeLanded( shot );
+}
+
+/// The local player fired a superweapon: the skirmish medals count it by the launcher's side (GameClient/GXHonorsBoard.h).
+/// From gxNoteSpecialPowerTarget, so once a shot; a number copied out, deferred to the client's side.
+static void gxHonorsNoteShot( const Object *caster )
+{
+	if (!GXHonorsBoard::on() || ThePlayerList == nullptr || !caster->isKindOf( KINDOF_FS_SUPERWEAPON )
+			|| caster->getControllingPlayer() != ThePlayerList->getLocalPlayer())
+		return;
+	const Int family = GXHonors::familyOf( caster->getTemplate()->getDefaultOwningSide().str() );
+	GXRenderSplit &split = GXRenderSplit::get();
+	if (split.simSide())
+	{
+		split.defer( GXRenderSplit::Banner, TheGameLogic->getFrame(), [family]() { GXHonorsBoard::superweaponFired( family ); } );
+		return;
+	}
+	GXHonorsBoard::superweaponFired( family );
+}
+
+void InGameUI::gxNoteMatchEnd( Bool won )
+{
+	if (TheGameLogic == nullptr || !GXHonorsBoard::on())
+		return;
+	GXRenderSplit &split = GXRenderSplit::get();
+	if (split.simSide())
+	{
+		split.defer( GXRenderSplit::Banner, TheGameLogic->getFrame(), [won]() { GXHonorsBoard::matchEnded( won ); } );
+		return;
+	}
+	GXHonorsBoard::matchEnded( won );
 }
 
 /// A moment for the faction girls (GameClient/GXGirl.h), told from wherever the game notices it. As gxNoteAttack: a
@@ -8141,6 +8179,7 @@ static void gxGirlIdle( UnsignedInt id, Int what )
 static void gxGirlSaveLoaded()
 {
 	GXSpecHud::s_girlSaveLoaded = TRUE;
+	GXHonorsBoard::matchChanged();		// what the save brings along was counted when it was played
 }
 
 /// Called by the simulation where it tries its own "under attack" alert for one of the local player's things

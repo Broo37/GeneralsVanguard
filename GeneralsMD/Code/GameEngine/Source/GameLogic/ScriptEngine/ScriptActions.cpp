@@ -198,6 +198,8 @@ void ScriptActions::doQuickVictory()
 	closeWindows(FALSE);
 	TheGameLogic->closeWindows();
 	doDisableInput();
+	if (TheInGameUI != nullptr)
+		TheInGameUI->gxNoteMatchEnd( TRUE );		// GX: the skirmish medals; client state only
 	if(TheCampaignManager)
 		TheCampaignManager->SetVictorious(TRUE);
 	TheScriptEngine->startQuickEndGameTimer();
@@ -221,7 +223,10 @@ void ScriptActions::doVictory()
 	TheGameLogic->closeWindows();
 	doDisableInput();
 	if (TheInGameUI != nullptr)
+	{
 		TheInGameUI->gxNoteVictory();		// GX: the faction girl cheers; client state only
+		TheInGameUI->gxNoteMatchEnd( TRUE );		// GX: the skirmish medals
+	}
 	if (!m_suppressNewWindows)
 	{
 		const Player *localPlayer = ThePlayerList->getLocalPlayer();
@@ -246,6 +251,8 @@ void ScriptActions::doDefeat()
 	closeWindows(FALSE);
 	TheGameLogic->closeWindows();
 	doDisableInput();
+	if (TheInGameUI != nullptr)
+		TheInGameUI->gxNoteMatchEnd( FALSE );		// GX: the skirmish medals; client state only
 	if (!m_suppressNewWindows)
 	{
 		const Player *localPlayer = ThePlayerList->getLocalPlayer();

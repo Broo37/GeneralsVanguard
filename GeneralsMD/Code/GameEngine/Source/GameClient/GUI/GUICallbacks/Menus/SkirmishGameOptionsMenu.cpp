@@ -45,6 +45,7 @@
 #include "GameClient/ClientInstance.h"
 #include "GameClient/CodeGui.h"		// the slot rows past what the .wnd authors are built in code
 #include "GameClient/GXProRulesPanel.h"	// GeneralsX: Pro Rules box + panel
+#include "GameClient/GXHonorsBoard.h"	// GeneralsX: our medals in the place of the Battle Honors
 #include "Common/GXProRules.h"	// GeneralsX: Pro Rules
 static void skirmishProRulesCreate( GameWindow *checkBoxLimitSuperweaponsIn, GameWindow *start, GameWindow *back,
 	GameWindow *mapDisplay, GameWindow *screen );	// GeneralsX: Pro Rules
@@ -2249,6 +2250,31 @@ void populateSkirmishBattleHonors()
 	GameWindow *list = TheWindowManager->winGetWindowFromId(nullptr, NAMEKEY("SkirmishGameOptionsMenu.wnd:ListboxInfo"));
 	if (!list)
 		return;
+
+	// GeneralsX: our own medals and their count of wins and losses (GXHud.ini PlayerHonorLook, not 0).
+	if (GXHonorsBoard::on())
+	{
+		GadgetListBoxReset( list );
+		GXHonorsBoard::showIn( list );
+		const GXHonorsBoard::Record record = GXHonorsBoard::record();
+		const struct { const char *window; Int number; } FIGURES[] =
+		{
+			{ "SkirmishGameOptionsMenu.wnd:StaticTextStreakValue", record.streak },
+			{ "SkirmishGameOptionsMenu.wnd:StaticTextBestStreakValue", record.bestStreak },
+			{ "SkirmishGameOptionsMenu.wnd:StaticTextWinsValue", record.wins },
+			{ "SkirmishGameOptionsMenu.wnd:StaticTextLossesValue", record.losses },
+		};
+		for (size_t i = 0; i < ARRAY_SIZE( FIGURES ); ++i)
+		{
+			GameWindow *figure = TheWindowManager->winGetWindowFromId( nullptr, TheNameKeyGenerator->nameToKey( FIGURES[i].window ) );
+			if (figure == nullptr)
+				continue;
+			UnicodeString number;
+			number.format( L"%d", FIGURES[i].number );
+			GadgetStaticTextSetText( figure, number );
+		}
+		return;
+	}
 
 	SkirmishBattleHonors stats;
 

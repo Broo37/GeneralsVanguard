@@ -4,7 +4,8 @@
 //   * THE QUEUE STRIP over the radar (GameClient/GXQueueStrip.h): what the whole base makes and puts up, soonest first. A
 //     click takes the camera to the building; a right click takes the newest of a run back out of its queue, paid back.
 //   * PICK A KIND (GameClient/GXPickTypes.h): with units of several kinds selected the unit box shows one picture a kind
-//     with its count. A click keeps only that kind, with Shift that kind leaves the selection.
+//     with its count. A click keeps only that kind, with Shift that kind leaves the selection. "PickTypes = 2", the usual
+//     one, shows a small picture a unit with its health instead, in pages, as StarCraft does.
 //   * THE SUPERWEAPONS at the top right (GameClient/GXWeaponPictures.h): a picture a countdown, the player's own apart from
 //     the enemy's. A click on an own one takes the camera to its building.
 // The ideas are Zero Hour Reforged's (olcayseygan, GPL-3.0). They send the orders a click on the bar sends and nothing
@@ -41,6 +42,21 @@ static std::vector<PickKind> s_kinds;
 static Rect s_kindBox = { 0, 0, 0, 0 };
 static UnsignedInt s_kindDrawnMs = 0;
 
+/// PickTypes = 2: a picture a unit.
+struct PickUnit
+{
+	ObjectID id;
+	const ThingTemplate *thing;
+	Int order;								///< what it is, for the order in the box: tanks, aircraft, soldiers, the rest
+	Real health;							///< 0 to 1
+	Rect r;										///< where it was drawn; w 0 = on another page
+};
+static std::vector<PickUnit> s_pickUnits;		///< the selected ones, a kind together
+static const char s_unitMark = 0;					///< "what" of a unit's picture under the mouse; "at" is the unit
+static const char s_pageMark[40] = { 0 };	///< "what" of a page number
+static Rect s_pageTab[40];
+static Int s_pickPage = 0, s_pickPages = 1, s_pickCount = 0;
+
 struct WeaponCell
 {
 	ObjectID at;							///< its building; INVALID_ID = not the player's own, a click does nothing
@@ -70,6 +86,9 @@ static void picksNewMatch()
 {
 	s_queue.clear();
 	s_kinds.clear();
+	s_pickUnits.clear();
+	s_pickPage = s_pickCount = 0;
+	s_pickPages = 1;
 	s_queueTray.w = s_kindBox.w = 0;
 	s_weapons.clear();
 	s_queueOn = s_pickOn = s_weaponsOn = -1;
@@ -282,14 +301,120 @@ static const ThingTemplate *kindOf( const Object *obj )
 	return obj->getTemplate();
 }
 
+/// The unit a selected one counts as: the people of an angry mob are the mob.
+static ObjectID unitOf( const Object *obj )
+{
+	return obj->isKindOf( KINDOF_IGNORED_IN_GUI ) && TheGameLogic->findObjectByID( obj->getProducerID() ) != nullptr ? obj->getProducerID() : obj->getID();
+}
+
+/// The box with a picture a unit: page numbers at the left when there is more than one page, two lines of text at the foot.
+static void drawPickUnits( const Rect &in, Int kinds )
+{
+	std::sort( s_pickUnits.begin(), s_pickUnits.end(), []( const PickUnit &a, const PickUnit &b )
+	{
+		if (a.order != b.order)
+			return a.order < b.order;
+		if (a.thing != b.thing)
+			return a.thing->getTemplateID() < b.thing->getTemplateID();
+		return a.id < b.id;
+	} );
+	const Int count = (Int)s_pickUnits.size(), gap = max( 1, S( 2 ) );
+	const Int foot = th( 13 ) + th( 11 ) + S( 5 );
+	const GXPickTypes::Units g = GXPickTypes::units( count, in.x, in.y, in.w, in.h - foot, gap, S( 22 ), S( 30 ) );
+	s_pickPages = min( g.pages, (Int)ARRAY_SIZE( s_pageTab ) );
+	s_pickPage = GXPickTypes::pageOf( s_pickPage, s_pickPages );
+	for (Int i = 0; i < (Int)ARRAY_SIZE( s_pageTab ); ++i)
+		s_pageTab[i].w = 0;
+	for (Int i = 0; g.tabW > 0 && i < s_pickPages; ++i)
+	{
+		const GXPickTypes::Place p = g.tab( i );
+		const Rect r = s_pageTab[i] = Rect{ p.x, p.y, p.w, p.h };
+		const Bool open = i == s_pickPage, over = mouseIn( r );
+		fill( r, open ? GameMakeColor( 40, 78, 140, 255 ) : GameMakeColor( 14, 30, 58, 255 ) );
+		box( r, open || over ? white() : steelDim() );
+		if (r.h >= th( 13 ))
+			putC( number( "pu.page", i, 13, TRUE, i + 1 ), r.x + r.w / 2, r.y + (r.h - th( 13 )) / 2, open ? white() : label() );
+	}
+
+	const Bool ctrl = TheKeyboard != nullptr && TheKeyboard->isCtrl(), shift = TheKeyboard != nullptr && TheKeyboard->isShift();
+	const Int first = s_pickPage * g.perPage(), last = min( count, first + g.perPage() );
+	const PickUnit *hot = nullptr;
+	for (Int i = first; i < last; ++i)
+	{
+		const GXPickTypes::Place p = g.cell( i - first );
+		s_pickUnits[i].r = Rect{ p.x, p.y, p.w, p.h };
+		if (mouseIn( s_pickUnits[i].r ))
+			hot = &s_pickUnits[i];
+	}
+	const Int bar = max( 3, S( 4 ) );
+	for (Int i = first; i < last; ++i)
+	{
+		const PickUnit &u = s_pickUnits[i];
+		const Rect r = u.r;
+		const Image *picture = u.thing->getButtonImage() != nullptr ? u.thing->getButtonImage() : u.thing->getSelectedPortraitImage();
+		fill( r, GameMakeColor( 20, 34, 60, 255 ) );
+		if (picture != nullptr)
+			TheDisplay->drawImage( picture, r.x, r.y, r.x + r.w, r.y + r.h );
+		// what a click now is about: this one, or with Ctrl all of its kind
+		const Bool meant = hot != nullptr && (ctrl ? hot->thing == u.thing : hot == &u);
+		if (meant)
+			fill( r, shift ? GameMakeColor( 220, 50, 40, 90 ) : GameMakeColor( 120, 180, 255, 55 ) );
+		const Color health = u.health > 0.6f ? green() : u.health > 0.3f ? amber() : red();
+		fill( r.x + 1, r.y + r.h - bar - 1, r.w - 2, bar, GameMakeColor( 0, 0, 0, 210 ) );
+		fill( r.x + 1, r.y + r.h - bar, max( 1, (Int)((r.w - 2) * u.health) ), bar - 1, health );
+		// the first of a kind says how many there are
+		if (i == 0 || i == first || s_pickUnits[i - 1].thing != u.thing)
+		{
+			Int many = 0;
+			for (const PickUnit &o : s_pickUnits)
+				many += o.thing == u.thing ? 1 : 0;
+			if (many > 1)
+			{
+				DisplayString *text = number( "pu.many", i - first, 13, TRUE, many );
+				fill( r.x, r.y, tw( text ) + S( 6 ), th( 13 ), GameMakeColor( 0, 0, 0, 200 ) );
+				put( text, r.x + S( 3 ), r.y, amber() );
+			}
+		}
+		box( r, meant ? (shift ? red() : white()) : steelDim() );
+	}
+
+	DisplayString *line, *how;
+	const Int room = in.w - S( 8 );
+	if (hot != nullptr)
+	{
+		const ThingTemplate *thing = hot->thing;
+		line = txt( "pu.name", 0, 13, TRUE, (long long)(intptr_t)thing, [thing, room]() { return ellipsize( thing->getDisplayName(), 13, TRUE, room, nullptr ); } );
+		how = ctrl && shift ? fixed( "pu.dropkind", 11, FALSE, L"Click: all of this kind out" )
+			: ctrl ? fixed( "pu.onlykind", 11, FALSE, L"Click: only this kind" )
+			: shift ? fixed( "pu.dropthis", 11, FALSE, L"Click: this one out" )
+			: fixed( "pu.how", 11, FALSE, L"Click: only this one   |   Ctrl: its kind   |   Shift: out" );
+	}
+	else
+	{
+		line = txt( "pu.all", 0, 13, TRUE, (long long)count * 1000 + kinds, [count, kinds]() {
+			UnicodeString u;
+			u.format( L"%d units, %d kinds", count, kinds );
+			return u;
+		} );
+		how = g.pages > 1 ? fixed( "pu.wheel", 11, FALSE, L"Mouse wheel: next page" ) : nullptr;
+	}
+	put( line, in.x + S( 4 ), in.y + in.h - foot + S( 3 ), white() );
+	if (how != nullptr)
+		put( how, in.x + S( 4 ), in.y + in.h - th( 11 ) - S( 1 ), label() );
+}
+
 static void drawPickKinds()
 {
 	s_kindBox.w = 0;
 	if (s_pickOn < 0)
-		s_pickOn = gxHudSetting( "PickTypes", 1 ) != 0 ? 1 : 0;
+		s_pickOn = clamp( 0, gxHudSetting( "PickTypes", 2 ), 2 );
 	s_kinds.clear();
+	s_pickUnits.clear();
 	if (s_pickOn == 0 || TheInGameUI->getSelectCount() < 2)
+	{
+		s_pickPage = s_pickCount = 0;
 		return;
+	}
 	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
 	for (DrawableListCIt it = selected->begin(); it != selected->end(); ++it)
 	{
@@ -299,6 +424,7 @@ static void drawPickKinds()
 		if (!obj->isLocallyControlled())
 		{
 			s_kinds.clear();
+			s_pickUnits.clear();
 			return;
 		}
 		const ThingTemplate *thing = obj->getTemplate();
@@ -308,33 +434,71 @@ static void drawPickKinds()
 		if (k == s_kinds.size())
 			s_kinds.push_back( PickKind{ thing, 0, Rect{ 0, 0, 0, 0 } } );
 		++s_kinds[k].count;
+		if (s_pickOn == 2)
+		{
+			const BodyModuleInterface *body = obj->getBodyModule();
+			const Real most = body != nullptr ? body->getMaxHealth() : 0.0f;
+			PickUnit u;
+			u.id = obj->getID();
+			u.thing = s_kinds[k].thing;		// two looks of one unit are one kind
+			u.order = obj->isKindOf( KINDOF_AIRCRAFT ) ? 1 : obj->isKindOf( KINDOF_VEHICLE ) ? 0 : obj->isKindOf( KINDOF_INFANTRY ) ? 2 : 3;
+			u.health = most > 0.0f ? clamp( 0.0f, body->getHealth() / most, 1.0f ) : 1.0f;
+			u.r = Rect{ 0, 0, 0, 0 };
+			s_pickUnits.push_back( u );
+		}
 	}
 	const Rect hud = screenRect( barChild( BW_RIGHTHUD ) );
 	if (s_kinds.size() < 2 || hud.w <= S( 40 ) || hud.h <= S( 40 ))
 	{
 		s_kinds.clear();
+		s_pickUnits.clear();
+		s_pickPage = s_pickCount = 0;
 		return;
 	}
+	// more than there were: another selection, from its first page
+	const Int all = s_pickOn == 2 ? (Int)s_pickUnits.size() : (Int)s_kinds.size();
+	if (all > s_pickCount)
+		s_pickPage = 0;
+	s_pickCount = all;
 	const Rect in = hud;		// all of it: the first unit's portrait and upgrades lie under this
 	fill( in, navyDeep( 255 ) );
-	const Int kinds = (Int)s_kinds.size(), shown = GXPickTypes::shown( kinds );
+	const Int kinds = (Int)s_kinds.size();
+	if (s_pickOn == 2)
+	{
+		drawPickUnits( in, kinds );
+		s_kindBox = in;
+		s_kindDrawnMs = timeGetTime();
+		return;
+	}
+	const Int shown = GXPickTypes::kindsPerPage( kinds );
+	s_pickPages = GXPickTypes::pages( kinds, shown );
+	s_pickPage = GXPickTypes::pageOf( s_pickPage, s_pickPages );
+	const Int first = s_pickPage * shown;
 	const GXPickTypes::Grid g = GXPickTypes::grid( kinds );
 	const Int px = g.cols == 3 ? 11 : 13;
+	s_pageTab[0].w = 0;
 	for (Int i = 0; i < min( kinds, (Int)GXPickTypes::MOST ); ++i)
 	{
 		const GXPickTypes::Place p = GXPickTypes::place( g, i, in.x, in.y, in.w, in.h, max( 1, S( 2 ) ) );
 		const Rect r = { p.x, p.y, p.w, p.h };
 		if (i >= shown)
 		{
-			const Int more = kinds - shown;
-			putC( txt( "pk.more", 0, 18, TRUE, more, [more]() {
+			// the last place turns the page
+			const Int page = s_pickPage + 1, pages = s_pickPages;
+			s_pageTab[0] = r;
+			fill( r, mouseIn( r ) ? GameMakeColor( 40, 78, 140, 255 ) : GameMakeColor( 14, 30, 58, 255 ) );
+			box( r, mouseIn( r ) ? white() : steelDim() );
+			putC( txt( "pk.more", 0, 18, TRUE, page * 1000 + pages, [page, pages]() {
 				UnicodeString u;
-				u.format( L"+%d", more );
+				u.format( L"%d / %d", page, pages );
 				return u;
-			} ), r.x + r.w / 2, r.y + (r.h - th( 18 )) / 2, label() );
+			} ), r.x + r.w / 2, r.y + r.h / 2 - th( 18 ), white() );
+			putC( fixed( "pk.next", 11, FALSE, L"Next page" ), r.x + r.w / 2, r.y + r.h / 2 + S( 2 ), label() );
 			break;
 		}
-		PickKind &k = s_kinds[i];
+		if (first + i >= kinds)
+			continue;
+		PickKind &k = s_kinds[first + i];
 		k.r = r;
 		// the button picture keeps its 5 to 4 in the narrow places, the portrait fills the wide ones
 		const Image *picture = g.cols < 3 && k.thing->getSelectedPortraitImage() != nullptr ? k.thing->getSelectedPortraitImage() : k.thing->getButtonImage();
@@ -579,7 +743,66 @@ static void pickKind( const ThingTemplate *kind, Bool shift )
 	GXRecorder::note( "pick.kind", "%s shift=%d gone=%d", kind->getName().str(), shift ? 1 : 0, gone );
 }
 
-/// What lies under the mouse: a picture of the strip (*cell, *at, *what), an own superweapon (*at, *what) a kind or a select button (*what), or nothing on a tray.
+/// A click on a unit's picture: only this one stays, with Ctrl its kind; Shift takes it, or its kind, out.
+static void pickUnit( ObjectID id, Bool ctrl, Bool shift )
+{
+	const Object *meant = TheGameLogic->findObjectByID( id );
+	const ThingTemplate *kind = kindOf( meant );
+	if (kind == nullptr)
+		return;
+	const GXPickTypes::Click how = GXPickTypes::click( ctrl != FALSE, shift != FALSE );
+	const DrawableList selected = *TheInGameUI->getAllSelectedDrawables();		// a copy: deselectDrawable changes the list
+	GameMessage *remove = nullptr;
+	Int gone = 0;
+	for (DrawableListCIt it = selected.begin(); it != selected.end(); ++it)
+	{
+		Drawable *draw = *it;
+		const Object *obj = draw != nullptr ? draw->getObject() : nullptr;
+		const ThingTemplate *thing = kindOf( obj );
+		if (thing == nullptr || !GXPickTypes::goes( how, unitOf( obj ) == id, thing == kind || kind->isEquivalentTo( thing ) ))
+			continue;
+		if (remove == nullptr)
+			remove = TheMessageStream->appendMessage( GameMessage::MSG_REMOVE_FROM_SELECTED_GROUP );
+		remove->appendObjectIDArgument( obj->getID() );
+		TheInGameUI->deselectDrawable( draw );
+		++gone;
+	}
+	GXRecorder::note( "pick.unit", "%s how=%d gone=%d", kind->getName().str(), (Int)how, gone );
+}
+
+/// The left button came up on something of the unit box.
+static void pickClick( ObjectID unit, const void *what )
+{
+	const Bool ctrl = TheKeyboard != nullptr && TheKeyboard->isCtrl(), shift = TheKeyboard != nullptr && TheKeyboard->isShift();
+	if (what == &s_unitMark)
+	{
+		pickUnit( unit, ctrl, shift );
+		return;
+	}
+	for (Int i = 0; i < (Int)ARRAY_SIZE( s_pageMark ); ++i)
+		if (what == &s_pageMark[i])
+		{
+			s_pickPage = s_pickOn == 2 ? i : GXPickTypes::nextPage( s_pickPage, s_pickPages );
+			return;
+		}
+	pickKind( (const ThingTemplate *)what, shift );
+}
+
+/// The wheel over the unit box turns its pages; with one page it does nothing, but it is not the camera's either.
+static Bool pickWheel( Int x, Int y, Real notches )
+{
+	if (!s_inputLive || s_mode != MODE_PLAYER || modalUp() || s_kindBox.w <= 0 || timeGetTime() - s_kindDrawnMs >= 300 || !s_kindBox.contains( x, y ))
+		return FALSE;
+	static Real rest = 0.0f;		// a touchpad's fractions wait until they make a notch
+	rest += notches;
+	const Int steps = (Int)rest;
+	rest -= (Real)steps;
+	s_pickPage = GXPickTypes::pageOf( s_pickPage - steps, s_pickPages );
+	return TRUE;
+}
+
+/// What lies under the mouse: a picture of the strip (*cell, *at, *what), an own superweapon (*at, *what), a unit
+/// of the unit box (*at, *what the mark), a kind, a page or a select button (*what), or nothing on a tray.
 static Bool picksUnder( Int x, Int y, ObjectID *at, const void **what, const QueueCell **cell )
 {
 	*at = INVALID_ID;
@@ -592,6 +815,19 @@ static Bool picksUnder( Int x, Int y, ObjectID *at, const void **what, const Que
 	const UnsignedInt now = timeGetTime();
 	if (s_kindBox.w > 0 && now - s_kindDrawnMs < 300 && s_kindBox.contains( x, y ))
 	{
+		for (Int i = 0; i < (Int)ARRAY_SIZE( s_pageTab ) && i < s_pickPages; ++i)
+			if (s_pickPages > 1 && s_pageTab[i].w > 0 && s_pageTab[i].contains( x, y ))
+				*what = &s_pageMark[i];
+		if (s_pickOn == 2)
+		{
+			for (const PickUnit &u : s_pickUnits)
+				if (u.r.w > 0 && u.r.contains( x, y ))
+				{
+					*at = u.id;
+					*what = &s_unitMark;
+				}
+			return TRUE;
+		}
 		for (const PickKind &k : s_kinds)
 			if (k.r.w > 0 && k.r.contains( x, y ))
 				*what = k.thing;
@@ -655,7 +891,10 @@ static Bool picksMouse( const GameMessage *msg )
 	if (t == GameMessage::MSG_RAW_MOUSE_RIGHT_DRAG)
 		return (s_picksPress & 2) != 0;
 	if (t == GameMessage::MSG_RAW_MOUSE_WHEEL)
-		return tabsWheel( msg->getArgument( 0 )->pixel.x, msg->getArgument( 0 )->pixel.y, msg->getArgument( 1 )->real );
+	{
+		const ICoord2D spot = msg->getArgument( 0 )->pixel;
+		return tabsWheel( spot.x, spot.y, msg->getArgument( 1 )->real ) || pickWheel( spot.x, spot.y, msg->getArgument( 1 )->real );
+	}
 	if (!leftDown && !rightDown && !leftUp && !rightUp)
 		return FALSE;
 	const ICoord2D at = msg->getArgument( 0 )->pixel;
@@ -679,6 +918,14 @@ static Bool picksMouse( const GameMessage *msg )
 	s_picksPress &= ~button;
 	if (!inside || what == nullptr || what != s_pressWhat || building != s_pressAt)
 		return TRUE;
+	const void *tab = nullptr;
+	if (s_kindBox.w > 0 && s_kindBox.contains( at.x, at.y ) && !tabsUnder( at.x, at.y, &tab ))
+	{
+		// ahead of the build tabs: an open one takes every click that is left
+		if (button == 1)
+			pickClick( building, what );
+		return TRUE;
+	}
 	if (cell == nullptr && building == INVALID_ID && tabsClick( what, button, TheKeyboard != nullptr && TheKeyboard->isShift() ))
 		return TRUE;
 	const Int key = keyOf( what );
@@ -688,11 +935,7 @@ static Bool picksMouse( const GameMessage *msg )
 		return TRUE;
 	}
 	if (cell == nullptr && building == INVALID_ID)
-	{
-		if (button == 1)
-			pickKind( (const ThingTemplate *)what, TheKeyboard != nullptr && TheKeyboard->isShift() );
 		return TRUE;
-	}
 	if (button == 2)
 	{
 		if (cell != nullptr)

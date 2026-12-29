@@ -407,35 +407,68 @@ static std::string gxHudIniText()
 	return text;
 }
 
-/** GeneralsX: other faction logos (GXHud.ini PlayerLogoLook, not 0). A launcher puts them in the user's Textures folder;
-	* here the images that show the logos point at them: the big one in the bar's right box, 512 square and stretched over the
-	* box, and the crest beside the general's name, the corner badge and the versus screen, 96 pixels in the middle of a 128
-	* square. A logo whose file or whose image is missing stays the game's own. */
+/** GeneralsX: other faction logos (GXHud.ini PlayerLogoLook, not 0) and other generals' icons (PlayerGeneralLook, not 0). A
+	* launcher puts them in the user's Textures folder; here the images that show them point at those files.
+	* Logos: the big one in the bar's right box, 512 square and stretched over the box, and the crest beside the general's
+	* name, the corner badge and the versus screen, 96 pixels in the middle of a 128 square.
+	* Generals: the lobby's little side icon, also the badge beside the general's name and the score screen's, 96 in 128 too.
+	* One whose file or whose image is missing stays the game's own. */
 void ImageCollection::gxLogoLook()
 {
-	if( TheMappedImageCollection != this || TheFileSystem == nullptr || TheGlobalData == nullptr
-		|| GXSpectatorHud::parseSettings( gxHudIniText() ).playerLogoLook == 0 )
+	if( TheMappedImageCollection != this || TheFileSystem == nullptr || TheGlobalData == nullptr )
 		return;
-	static const struct { const char *image; const char *file; Int side; Int edge; } LOGOS[] =
+	const GXSpectatorHud::Settings set = GXSpectatorHud::parseSettings( gxHudIniText() );
+	if( set.playerLogoLook != 0 )
 	{
-		{ "AmericaProLogo", "GXLogo_usa.tga", 512, 0 },
-		{ "ChinaProLogo", "GXLogo_china.tga", 512, 0 },
-		{ "GlaProLogo", "GXLogo_gla.tga", 512, 0 },
-		{ "SAFactionLogoLg_US", "GXLogoSmall_usa.tga", 128, 16 },
-		{ "SNFactionLogoLg_China", "GXLogoSmall_china.tga", 128, 16 },
-		{ "SUFactionLogoLg_GLA", "GXLogoSmall_gla.tga", 128, 16 },
-	};
+		static const GxUserImage LOGOS[] =
+		{
+			{ "AmericaProLogo", "GXLogo_usa.tga", 512, 0 },
+			{ "ChinaProLogo", "GXLogo_china.tga", 512, 0 },
+			{ "GlaProLogo", "GXLogo_gla.tga", 512, 0 },
+			{ "SAFactionLogoLg_US", "GXLogoSmall_usa.tga", 128, 16 },
+			{ "SNFactionLogoLg_China", "GXLogoSmall_china.tga", 128, 16 },
+			{ "SUFactionLogoLg_GLA", "GXLogoSmall_gla.tga", 128, 16 },
+		};
+		fprintf( stderr, "[GXLOOK] faction logos: %d of 6 from the user's folder\n", gxUserImages( LOGOS, ARRAY_SIZE( LOGOS ) ) );
+	}
+	if( set.playerGeneralLook != 0 )
+	{
+		static const GxUserImage GENERALS[] =
+		{
+			{ "GameinfoAMRCA", "GXGeneral_usa.tga", 128, 16 },
+			{ "GameinfoAirforce", "GXGeneral_airforce.tga", 128, 16 },
+			{ "GameinfoLaser", "GXGeneral_laser.tga", 128, 16 },
+			{ "GameinfoSuperWeapon", "GXGeneral_superweapon.tga", 128, 16 },
+			{ "GameinfoArmor", "GXGeneral_armor.tga", 128, 16 },
+			{ "GameinfoCHINA", "GXGeneral_china.tga", 128, 16 },
+			{ "GameinfoTank", "GXGeneral_tank.tga", 128, 16 },
+			{ "GameinfoInfantry", "GXGeneral_infantry.tga", 128, 16 },
+			{ "GameinfoNuke", "GXGeneral_nuke.tga", 128, 16 },
+			{ "GameinfoSpecialWeapons", "GXGeneral_special.tga", 128, 16 },
+			{ "GameinfoGLA", "GXGeneral_gla.tga", 128, 16 },
+			{ "GameinfoToxins", "GXGeneral_toxin.tga", 128, 16 },
+			{ "GameinfoDemolition", "GXGeneral_demolition.tga", 128, 16 },
+			{ "GameinfoStealth", "GXGeneral_stealth.tga", 128, 16 },
+			{ "GameinfoSalvage", "GXGeneral_salvage.tga", 128, 16 },
+		};
+		fprintf( stderr, "[GXLOOK] generals' icons: %d of 15 from the user's folder\n", gxUserImages( GENERALS, ARRAY_SIZE( GENERALS ) ) );
+	}
+	fflush( stderr );
+}
+
+Int ImageCollection::gxUserImages( const GxUserImage *list, size_t count )
+{
 	Int changed = 0;
-	for( size_t i = 0; i < sizeof( LOGOS ) / sizeof( LOGOS[ 0 ] ); ++i )
+	for( size_t i = 0; i < count; ++i )
 	{
-		Image *im = const_cast<Image *>( findImageByNameNoMint( LOGOS[ i ].image ) );
+		Image *im = const_cast<Image *>( findImageByNameNoMint( list[ i ].image ) );
 		AsciiString path;
 		path.format( USER_TGA_DIR_PATH, TheGlobalData->getPath_UserData().str() );
-		path.concat( LOGOS[ i ].file );
+		path.concat( list[ i ].file );
 		if( im == nullptr || im->m_rawTextureData != nullptr || !TheFileSystem->doesFileExist( path.str() ) )
 			continue;
-		const Int side = LOGOS[ i ].side, edge = LOGOS[ i ].edge;
-		im->m_filename = LOGOS[ i ].file;
+		const Int side = list[ i ].side, edge = list[ i ].edge;
+		im->m_filename = list[ i ].file;
 		im->m_textureSize.x = im->m_textureSize.y = side;
 		im->m_UVCoords.lo.x = im->m_UVCoords.lo.y = (Real)edge / (Real)side;
 		im->m_UVCoords.hi.x = im->m_UVCoords.hi.y = (Real)( side - edge ) / (Real)side;
@@ -444,8 +477,7 @@ void ImageCollection::gxLogoLook()
 		gxNoteRedefined( im );		// the look swap leaves it alone from now on
 		++changed;
 	}
-	fprintf( stderr, "[GXLOOK] faction logos: %d of 6 from the user's folder\n", changed );
-	fflush( stderr );
+	return changed;
 }
 
 /** An image swapped only while it still holds the definition this collection last gave it. A map's map.ini may redefine any

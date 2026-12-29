@@ -4484,7 +4484,8 @@ static Int drawOwnThemePlate( const Row &me, const Rect &half, Int need )
 	} );
 	const Int pad = S( 8 ), gap = S( 6 );
 	const Int psz = max( 8, min( S( 24 ), half.h - S( 6 ) ) );
-	const Int bw = s_badge != nullptr ? psz * 24 / 22 : 0;		// the lobby icon is 24 x 22
+	// the lobby icon is 24 x 22; one from the user's folder (PlayerGeneralLook) is square
+	const Int bw = s_badge != nullptr && s_badge->getImageHeight() > 0 ? psz * s_badge->getImageWidth() / s_badge->getImageHeight() : 0;
 	const Int pictures = (s_crest != nullptr ? psz : 0) + (s_crest != nullptr && s_badge != nullptr ? gap : 0) + bw;
 	const Int textW = max( tw( name ), tw( title ) );
 	const Int full = textW > 0 ? pad + pictures + (pictures > 0 ? gap : 0) + textW + pad : 0;
@@ -7190,6 +7191,7 @@ static void act( const Hit &h )
 				s_set.playerSidePicture[i] = keep.playerSidePicture[i];
 			s_set.playerPictureLogo = keep.playerPictureLogo;
 			s_set.playerLogoLook = keep.playerLogoLook;
+			s_set.playerGeneralLook = keep.playerGeneralLook;
 			s_set.playerTheme = keep.playerTheme;
 			s_set.playerSoloMaps = keep.playerSoloMaps;
 			for (Int i = 0; i < MAX_SLOTS; ++i)

@@ -151,6 +151,23 @@ GameWindow *staticTextAcademyTitle = nullptr;
 
 std::string LastReplayFileName;
 static Bool canSaveReplay = FALSE;
+
+/// GeneralsX: a row's side icon. One from the user's folder (GXHud.ini PlayerGeneralLook) is square and the window is not,
+/// so the window becomes square around its middle and the icon keeps its shape. The game's own icon fills it as ever.
+static void gxSetSideIcon( GameWindow *win, const Image *icon )
+{
+	win->winSetEnabledImage( 0, icon );
+	if( icon == nullptr || icon->getImageWidth() != icon->getImageHeight() )
+		return;
+	Int x = 0, y = 0, w = 0, h = 0;
+	win->winGetPosition( &x, &y );
+	win->winGetSize( &w, &h );
+	const Int side = min( w, h );
+	if( side <= 0 || w == h )
+		return;
+	win->winSetPosition( x + (w - side) / 2, y + (h - side) / 2 );
+	win->winSetSize( side, side );
+}
 extern void PopupReplayUpdate(WindowLayout *layout, void *userData);
 
 void initSinglePlayer();
@@ -1908,7 +1925,7 @@ winName.format("ScoreScreen.wnd:StaticTextScore%d", pos);
 	const PlayerTemplate *fact = player->getPlayerTemplate();
 	if(win && fact != nullptr)
 	{
-		win->winSetEnabledImage(0, fact->getSideIconImage());
+		gxSetSideIcon(win, fact->getSideIconImage());
 	}
 
 
@@ -2720,7 +2737,7 @@ winName.format("ScoreScreen.wnd:StaticTextScore%d", i);
 	const PlayerTemplate *fact = player->getPlayerTemplate();
 	if(win && fact != nullptr)
 	{
-		win->winSetEnabledImage(0, fact->getSideIconImage());
+		gxSetSideIcon(win, fact->getSideIconImage());
 	}
 
 //	// set the Buttons
@@ -2898,7 +2915,7 @@ winName.format("ScoreScreen.wnd:StaticTextScore%d", pos);
 	if(win && sg->m_sideImage)
 	{
 		win->winHide(FALSE);
-		win->winSetEnabledImage(0, sg->m_sideImage);
+		gxSetSideIcon(win, sg->m_sideImage);
 	}
 
 //	// set the Buttons

@@ -97,7 +97,7 @@ namespace
 			return it->second;
 		int kind = ZHRGas::classify(tmpl->getName().str());
 		// the ground puddles of a field only: ground-aligned, sent out over a cylinder
-		if (kind && (sys->shouldBillboard() || sys->getEmisionVolumeType() != ParticleSystemInfo::CYLINDER))
+		if (kind && (sys->getParticleAlignment() == ParticleSystemInfo::PARTICLE_ALIGNMENT_BILLBOARD || sys->getEmisionVolumeType() != ParticleSystemInfo::CYLINDER))
 			kind = ZHRGas::KIND_NONE;
 		s_kinds[tmpl] = (unsigned char)kind;
 		return kind;

@@ -55,3 +55,13 @@ and AMD headers intact, header/shader source only, both files read end to end, C
            re-done in C++, the passes). The 32-bit (F) paths only: no float16 dependency on MoltenVK.
 
 Generated headers: gx_fsr1_easu.frag.h, gx_fsr1_rcas.frag.h - by regen.sh (glslangValidator, Vulkan 1.3), spirv-val clean.
+
+---------------------------------------------------------------------------------------------------------------------------------
+0 Hour Remastered - the 3D ground fog (GPL-3.0-or-later, as this project)
+
+  source   ZeroHourRemastered-Engine commit 4793112ec: the fog shape of its volumetric clouds (clouds.hlsl, d3d8on11_cloudsetup.h)
+  ours     gx_fog.vert, gx_fog_depth.frag, gx_fog_march.frag, gx_fog_up.frag (+ gx_fog_common.glsl, gx_fog_scene.glsl), GxFogMath.h,
+           GxFog.cpp: rewritten in GLSL / Vulkan; the mushroom, puff, ring, column and blast shapes are not taken.
+
+Generated headers: gx_fog.vert.h, gx_fog_depth.frag.h, gx_fog_march.frag.h, gx_fog_up.frag.h - by regen.sh's commands with Ubuntu
+24.04's glslang-tools, each spirv-val clean (Vulkan 1.3).

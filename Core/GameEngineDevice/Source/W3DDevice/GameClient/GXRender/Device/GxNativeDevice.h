@@ -39,6 +39,7 @@ typedef BOOL WINBOOL;   // Wine/DXVK's spelling of BOOL (DXVK windows_base.h:38)
 #include "GxPacketWriter.h"
 #include "GxPipelineCache.h"
 #include "GxRenderTarget.h"
+#include "GxFog.h"   // the 3D ground fog (GxFogPass.h, the game's side)
 #include "GxSceneCopy.h"   // F-depth+ (GxSceneTap.h, the game's side)
 #include "GxTexture.h"
 #include "GxWorldPass.h"   // Core/GameEngineDevice/Include/W3DDevice/GameClient (the seam's device interface)
@@ -919,6 +920,9 @@ public:
 	HRESULT sceneSetReader(const char* name, uint32_t needs);
 	bool sceneWanted() const { return m_sceneInit && m_scene.readers().needs() != 0; }
 	HRESULT sceneOpaqueDone();
+	// (GxNativeFog.cpp): IGxFogPass's bodies. Front side; the drawing is one async command.
+	HRESULT fogPrepare();
+	HRESULT fogDraw(const GxFogFrame* f);
 	// FRONT: something will sample the world depth after this point of the frame - the motion End-of-pass resolve, or an F-depth+
 	// depth reader (whose mid-frame copy needs the depth stored at its split). A DONT_CARE depth at the last scope
 	// must keep the depth while this is true.
@@ -1209,6 +1213,22 @@ private:
 		HRESULT STDMETHODCALLTYPE OpaqueDone() override { return dev->sceneOpaqueDone(); }
 	};
 	SceneTap m_sceneTap;
+	// the 3D ground fog's interface (GxFogPass.h), answered by QueryInterface(IID_GxFogPass)
+	struct FogPass final : public IGxFogPass
+	{
+		GxNativeDevice* dev = nullptr;
+		HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** pp) override { return dev->QueryInterface(riid, pp); }
+		ULONG STDMETHODCALLTYPE AddRef() override { return dev->AddRef(); }
+		ULONG STDMETHODCALLTYPE Release() override { return dev->Release(); }
+		HRESULT STDMETHODCALLTYPE Prepare() override { return dev->fogPrepare(); }
+		HRESULT STDMETHODCALLTYPE Want(BOOL on) override { return dev->sceneSetReader("fog", on ? GX_SCENE_DEPTH : 0u); }
+		HRESULT STDMETHODCALLTYPE Draw(const GxFogFrame* f) override { return dev->fogDraw(f); }
+	};
+	FogPass m_fogPass;
+	GxFog m_fog;
+	bool m_fogNoted = false;            // FRONT: its one log line is out
+	std::vector<uint8_t> m_fogCall;     // FRONT: the call's bytes, reused
+	uint64_t m_fogDrawn = 0;            // EXEC
 	// S7: the shadow-map interface (QueryInterface(IID_GxShadowMap), key on only), its atlas and caster list
 	struct ShadowMap final : public IGxShadowMap
 	{
@@ -1287,6 +1307,7 @@ private:
 	GxFsr1 m_fsr1;                        // IGxWorldPass::Upscale(GX_UPSCALE_FSR1)
 	uint32_t m_fsr1Slots = 0;             // 0 = not initialised, ~0u = init failed (declined for the session)
 	SeamSlots m_fsr1Use;
+	SeamSlots m_fogUse;                   // the 3D ground fog's constants and descriptors
 
 	// A23-B §3.8: the ONE allocation-failure owner (installed into GXRES, its staging ring and the writer's stream ring)
 	class AllocPolicy final : public Vk::VkAllocPolicy

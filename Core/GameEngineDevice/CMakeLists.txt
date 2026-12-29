@@ -78,6 +78,7 @@ set(GAMEENGINEDEVICE_SRC
     Include/W3DDevice/GameClient/W3DVideoBuffer.h
     Include/W3DDevice/GameClient/W3DView.h
     Include/W3DDevice/GameClient/W3DWorldSeam.h
+    Include/W3DDevice/GameClient/GxFogPass.h
     Include/W3DDevice/GameClient/GxWorldPass.h
     Include/W3DDevice/GameClient/W3DScreenshot.h
     Include/W3DDevice/GameClient/GXCap.h

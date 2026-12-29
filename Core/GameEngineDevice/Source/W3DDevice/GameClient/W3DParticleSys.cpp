@@ -36,6 +36,7 @@
 #include "W3DDevice/GameClient/W3DSmudge.h"
 #include "W3DDevice/GameClient/W3DSnow.h"
 #include "W3DDevice/GameClient/W3DRemasterGroundParticles.h"	// GeneralsX: battlefield looks
+#include "W3DDevice/GameClient/W3DRemasterGasFog.h"
 #include "GameClient/RemasterNewFire.h"
 #include "WW3D2/camera.h"
 
@@ -168,6 +169,7 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 	if (newFire && s_newFireFrames == nullptr)
 		s_newFireFrames = NEW_REF( ShareBufferClass<uint8>, (MAX_POINTS_PER_GROUP, "W3DParticleSystemManager::s_newFireFrames") );
 	const Bool windDrift = W3DRemasterWindDrift_FrameBegin();
+	const Bool gasFog = W3DRemasterGasFog_FrameBegin();
 	{
 		TextureClass *spotTexture = nullptr;
 		const float boxC[3] = { bcX, bcY, bcZ }, boxE[3] = { beX, beY, beZ };
@@ -201,6 +203,9 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 		// only look at particle/point style systems
 		if (sys->isUsingDrawables())
 			continue;
+
+		if (gasFog)	// GeneralsX: battlefield looks (toxin fog): fields off the screen are followed too
+			W3DRemasterGasFog_System(sys);
 
 		// TheSuperHackers @performance Mauller 16/08/2026 Skip processing particle system if no particles are in view.
 		UnsignedInt particleCount = 0;

@@ -106,6 +106,7 @@
 #include "WW3D2/vertmaterial.h"
 
 // GeneralsX: battlefield looks
+#include "W3DDevice/GameClient/W3DRemasterGasFog.h"
 #include "W3DDevice/GameClient/W3DRemasterRain.h"
 #include "W3DDevice/GameClient/W3DRemasterRotorWash.h"
 #include "W3DDevice/GameClient/W3DRemasterWakes.h"
@@ -1724,6 +1725,8 @@ void RTS3DScene::Flush(RenderInfoClass & rinfo)
 		gxGfxSubMark(GXSUB_PARTQ);
 
 		SortingRendererClass::Flush();	//draw sorted translucent polygons like particles.
+		if (m_customPassMode == SCENE_PASS_DEFAULT && Get_Extra_Pass_Polygon_Mode() == EXTRA_PASS_DISABLE)
+			W3DRemasterGasFog_Draw(rinfo);	// GeneralsX: battlefield looks: toxin and anthrax fields as 3D fog (Native only)
 		gxGfxSubMark(GXSUB_SORT);
 	}
 	TheDX8MeshRenderer.Clear_Pending_Delete_Lists();

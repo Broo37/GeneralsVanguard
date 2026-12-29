@@ -60,6 +60,8 @@ struct IGxFogPass : public IUnknown
 {
 	// Starts making the noise and the shaders on a thread of its own the first time. S_OK = ready, S_FALSE = not yet, else never.
 	virtual HRESULT STDMETHODCALLTYPE Prepare() = 0;
+	// TRUE while there is fog to draw: the device then copies the world's depth every frame (from the next frame on).
+	virtual HRESULT STDMETHODCALLTYPE Want(BOOL on) = 0;
 	// Over everything drawn so far in the bound target. Needs this frame's depth copy (IGxSceneTap, GX_SCENE_DEPTH); S_FALSE
 	// when that or the preparation is missing: nothing was drawn.
 	virtual HRESULT STDMETHODCALLTYPE Draw(const GxFogFrame *frame) = 0;

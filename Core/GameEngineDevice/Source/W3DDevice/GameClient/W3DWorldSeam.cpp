@@ -32,6 +32,7 @@
 #include "WW3D2/ww3d.h"
 #include "W3DDevice/GameClient/GxWorldPass.h"
 #include "W3DDevice/GameClient/GxSceneTap.h"   // F-depth+
+#include "W3DDevice/GameClient/W3DRemasterGasFog.h"	// the 3D toxin fog holds a device interface too
 #ifdef GX_RENDER_NATIVE
 #include "W3DDevice/GameClient/GXRender/Scene/GxMotionUnits.h"   // (A35): the object-velocity bridge
 #endif
@@ -485,6 +486,7 @@ void W3DWorldSeam::release()
 	releaseRef(s.tap);	// F-depth+: asked again from the next push (a reset device, or a new one)
 	s.tapAsked = false;
 	s.tapFrame = false;
+	W3DRemasterGasFog_Release();
 	s.active = false;
 	s.rw = s.rh = 0;
 	s.resetHistory = true;

@@ -2595,7 +2595,7 @@ static void everyFrame()
 	static std::chrono::steady_clock::time_point begun;
 	static Bool read = FALSE;
 	static const char *const menu = getenv("XX_MENU");		// a menu to open from the main menu; the steps are played in it
-	if (menu != nullptr)
+	if (menu != nullptr && !read)		// once the steps run they go on, into the match and out of it
 	{
 		static Bool asked = FALSE;
 		static std::chrono::steady_clock::time_point seen;

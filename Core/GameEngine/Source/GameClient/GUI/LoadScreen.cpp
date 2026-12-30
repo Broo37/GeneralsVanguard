@@ -234,6 +234,13 @@ LoadScreen::~LoadScreen()
 		TheWindowManager->winDestroy( m_loadScreen );
 }
 
+static void xxShot( const char *name )		// PROBE: a picture of the loading screen as it stands
+{
+	fprintf( stderr, "[STEPS] shot %s\n", name );
+	fflush( stderr );
+	TheDisplay->takeScreenShot( SCREENSHOT_JPEG, 92 );
+}
+
 void LoadScreen::update( Int percent )
 {
 	// GeneralsX: A single-player load screen is built before TheGameInfo is set and then reused
@@ -1419,6 +1426,8 @@ void ChallengeLoadScreen::init( GameInfo *game )
 
 			// redraw all views, update the GUI
 			TheDisplay->draw();
+			if( getenv( "XX_STEPS" ) && ( frame == 45 || frame == 135 ) )
+				xxShot( frame == 45 ? "versus-start" : "versus" );
 
 			TheAudio->update();
 		}
@@ -1935,6 +1944,12 @@ void MultiPlayerLoadScreen::update( Int percent )
 
 	// Do this last!
 	LoadScreen::update( percent );
+	static Bool shot = FALSE;
+	if( percent >= 30 && percent < 95 && !shot && TheNetwork == nullptr && getenv( "XX_STEPS" ) )
+	{
+		shot = TRUE;
+		xxShot( "loading" );
+	}
 }
 
 void MultiPlayerLoadScreen::processProgress(Int playerId, Int percentage)

@@ -85,8 +85,15 @@ int main()
 		CHECK( c[1] > c[0] && c[1] > c[2] && near( c[1], 0.85, 1e-4 ) );
 		fogColour( KIND_ANTHRAX, 0.0f, 0.0f, 0.0f, c );
 		CHECK( c[2] > c[0] );	// no colour key: beta's blue
-		fogColour( KIND_VIRAL, 1.0f, 1.0f, 1.0f, c );
+		float tint[3];
+		pictureTint( "EXViral2.tga", tint );
+		fogColour( KIND_VIRAL, tint[0], tint[1], tint[2], c );
 		CHECK( c[0] > 2.0f * c[1] );	// white puddles with a red picture: red
+		pictureTint( "EXViralGas01.tga", tint );
+		fogColour( KIND_GAMMA, 227 / 255.0f * tint[0], 0.0f, 235 / 255.0f * tint[2], c, ROLE_CLOUD );
+		CHECK( c[2] > 1.5f * c[0] && c[0] > c[1] && near( c[2], 0.6, 1e-3 ) );	// Chaos's magenta key is seen deep purple
+		pictureTint( "EXPuddle.tga", tint );
+		CHECK( tint[0] == 1.0f && tint[1] == 1.0f && tint[2] == 1.0f );
 		fogColour( KIND_VIRAL, 47 / 255.0f, 57 / 255.0f, 2 / 255.0f, c );
 		CHECK( c[1] > c[0] && c[0] > c[2] );	// nerve gas keeps its yellow-green
 	}

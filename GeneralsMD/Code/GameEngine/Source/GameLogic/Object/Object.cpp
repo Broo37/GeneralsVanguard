@@ -57,6 +57,7 @@
 #include "GameClient/ControlBar.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/Eva.h"
+#include "GameClient/GXBattlefieldLooks.h"	// GeneralsX: gxLooksSetting
 #include "GameClient/GameClient.h"
 #include "GameClient/InGameUI.h"
 
@@ -3094,9 +3095,26 @@ void Object::friend_prepareForMapBoundaryAdjust()
 //-------------------------------------------------------------------------------------------------
 void Object::friend_notifyOfNewMapBoundary()
 {
-	ThePartitionManager->registerObject(this);
+	// GeneralsX: a passenger sealed inside its container stays out of the partition and the pathfind map, as
+	// OpenContain::addOrRemoveObjFromWorld left it. Retail put every object back in here, so after a border change
+	// (MAP_SWITCH_BORDER) each sealed passenger was collided and moved through the cells every frame until it got out:
+	// Chaos's Heroic Comanche carries 99 of them. GXHud.ini PassengersOffGrid=0 gives the retail behaviour.
+	static const Bool s_gxRidersOff = gxLooksSetting( "PassengersOffGrid", 1 ) != 0;
+	// Sealed at any level: a parachutist rides an open parachute that itself sits sealed in the plane.
+	Bool gxSealed = FALSE;
+	for( const Object *gxIn = this, *gxBox = getContainedBy(); s_gxRidersOff && gxBox != nullptr && !gxSealed; gxIn = gxBox, gxBox = gxBox->getContainedBy() )
+	{
+		gxSealed = gxBox->getContain() != nullptr && gxBox->getContain()->isEnclosingContainerFor( gxIn );
+	}
+	if( !gxSealed )
+	{
+		ThePartitionManager->registerObject(this);
+	}
 	TheRadar->addObject(this);
-	TheAI->pathfinder()->addObjectToPathfindMap( this );
+	if( !gxSealed )
+	{
+		TheAI->pathfinder()->addObjectToPathfindMap( this );
+	}
 
 	// Now that the PartitionManager has finished its reset, we need to relook
 	handlePartitionCellMaintenance();

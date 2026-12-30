@@ -967,7 +967,9 @@ protected:
 																Int iRadius, Bool center,Coord3D *dest) ;
 	Bool checkForPossible(Bool isCrusher, Int fromZone,  Bool center, const LocomotorSet& locomotorSet,
 		Int cellX, Int cellY, PathfindLayerEnum layer, Coord3D *dest, Bool startingInObstacle) ;
-	void getRadiusAndCenter(const Object *obj, Int &iRadius, Bool &center);
+public:
+	void getRadiusAndCenter(const Object *obj, Int &iRadius, Bool &center);	///< GeneralsX: public for gxFiringSpotFree
+protected:
 	void adjustCoordToCell(Int cellX, Int cellY, Bool centerInCell, Coord3D &pos, PathfindLayerEnum layer);
 	Bool checkDestination(const Object *obj, Int cellX, Int cellY, PathfindLayerEnum layer, Int iRadius, Bool centerInCell);
 	Bool checkForMovement(const Object *obj, TCheckMovementInfo &info);

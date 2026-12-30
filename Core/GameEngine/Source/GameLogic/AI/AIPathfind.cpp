@@ -39,6 +39,7 @@
 #include "Common/LatchRestore.h"
 #include "Common/ThingTemplate.h"
 #include "Common/ThingFactory.h"
+#include "GameClient/GXBattlefieldLooks.h"	// gxLooksSetting
 
 #include "GameClient/Line2D.h"
 
@@ -55,7 +56,6 @@
 #if RETAIL_COMPATIBLE_PATHFINDING
 #include "GameClient/InGameUI.h"
 #include "GameClient/GameText.h"
-#include "GameClient/GXBattlefieldLooks.h"	// gxLooksSetting
 #include "Common/GameAudio.h"
 #include "Common/MiscAudio.h"
 #endif

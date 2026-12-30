@@ -29,6 +29,9 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include <chrono>
+#include <cstdio>
+
 #define DEFINE_LOCOMOTORSET_NAMES					// for TheLocomotorSetNames[]
 #define DEFINE_AUTOACQUIRE_NAMES
 
@@ -2413,8 +2416,18 @@ Bool AIUpdateInterface::computeAttackPath( PathfindServicesInterface *pathServic
 		TheAI->pathfinder()->setIgnoreObstacleID( getIgnoredObstacleID() );
 
 		// compute a ground-based path
+		const auto gxT0 = std::chrono::steady_clock::now();
 		m_path = pathServices->findAttackPath( getObject(), m_locomotorSet, getObject()->getPosition(),
 			victim, &localVictimPos, weapon);
+		if (getObject()->getControllingPlayer() && getObject()->getControllingPlayer()->getPlayerType() == PLAYER_HUMAN)
+		{
+			const Coord3D *at = getObject()->getPosition();
+			const Coord3D *end = m_path ? m_path->getLastNode()->getPosition() : at;
+			fprintf( stderr, "[ALLFIRE] f %u id %d at %.0f %.0f path %d end %.0f %.0f inrange %d stuck %d us %d\n", TheGameLogic->getFrame(),
+				(Int)getObject()->getID(), at->x, at->y, m_path ? 1 : 0, end->x, end->y,
+				m_path && weapon->isGoalPosWithinAttackRange(getObject(), end, victim, &localVictimPos) ? 1 : 0, m_isBlockedAndStuck ? 1 : 0,
+				(Int)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - gxT0).count() );
+		}
 		if (m_path) {
 			Coord3D goal = *m_path->getLastNode()->getPosition();
 			if (!weapon->isGoalPosWithinAttackRange(getObject(), &goal, victim, &localVictimPos)) {

@@ -2472,7 +2472,7 @@ static void play(const std::string &line)
 		Object *o = TheThingFactory->newObject(t, owner->getDefaultTeam());
 		const Coord3D w = onGround(a, b);
 		o->setPosition(&w);
-		s_made.push_back(o->getID());
+		s_made.push_back(o->getID()); fprintf(stderr, "[STEPS] made %d is id %d\n", (Int)s_made.size() - 1, (Int)o->getID());
 	}
 	else if (cmd == "players")
 		for (Int i = 0; i < ThePlayerList->getPlayerCount(); ++i)

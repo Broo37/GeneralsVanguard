@@ -222,3 +222,6 @@ extern Bool gxIsUserPortrait( const Image *image );
 /// GeneralsX: the image to put in the window for a general's portrait. One from the user's folder keeps its shape in any
 /// window (GXPortrait.h); the game's own comes back as it is and fills the window as ever.
 extern const Image *gxPortraitFor( const Image *image, GxPortraitPlace place, GameWindow *win, Bool turned );
+/// GeneralsX: the "VS" between two of the user's portraits (GXPortrait_versus.tga, 512 square), or nullptr: the game's own is
+/// a movie, and a build without a movie player shows nothing there.
+extern const Image *gxPortraitVersus();

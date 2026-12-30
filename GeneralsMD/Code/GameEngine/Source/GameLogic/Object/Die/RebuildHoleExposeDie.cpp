@@ -134,9 +134,14 @@ void RebuildHoleExposeDie::onDie( const DamageInfo *damageInfo )
 	{
 		Object *hole;
 
+		// GeneralsX @bugfix A mod may name a hole it does not have: newObject throws on that and the game closed the moment the
+		// building fell. It falls without a hole now. As Zero Hour Reforged does.
+		const ThingTemplate *holeTemplate = TheThingFactory->findTemplate( modData->m_holeName );
+		if( holeTemplate == nullptr )
+			return;
+
 		// create the hole
-		hole = TheThingFactory->newObject( TheThingFactory->findTemplate( modData->m_holeName ),
-																			 getObject()->getTeam() );
+		hole = TheThingFactory->newObject( holeTemplate, getObject()->getTeam() );
 
 		// put the hole at our position and angle
 		hole->setPosition( us->getPosition() );

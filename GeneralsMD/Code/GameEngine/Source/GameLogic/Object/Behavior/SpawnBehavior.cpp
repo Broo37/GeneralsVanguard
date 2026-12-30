@@ -649,6 +649,16 @@ Bool SpawnBehavior::createSpawn()
 	if( newSpawn == nullptr )	// and that we really want a new spawn, here.
 	{
 		m_spawnTemplate = TheThingFactory->findTemplate( *m_templateNameIterator );
+		if( m_spawnTemplate == nullptr )
+		{
+			// GeneralsX @bugfix A mod may name a unit it does not have: newObject throws on that and the game closed. The name is
+			// left out and the next one of the list gets its turn. As Zero Hour Reforged does.
+			++m_templateNameIterator;
+			if( m_templateNameIterator == md->m_spawnTemplateNameData.end() )
+				m_templateNameIterator = md->m_spawnTemplateNameData.begin();
+			exitInterface->unreserveDoorForExit( exitDoor );
+			return FALSE;
+		}
 
 		//newSpawn = TheThingFactory->newObject( m_spawnTemplate, parent->getControllingPlayer()->getDefaultTeam() );
 		newSpawn = TheThingFactory->newObject( m_spawnTemplate, parent->getTeam() ); // just a little worried about this...

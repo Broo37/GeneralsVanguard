@@ -1268,6 +1268,7 @@ void ChallengeLoadScreen::init( GameInfo *game )
 
 	m_ambientLoop.setEventName("LoadScreenAmbient");
 
+	fprintf( stderr, "[STEPS] versus: mission %d player %d opponent %d\n", mission != nullptr, generalPlayer != nullptr, generalOpponent != nullptr );
 	if (!mission || !generalPlayer || !generalOpponent)
 	{
 		return;
@@ -1275,6 +1276,8 @@ void ChallengeLoadScreen::init( GameInfo *game )
 
 	// create the new background video stream
 	m_videoStream = TheVideoPlayer->open( mission->m_movieLabel );
+	fprintf( stderr, "[STEPS] versus: movie '%s' %d frames, memory ok %d, voice %d s\n", mission->m_movieLabel.str(), m_videoStream ? m_videoStream->frameCount() : -1,
+		TheGameLODManager && TheGameLODManager->didMemPass(), (Int)mission->m_voiceLength );
 	if (m_videoStream == nullptr)
 	{
 		return;
@@ -1468,6 +1471,9 @@ void ChallengeLoadScreen::init( GameInfo *game )
 
 			TheWindowManager->update();
 			TheDisplay->draw();
+			static Int stills = 0;
+			if( getenv( "XX_STEPS" ) && stills < 2 && currTime - begin >= ( stills == 0 ? 800 : 3000 ) )
+				xxShot( stills++ == 0 ? "versus-still" : "versus-still-2" );
 			Sleep(100);
 			currTime = timeGetTime();
 		}

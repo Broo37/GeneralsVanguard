@@ -2892,6 +2892,13 @@ StateReturnType AIAttackApproachTargetState::updateInternal()
 		if (m_waitingForPath && !ai->isWaitingForPath() && ai->getPath() == nullptr && m_gxNewWays < 10
 			&& ai->isDoingGroundMovement() && gxGroupsAllFire( source ))
 		{
+			// No path is also the answer when the vehicle was pushed into range while it waited for one: then it can fire.
+			if (weapon && weapon->isWithinAttackRange( source, &m_goalPosition )
+				&& !TheAI->pathfinder()->isAttackViewBlockedByObstacle( source, *source->getPosition(), nullptr, m_goalPosition ))
+			{
+				m_waitingForPath = false;
+				return STATE_SUCCESS;
+			}
 			++m_gxNewWays;
 			fprintf( stderr, "[AFD] f %u id %d new way %d\n", TheGameLogic->getFrame(), (Int)source->getID(), m_gxNewWays );
 			m_waitingForPath = false;

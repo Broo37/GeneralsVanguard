@@ -72,6 +72,7 @@
 #include "GameLogic/Module/SupplyTruckAIUpdate.h"
 #include "GameLogic/Module/SupplyWarehouseDockUpdate.h"
 #include "GameLogic/PartitionManager.h"
+#include "GameClient/GXBattlefieldLooks.h"	// gxLooksSetting
 #include "GameLogic/GXHookTimer.h"	// [GXHOOK] CPU timer (test-instruments builds)
 // the face-front arm's per-tick time: the door turn here and the defence facing in AISkirmishPlayer.cpp, one sum
 GX_HOOK_STATS_DEFINE(gxFaceFrontHook, "face_front");
@@ -380,8 +381,16 @@ m_curWarehouseID(INVALID_ID)
 
 // ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------
+// GeneralsX: The player and frame of the last dozer search that found none (GXHud.ini AiDozerSearchOnce, 0 = retail).
+static const AIPlayer *s_gxNoDozerFor = nullptr;
+static UnsignedInt s_gxNoDozerFrame = 0;
+
 AIPlayer::~AIPlayer()
 {
+	if( s_gxNoDozerFor == this )
+	{
+		s_gxNoDozerFor = nullptr;	// the next match's player may get this address
+	}
 	clearTeamsInQueue();
 }
 
@@ -829,9 +838,20 @@ Object *AIPlayer::buildStructureNow(const ThingTemplate *bldgPlan, BuildListInfo
 // ------------------------------------------------------------------------------------------------
 Object *AIPlayer::buildStructureWithDozer(const ThingTemplate *bldgPlan, BuildListInfo *info)
 {
+	// GeneralsX: A player without a usable dozer has none for the next build-list entry of the same pass either: findDozer
+	// answers the same for every spot (the spot only picks the closest), and its queueDozer queues one dozer at most. Retail
+	// asked again for every missing entry - a walk over all objects, then over every thing template for a factory - which
+	// cost a mission AI with a destroyed base several ms every 2 seconds.
+	static const Bool s_gxSearchOnce = gxLooksSetting( "AiDozerSearchOnce", 1 ) != 0;
+	if( s_gxSearchOnce && s_gxNoDozerFor == this && s_gxNoDozerFrame == TheGameLogic->getFrame() )
+	{
+		return nullptr;
+	}
 	// Find a dozer.
 	Object *dozer = findDozer(info->getLocation());
 	if (dozer==nullptr) {
+		s_gxNoDozerFor = this;
+		s_gxNoDozerFrame = TheGameLogic->getFrame();
 		return nullptr;
 	}
 	// Check available funds.

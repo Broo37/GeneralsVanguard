@@ -217,6 +217,7 @@ public:
 	AIGuardReturnState( StateMachine *machine ) : AIInternalMoveToState( machine, "AIGuardReturn" )
 	{
 		m_nextReturnScanTime = 0;
+		m_gxNextEscortFrame = 0;
 	}
 	virtual Bool isAttack() const override { return FALSE; }
 	virtual StateReturnType onEnter() override;
@@ -228,7 +229,10 @@ protected:
 	virtual void xfer( Xfer *xfer ) override;
 	virtual void loadPostProcess() override;
 private:
+	Bool gxEscortSpot( Object *guarded );		///< GeneralsX: aim beside the guarded unit (Common/GXEscort.h)
+
 	UnsignedInt m_nextReturnScanTime;
+	UnsignedInt m_gxNextEscortFrame;				///< GeneralsX: when the spot is looked at again. Not saved: 0 = at once
 };
 EMPTY_DTOR(AIGuardReturnState)
 

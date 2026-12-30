@@ -5663,7 +5663,6 @@ void InGameUI::postWindowDraw()
 	}
 	s_gxReadoutCount = 0;	// GeneralsX: this frame's readouts, from here (gxReadoutDraw)
 	drawFastForward();
-	gxSceneSkipDraw( m_messageFont );
 	// GeneralsX: ...and so is a vote kick that may be waiting for this player's ballot: the banner
 	// has its own HIDE (GXVoteKickHud.inl).
 	gxVoteKickDraw();

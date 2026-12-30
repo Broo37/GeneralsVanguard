@@ -153,6 +153,12 @@ void W3DRadar::initializeTextureFormats()
 // begin/endSetShroudLevel, and only the full refresh used those: a spy vision switching on repaints thousands of
 // cells in one step (Chaos's Stealth Palace: 25-35 ms every 2 minutes).
 static Bool s_gxLazyShroudLock = FALSE;
+// PROBE, never merge
+#include <chrono>
+#include <cstdio>
+static int gxRadarCells = 0, gxRadarSlow = 0; static double gxRadarMs = 0;
+static double gxRadarNow() { return std::chrono::duration<double, std::milli>( std::chrono::steady_clock::now().time_since_epoch() ).count(); }
+struct GxRadarSum { double m_start; GxRadarSum() : m_start( gxRadarNow() ) { ++gxRadarCells; } ~GxRadarSum() { gxRadarMs += gxRadarNow() - m_start; } };
 #define GX_FLUSH_SHROUD_LOCK() do { if( s_gxLazyShroudLock ) { s_gxLazyShroudLock = FALSE; endSetShroudLevel(); } } while( 0 )
 void W3DRadar::deleteResources()
 {
@@ -1049,7 +1055,13 @@ void W3DRadar::reset()
 //-------------------------------------------------------------------------------------------------
 void W3DRadar::update()
 {
-	GX_FLUSH_SHROUD_LOCK();
+	{
+		const double t0 = gxRadarNow();
+		GX_FLUSH_SHROUD_LOCK();
+		if( gxRadarCells >= 200 )
+			fprintf( stderr, "[GXRADAR] f=%u since the last update: %d cells repainted, %d with their own lock, %.2f ms, unlock %.2f ms\n", TheGameLogic->getFrame(), gxRadarCells, gxRadarSlow, gxRadarMs, gxRadarNow() - t0 );
+		gxRadarCells = gxRadarSlow = 0; gxRadarMs = 0;
+	}
 
 	// extend base class
 	Radar::update();
@@ -1490,6 +1502,7 @@ void W3DRadar::setShroudLevel(Int shroudX, Int shroudY, CellShroudStatus setting
 	else
 		alpha = 0;
 
+	GxRadarSum gxRadarSum;
 	static const Bool s_gxBatch = gxLooksSetting( "RadarShroudBatch", 1 ) != 0;
 	if( s_gxBatch && m_shroudSurface == nullptr && m_shroudTexture != nullptr )
 	{
@@ -1507,6 +1520,7 @@ void W3DRadar::setShroudLevel(Int shroudX, Int shroudY, CellShroudStatus setting
 	if (m_shroudSurface == nullptr)
 	{
 		// This is expensive.
+		++gxRadarSlow;
 		SurfaceClass* surface = m_shroudTexture->Get_Surface_Level();
 		DEBUG_ASSERTCRASH( surface, ("W3DRadar: Can't get surface for Shroud texture") );
 		SurfaceClass::SurfaceDescription surfaceDesc;

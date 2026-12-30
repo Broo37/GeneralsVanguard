@@ -777,6 +777,9 @@ public:
  * The Pathfinding engine itself.
  */
 // GeneralsX: The pathfind queue's save block, CHUNK_GXPathfindQueue (AIPathfind.cpp; GameState::init).
+/// GeneralsX: does every vehicle of an attacking group look for its own firing spot (GXHud.ini "GroupsAllFire")?
+Bool gxGroupsAllFire( const Object *obj );
+
 extern Snapshot *TheGXPathfindQueueState;
 
 class Pathfinder : PathfindServicesInterface, public Snapshot

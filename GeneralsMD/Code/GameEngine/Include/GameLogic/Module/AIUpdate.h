@@ -787,6 +787,8 @@ private:
 	ObjectID		m_gxBlockedBy;							///< GeneralsX: last unit that blocked us; read only with a blocked count over 1 s
 	UnsignedInt	m_gxBlockedByFrame;					///< GeneralsX: frame of that record (a ring link must be current)
 	UnsignedInt	m_gxRotBlockedSince;				///< GeneralsX: first frame of the current unbroken run of blocked-and-turning frames
+	Coord3D				m_gxStuckAt;										///< GeneralsX: where this vehicle was stuck on its way to a firing spot (not saved)
+	UnsignedInt		m_gxStuckSince;									///< GeneralsX: frame it got stuck there, 0 = not stuck (not saved)
 	UnsignedInt	m_gxRotBlockedLast;					///< GeneralsX: last frame of that run (gxRotationStalled)
 	Real				m_gxRotMinTurnRate;				///< GeneralsX: the slowest turn rate this unit had on any frame of that run (rads/frame)
 	Real				m_curMaxBlockedSpeed;				///< Max speed we can have and not run into blocking things.

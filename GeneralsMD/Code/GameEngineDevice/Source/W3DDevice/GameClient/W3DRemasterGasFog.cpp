@@ -176,7 +176,9 @@ namespace
 				rgb[2] = c.blue;
 			}
 		}
-		ZHRGas::fogColour(gas.kind, rgb[0], rgb[1], rgb[2], f.colour);
+		float tint[3];
+		ZHRGas::pictureTint(sys->getParticleTypeName().str(), tint);
+		ZHRGas::fogColour(gas.kind, rgb[0] * tint[0], rgb[1] * tint[1], rgb[2] * tint[2], f.colour, f.role);
 		f.firstFrame = f.lastNewFrame = now;
 		f.maxSystemId = (unsigned int)sys->getSystemID();
 		f.seed = seed;
@@ -196,7 +198,7 @@ namespace
 		c.height = ZHRGas::fogHeight(f.drawRadius, f.role);
 		c.opacity = strength * look.opacity;
 		c.density = look.density;
-		c.noiseScale = ZHRGas::noiseScale(f.drawRadius);
+		c.noiseScale = ZHRGas::noiseScale(f.drawRadius, f.role);
 		c.churn = 1.0f;
 		c.shadow = 0.2f;
 		c.seed = (float)(f.seed % 1000u);

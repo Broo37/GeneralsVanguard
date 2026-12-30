@@ -132,11 +132,11 @@ namespace ZHRGas
 
 	inline float clamp01(float v) { return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }
 
-	/// The billows' size: never larger than a large field's, so a bomb's field is not one flat sheet
-	inline float noiseScale(float radius)
+	/// The billows' size: never larger than a large field's, so a bomb's field is not one flat sheet; a drifting cloud's a bit more
+	inline float noiseScale(float radius, int role = ROLE_FIELD)
 	{
-		const float n = radius * 0.22f + 6.0f;
-		return n > 36.8f ? 36.8f : n;
+		const float n = radius * 0.22f + 6.0f, most = role == ROLE_CLOUD ? 50.0f : 36.8f;
+		return n > most ? most : n;
 	}
 
 	/// Is a field system at (x, y) with this radius the same field as one already followed?
@@ -213,12 +213,22 @@ namespace ZHRGas
 		return 1.0f - 0.6f * t;
 	}
 
+	/// The game multiplies the colour key with the particle's picture. Puddles and smoke are grey; these pictures of Chaos have a
+	/// colour of their own (their average, the strongest part = 1): its magenta clouds are seen purple
+	inline void pictureTint(const char* picture, float out[3])
+	{
+		static const float gas[3] = { 0.28f, 1.0f, 0.61f }, omega[3] = { 1.0f, 0.44f, 0.22f }, viral[3] = { 1.0f, 0.21f, 0.21f };
+		const float* tint = containsNoCase(picture, "EXViralGas01") ? gas : (containsNoCase(picture, "EXAnthrxOmga") ? omega
+			: (containsNoCase(picture, "EXViral2") ? viral : 0));
+		for (int k = 0; k < 3; ++k)
+			out[k] = tint ? tint[k] : 1.0f;
+	}
+
 	/// The fog's colour from the system's brightest colour key: the game's own hue, a little calmer, never too dark to read
-	inline void fogColour(int kind, float r, float g, float b, float out[3])
+	inline void fogColour(int kind, float r, float g, float b, float out[3], int role = ROLE_FIELD)
 	{
 		float top = r > g ? (r > b ? r : b) : (g > b ? g : b);
-		const float low = r < g ? (r < b ? r : b) : (g < b ? g : b);
-		if (top < 0.05f || (kind == KIND_VIRAL && top - low < 0.15f * top))	// no usable colour key (white: the colour is in the picture)
+		if (top < 0.05f)	// no usable colour key
 		{
 			static const float own[KIND_COUNT][3] = { { 0, 0, 0 }, { 0.18f, 0.79f, 0.26f }, { 0.34f, 0.38f, 0.82f }, { 0.50f, 0.22f, 0.85f }, { 0.85f, 0.20f, 0.25f } };
 			const int k = kind > KIND_NONE && kind < KIND_COUNT ? kind : (int)KIND_TOXIN;
@@ -232,7 +242,7 @@ namespace ZHRGas
 		g += (grey - g) * toGrey;
 		b += (grey - b) * toGrey;
 		top = r > g ? (r > b ? r : b) : (g > b ? g : b);
-		const float k = top > 0.0f ? 0.85f / top : 1.0f;
+		const float k = top > 0.0f ? (role == ROLE_CLOUD ? 0.6f : 0.85f) / top : 1.0f;	// the classic clouds are deep, puddles glow
 		out[0] = clamp01(r * k);
 		out[1] = clamp01(g * k);
 		out[2] = clamp01(b * k);

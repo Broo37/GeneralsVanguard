@@ -72,7 +72,11 @@ float profile(vec3 q, vec4 n)
 vec3 noisePoint(vec3 p)
 {
 	const float t = u.camPos.w * u.clouds[iCloud].c3.w;
-	return (p + u.clouds[iCloud].c6.xyz) * (u.clouds[iCloud].c2.w * 0.25) + vec3(0.011, -0.007, -0.017) * t;
+	// the noise repeats every few billows: turned and gently bent, so a bomb's wide cloud shows no rows
+	vec3 n = (p + u.clouds[iCloud].c6.xyz) * (u.clouds[iCloud].c2.w * 0.25);
+	n.xy = vec2(0.829 * n.x - 0.559 * n.y, 0.559 * n.x + 0.829 * n.y);
+	n.xy += 0.24 * sin(n.yx * vec2(2.3, 1.9));
+	return n + vec3(0.011, -0.007, -0.017) * t;
 }
 
 vec3 onGround(vec3 p)

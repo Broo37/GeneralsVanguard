@@ -79,6 +79,42 @@ GX_HOOK_STATS_DEFINE(gxFaceFrontHook, "face_front");
 #include "GameNetwork/GameInfo.h"
 #include "Lib/trig.h"	// GeneralsX: deterministic Sin/Cos - see WWMath/gamemath.h
 
+// PROBE, never merge: where an AI player's step goes.
+#include <chrono>
+#include <cstdio>
+static double gxProbeNow() { return std::chrono::duration<double, std::milli>( std::chrono::steady_clock::now().time_since_epoch() ).count(); }
+static int gxFdCalls = 0, gxPlaceCalls = 0;
+static double gxFdMs = 0, gxQdMs = 0;
+struct GxSum
+{
+	double *m_into; double m_start;
+	GxSum( double *into ) : m_into( into ), m_start( gxProbeNow() ) {}
+	~GxSum() { *m_into += gxProbeNow() - m_start; }
+};
+struct GxBase
+{
+	double m_start;
+	GxBase() : m_start( gxProbeNow() ) { gxFdCalls = gxPlaceCalls = 0; gxFdMs = gxQdMs = 0; }
+	~GxBase()
+	{
+		const double ms = gxProbeNow() - m_start;
+		if( ms >= 0.3 )
+			fprintf( stderr, "[GXAIB] f=%u baseList %.2f ms: %d place calls, %d dozer searches %.2f ms, of that factory search %.2f ms\n",
+				TheGameLogic->getFrame(), ms, gxPlaceCalls, gxFdCalls, gxFdMs, gxQdMs );
+	}
+};
+struct GxProbe
+{
+	const char *m_what; const char *m_name; double m_start; double m_floor;
+	GxProbe( const char *what, const char *name, double floor ) : m_what( what ), m_name( name ), m_start( gxProbeNow() ), m_floor( floor ) {}
+	~GxProbe()
+	{
+		const double ms = gxProbeNow() - m_start;
+		if( ms >= m_floor )
+			fprintf( stderr, "[GXAIB] f=%u %s %s %.2f ms\n", TheGameLogic->getFrame(), m_what, m_name, ms );
+	}
+};
+
 // GeneralsX: The AI tests a structure spot as standing ON THE GROUND. Its spot searches move a
 // candidate in x and y only, keeping the height of the spot they started from (the build-list spot, the warehouse, the base
 // centre), and isLocationLegalToBuild sees an object only when the two boxes overlap in height too
@@ -838,6 +874,8 @@ Object *AIPlayer::buildStructureNow(const ThingTemplate *bldgPlan, BuildListInfo
 // ------------------------------------------------------------------------------------------------
 Object *AIPlayer::buildStructureWithDozer(const ThingTemplate *bldgPlan, BuildListInfo *info)
 {
+	GxProbe gxProbe( "place", bldgPlan->getName().str(), 0.2 );
+	++gxPlaceCalls;
 	// GeneralsX: A player without a usable dozer has none for the next build-list entry of the same pass either: findDozer
 	// answers the same for every spot (the spot only picks the closest), and its queueDozer queues one dozer at most. Retail
 	// asked again for every missing entry - a walk over all objects, then over every thing template for a factory - which
@@ -1145,6 +1183,7 @@ Object *AIPlayer::buildStructureWithDozer(const ThingTemplate *bldgPlan, BuildLi
 // ------------------------------------------------------------------------------------------------
 void AIPlayer::processBaseBuilding()
 {
+	GxBase gxBase;
 	//
 	// Refresh base buildings. Scan through list, if a building is missing,
 	// rebuild it, unless it's rebuild count is zero.
@@ -4777,17 +4816,21 @@ void AIPlayer::update()
 {
 	//USE_PERF_TIMER(AIPlayer_update)
 
-	doBaseBuilding();		// See if it's time to build another building.
-
-	checkReadyTeams(); // See if any teams are ready to start.
-
-	checkQueuedTeams(); // See if any teams are complete.
-
-	doTeamBuilding(); // See if it's time to start another team.
-
-	doUpgradesAndSkills(); // See if it's time to build an upgrade or buy a skill.
-
-	updateBridgeRepair(); // Handle any bridge repairs.
+	const double t0 = gxProbeNow();
+	doBaseBuilding();
+	const double t1 = gxProbeNow();
+	checkReadyTeams();
+	const double t2 = gxProbeNow();
+	checkQueuedTeams();
+	const double t3 = gxProbeNow();
+	doTeamBuilding();
+	const double t4 = gxProbeNow();
+	doUpgradesAndSkills();
+	const double t5 = gxProbeNow();
+	updateBridgeRepair();
+	const double t6 = gxProbeNow();
+	if( t6 - t0 >= 1.0 )
+		fprintf( stderr, "[GXAIB] f=%u player %d jobs: base %.2f ready %.2f queued %.2f teams %.2f upgrades %.2f bridge %.2f ms\n", TheGameLogic->getFrame(), (Int)m_player->getPlayerIndex(), t1 - t0, t2 - t1, t3 - t2, t4 - t3, t5 - t4, t6 - t5 );
 
 }
 
@@ -4916,6 +4959,7 @@ Bool AIPlayer::dozerInQueue()
  */
 void AIPlayer::queueDozer()
 {
+	GxSum gxSum( &gxQdMs );
 
 	if (dozerInQueue()) return;
 	// Find a factory that can build a dozer.
@@ -4975,6 +5019,7 @@ enum GameDifficulty AIPlayer::getAIDifficulty() const
  */
 Object * AIPlayer::findDozer( const Coord3D *pos )
 {
+	GxSum gxSum( &gxFdMs ); ++gxFdCalls;
 	// Add any factories placed to the build list.
 	Object *obj;
 	Object *dozer = nullptr;

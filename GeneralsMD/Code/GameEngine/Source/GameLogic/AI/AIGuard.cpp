@@ -62,7 +62,6 @@
 #include "GameClient/GXBattlefieldLooks.h"	// gxLooksSetting
 
 const Real CLOSE_ENOUGH = (25.0f);
-#define ESC(what) do { const Object *o_ = getMachineOwner(); if (o_->getControllingPlayer() && o_->getControllingPlayer()->getPlayerType() == PLAYER_HUMAN && getGuardMachine()->findTargetToGuardByID()) fprintf( stderr, "[ESC] %u %d %s\n", TheGameLogic->getFrame(), (Int)o_->getID(), what ); } while (0)
 
 
 static Bool hasAttackedMeAndICanReturnFire( State *thisState, void* /*userData*/ )
@@ -473,7 +472,6 @@ AIGuardInnerState::~AIGuardInnerState()
 //--------------------------------------------------------------------------------------
 StateReturnType AIGuardInnerState::onEnter()
 {
-	ESC("Inner");
 	// See if we try to enter the target
 	if (getMachineOwner()->getTemplate()->isEnterGuard())
 	{
@@ -614,7 +612,6 @@ AIGuardOuterState::~AIGuardOuterState()
 //--------------------------------------------------------------------------------------
 StateReturnType AIGuardOuterState::onEnter()
 {
-	ESC("Outer");
 	if (getGuardMachine()->getGuardMode() == GUARDMODE_GUARD_WITHOUT_PURSUIT)
 	{
 		// "patrol" mode does not follow targets outside the guard area.
@@ -772,7 +769,6 @@ Bool AIGuardReturnState::gxEscortSpot( Object *guarded )
 //--------------------------------------------------------------------------------------
 StateReturnType AIGuardReturnState::onEnter()
 {
-	ESC("Return");
 	UnsignedInt now = TheGameLogic->getFrame();
 	m_nextReturnScanTime = now + GameLogicRandomValue(0, TheAI->getAiData()->m_guardEnemyReturnScanRate);
 
@@ -825,27 +821,15 @@ StateReturnType AIGuardReturnState::update()
 		if (ai && GXEscort::moving( speed * LOGICFRAMES_PER_SECOND ))
 		{
 			const Bool beside = gxEscortSpot( guarded );
-			static const Int s_try = gxLooksSetting( "EscortTry", 0 );
-			setAdjustsDestination( (s_try & 1) == 0 );
-			if (ai->isDoingGroundMovement() && (s_try & 1) == 0)
+			if (ai->isDoingGroundMovement())
 			{
 				TheAI->pathfinder()->adjustDestination( getMachineOwner(), ai->getLocomotorSet(), &m_goalPosition );
 			}
-			fprintf( stderr, "[ESC] %u %d spot %.0f %.0f from %.0f %.0f beside %d speed %.0f waiting %d blocked %d path %d\n", now, (Int)getMachineOwner()->getID(),
-				m_goalPosition.x, m_goalPosition.y, getMachineOwner()->getPosition()->x, getMachineOwner()->getPosition()->y, beside ? 1 : 0,
-				getMachineOwner()->getPhysics()->getForwardSpeed2D() * LOGICFRAMES_PER_SECOND, ai->isWaitingForPath() ? 1 : 0, (Int)ai->getNumFramesBlocked(), ai->getPath() ? 1 : 0 );
 			ai->setDesiredSpeed( beside ? speed : FAST_AS_POSSIBLE );
 		}
 		else if (ai)
 		{
 			ai->setDesiredSpeed( FAST_AS_POSSIBLE );	// it stands: finish the move
-			if (!getAdjustsDestination())		// the last spot is a real one
-			{
-				setAdjustsDestination( true );
-				gxEscortSpot( guarded );
-				if (ai->isDoingGroundMovement())
-					TheAI->pathfinder()->adjustDestination( getMachineOwner(), ai->getLocomotorSet(), &m_goalPosition );
-			}
 		}
 	}
 
@@ -896,7 +880,6 @@ void AIGuardIdleState::loadPostProcess()
 //--------------------------------------------------------------------------------------
 StateReturnType AIGuardIdleState::onEnter()
 {
-	ESC("Idle");
 	// first time thru, use a random amount so that everyone doesn't scan on the same frame,
 	// to avoid "spikes".
 	UnsignedInt now = TheGameLogic->getFrame();
@@ -1013,7 +996,6 @@ AIGuardAttackAggressorState::~AIGuardAttackAggressorState()
 //-------------------------------------------------------------------------------------------------
 StateReturnType AIGuardAttackAggressorState::onEnter()
 {
-	ESC("AttackAggressor");
 	Object *obj = getMachineOwner();
 	ObjectID nemID = INVALID_ID;
 

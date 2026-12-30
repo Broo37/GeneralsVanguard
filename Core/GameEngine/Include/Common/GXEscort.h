@@ -27,8 +27,8 @@ struct Spot
 };
 
 const float ROOM = 25.0f;			// free ground kept between the two, over their own sizes
-const float REACH = 90.0f;			// how far from the guarded unit a guard still counts as beside it, over their own sizes
-const float SLACK = 40.0f;			// further than that behind: as fast as it can
+const float REACH = 45.0f;			// how far from the guarded unit a guard still counts as beside it, over their own sizes
+const float SLACK = 10.0f;			// further than that behind: as fast as it can
 const float LEAD_SECONDS = 1.5f;	// aim this far ahead, so that a guard never arrives while the guarded unit drives
 const float MOVING = 3.0f;			// units a second; slower than this is standing
 

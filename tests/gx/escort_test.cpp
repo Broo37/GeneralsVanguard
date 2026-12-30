@@ -54,16 +54,16 @@ int main()
 	CHECK( !escorts( true, true, false, true, true ) );	// a jet
 
 	// a standing unit: a guard beside it stays where it is, one far away comes to the near side, one too close makes room
-	Spot s = spot( 80.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 20.0f );
-	CHECK( near1( s.x, 80.0f ) && near1( s.y, 0.0f ) && s.beside );
+	Spot s = spot( 60.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 20.0f );
+	CHECK( near1( s.x, 60.0f ) && near1( s.y, 0.0f ) && s.beside );
 	s = spot( 0.0f, 500.0f, 0.0f, 0.0f, 0.0f, 0.0f, 20.0f );
 	CHECK( near1( s.x, 0.0f ) && near1( s.y, 20.0f + REACH ) && !s.beside );
 	s = spot( 10.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 20.0f );
 	CHECK( near1( s.x, 20.0f + ROOM ) && s.beside );
 
 	// a driving unit: the same side, a little ahead
-	s = spot( 0.0f, 80.0f, 0.0f, 0.0f, 40.0f, 0.0f, 20.0f );
-	CHECK( near1( s.x, 40.0f * LEAD_SECONDS ) && near1( s.y, 80.0f ) );
+	s = spot( 0.0f, 60.0f, 0.0f, 0.0f, 40.0f, 0.0f, 20.0f );
+	CHECK( near1( s.x, 40.0f * LEAD_SECONDS ) && near1( s.y, 60.0f ) );
 
 	// exactly on top of it: a real spot, to the side of the way it drives, also when it stands
 	s = spot( 0.0f, 0.0f, 0.0f, 0.0f, 40.0f, 0.0f, 20.0f );

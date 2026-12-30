@@ -1162,7 +1162,7 @@ void displayChallengeWinLoss( const Image *imageGeneral, const UnicodeString str
 		parent->winSetEnabledImage(0, TheMappedImageCollection->findImageByName("GeneralsChallengeWinLoss"));
 
 	// display the defeated enemy general
-	challengePortrait->winSetEnabledImage(0, imageGeneral);
+	challengePortrait->winSetEnabledImage(0, gxPortraitFor( imageGeneral, GX_PORTRAIT_SCORE, challengePortrait, FALSE ));	// GeneralsX: the user's portraits keep their shape
 	GadgetStaticTextSetText(challengeWinLossText, strHeader);
 	GadgetStaticTextSetText(challengeRemarks, strRemarks);
 }

@@ -38,6 +38,7 @@
 
 struct FieldParse;
 class INI;
+class GameWindow;
 
 //-------------------------------------------------------------------------------------------------
 /** Image status bits.  Keep in sync with imageStatusNames[] */
@@ -160,7 +161,7 @@ public:
 
 protected:
 	void gxKeepOriginals( Int textureSize );
-	void gxLogoLook();		///< GeneralsX: the faction logos, generals' icons and generals' medals a launcher put in the user's Textures folder (GXHud.ini PlayerLogoLook, PlayerGeneralLook, PlayerMedalLook)
+	void gxLogoLook();		///< GeneralsX: the faction logos, generals' icons, medals and portraits a launcher put in the user's Textures folder (GXHud.ini PlayerLogoLook, PlayerGeneralLook, PlayerMedalLook, PlayerPortraitLook)
 	struct GxUserImage { const char *image; const char *file; Int side; Int edge; };		///< a mapped image, the user's TGA for it, its texture side, the empty edge around the picture
 	Int gxUserImages( const GxUserImage *list, size_t count );		///< points the images at the user's files that exist; returns how many
 
@@ -204,3 +205,20 @@ inline UnsignedInt Image::getStatus() const { return m_status; }
 
 // EXTERNALS //////////////////////////////////////////////////////////////////////////////////////
 extern ImageCollection *TheMappedImageCollection;  ///< mapped images
+
+/// GeneralsX: the windows that show a general's portrait. Each keeps its own image, so the two sides of the versus screen can
+/// show the same general.
+enum GxPortraitPlace CPP_11(: Int)
+{
+	GX_PORTRAIT_LOADING,		///< the match loading screen
+	GX_PORTRAIT_LEFT,				///< the Challenge versus screen, the player's general
+	GX_PORTRAIT_RIGHT,			///< and the other general
+	GX_PORTRAIT_MENU,				///< the Challenge menu
+	GX_PORTRAIT_SCORE,			///< the Challenge win and loss screen
+	GX_PORTRAIT_PLACES
+};
+/// GeneralsX: is this a portrait from the user's Textures folder (GXHud.ini PlayerPortraitLook)?
+extern Bool gxIsUserPortrait( const Image *image );
+/// GeneralsX: the image to put in the window for a general's portrait. One from the user's folder keeps its shape in any
+/// window (GXPortrait.h); the game's own comes back as it is and fills the window as ever.
+extern const Image *gxPortraitFor( const Image *image, GxPortraitPlace place, GameWindow *win, Bool turned );

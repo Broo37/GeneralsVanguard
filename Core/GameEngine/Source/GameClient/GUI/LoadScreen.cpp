@@ -1107,10 +1107,28 @@ void ChallengeLoadScreen::activatePieces( Int frame, const GeneralPersona *gener
 			break;
 		case FRAME_PORTRAITS_START:
 
-			m_wndVideoManager->playMovie( m_portraitMovieLeft, generalPlayer->getPortraitMovieLeftName(), WINDOW_PLAY_MOVIE_SHOW_LAST_FRAME);
-			m_wndVideoManager->playMovie( m_portraitMovieRight, generalOpponent->getPortraitMovieRightName(), WINDOW_PLAY_MOVIE_SHOW_LAST_FRAME);
-			m_portraitMovieLeft->winHide(FALSE);
-			m_portraitMovieRight->winHide(FALSE);
+			// GeneralsX: a portrait from the user's folder (GXHud.ini PlayerPortraitLook) stands still where the movie ends, the
+			// right one turned around as in the movies, so the two generals face each other
+			if (gxIsUserPortrait( generalPlayer->getBioPortraitLarge() ) && m_portraitLeft)
+			{
+				m_portraitLeft->winSetEnabledImage( 0, gxPortraitFor( generalPlayer->getBioPortraitLarge(), GX_PORTRAIT_LEFT, m_portraitLeft, FALSE ) );
+				m_portraitLeft->winHide(FALSE);
+			}
+			else
+			{
+				m_wndVideoManager->playMovie( m_portraitMovieLeft, generalPlayer->getPortraitMovieLeftName(), WINDOW_PLAY_MOVIE_SHOW_LAST_FRAME);
+				m_portraitMovieLeft->winHide(FALSE);
+			}
+			if (gxIsUserPortrait( generalOpponent->getBioPortraitLarge() ) && m_portraitRight)
+			{
+				m_portraitRight->winSetEnabledImage( 0, gxPortraitFor( generalOpponent->getBioPortraitLarge(), GX_PORTRAIT_RIGHT, m_portraitRight, TRUE ) );
+				m_portraitRight->winHide(FALSE);
+			}
+			else
+			{
+				m_wndVideoManager->playMovie( m_portraitMovieRight, generalOpponent->getPortraitMovieRightName(), WINDOW_PLAY_MOVIE_SHOW_LAST_FRAME);
+				m_portraitMovieRight->winHide(FALSE);
+			}
 
 			TheAudio->addAudioEvent( &eventLeftGeneral );
 
@@ -1200,8 +1218,8 @@ void ChallengeLoadScreen::activatePiecesMinSpec(const GeneralPersona *generalPla
 //	GadgetStaticTextSetText( m_bioAgeEntryRight, TheGameText->fetch(generalOpponent->getBioDOB()) );
 	GadgetStaticTextSetText( m_bioBirthplaceEntryRight, TheGameText->fetch(generalOpponent->getBioRank()) );
 	GadgetStaticTextSetText( m_bioStrategyEntryRight, TheGameText->fetch(generalOpponent->getBioStrategy()) );
-	m_portraitLeft->winSetEnabledImage(0, generalPlayer->getBioPortraitLarge() );
-	m_portraitRight->winSetEnabledImage(0, generalOpponent->getBioPortraitLarge() );
+	m_portraitLeft->winSetEnabledImage(0, gxPortraitFor( generalPlayer->getBioPortraitLarge(), GX_PORTRAIT_LEFT, m_portraitLeft, FALSE ) );	// GeneralsX: the user's portraits keep their shape
+	m_portraitRight->winSetEnabledImage(0, gxPortraitFor( generalOpponent->getBioPortraitLarge(), GX_PORTRAIT_RIGHT, m_portraitRight, TRUE ) );
 	m_portraitLeft->winHide(FALSE);
 	m_portraitRight->winHide(FALSE);
 	m_overlayReticleCircleAlphaOuter->winHide(FALSE);
@@ -1666,7 +1684,7 @@ void MultiPlayerLoadScreen::init( GameInfo *game )
 	}
 	m_portraitLocalGeneral = TheWindowManager->winGetWindowFromId( m_loadScreen,TheNameKeyGenerator->nameToKey( "MultiplayerLoadScreen.wnd:LocalGeneralPortrait"));
 	if( m_portraitLocalGeneral != nullptr )	// GeneralsX: a mod's or the base game's layout may not have it
-		m_portraitLocalGeneral->winSetEnabledImage( 0, portrait);
+		m_portraitLocalGeneral->winSetEnabledImage( 0, gxPortraitFor( portrait, GX_PORTRAIT_LOADING, m_portraitLocalGeneral, FALSE ) );
 	m_featuresLocalGeneral = TheWindowManager->winGetWindowFromId( m_loadScreen,TheNameKeyGenerator->nameToKey( "MultiplayerLoadScreen.wnd:LocalGeneralFeatures"));
 	AsciiString features = pt->getGeneralFeatures();
 	GadgetStaticTextSetText( m_featuresLocalGeneral, TheGameText->fetch( features.isEmpty() ? "GUI:PlayerObserver" : pt->getGeneralFeatures() ) );
@@ -2030,7 +2048,7 @@ GameSlot *lSlot = game->getSlot(game->getLocalSlotNum());
 	}
 	m_portraitLocalGeneral = TheWindowManager->winGetWindowFromId( m_loadScreen,TheNameKeyGenerator->nameToKey( "GameSpyLoadScreen.wnd:LocalGeneralPortrait"));
 	if( m_portraitLocalGeneral != nullptr )	// GeneralsX: a mod's or the base game's layout may not have it
-		m_portraitLocalGeneral->winSetEnabledImage( 0, portrait);
+		m_portraitLocalGeneral->winSetEnabledImage( 0, gxPortraitFor( portrait, GX_PORTRAIT_LOADING, m_portraitLocalGeneral, FALSE ) );
 	m_featuresLocalGeneral = TheWindowManager->winGetWindowFromId( m_loadScreen,TheNameKeyGenerator->nameToKey( "GameSpyLoadScreen.wnd:LocalGeneralFeatures"));
 	AsciiString features = pt->getGeneralFeatures();
 	GadgetStaticTextSetText( m_featuresLocalGeneral, TheGameText->fetch( features.isEmpty() ? "GUI:PlayerObserver" : pt->getGeneralFeatures() ) );

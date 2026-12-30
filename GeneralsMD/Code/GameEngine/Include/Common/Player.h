@@ -727,6 +727,9 @@ public:
 	/// returns TRUE if the player gained/lost levels as a result.
 	Bool addSkillPoints(Int delta);
 
+	/// GeneralsX: addSkillPoints for points that were earned (a kill, a special ability): PromotionSpeed counts for them.
+	Bool gxAddEarnedSkillPoints(Int points);
+
 	/// returns TRUE if the player gained/lost levels as a result.
 	Bool addSkillPointsForKill(const Object* killer, const Object* victim);
 

@@ -59,6 +59,7 @@
 #include "Common/PlayerList.h"
 #include "Common/PlayerTemplate.h"
 #include "Common/GXProRules.h"	// GeneralsX: Pro Rules
+#include "Common/GXPromotionSpeed.h"
 #include "Common/ProductionPrerequisite.h"
 #include "Common/Radar.h"
 #include "Common/ResourceGatheringManager.h"
@@ -77,6 +78,7 @@
 #include "GameClient/Eva.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/GameText.h"
+#include "GameClient/GXBattlefieldLooks.h"	// gxLooksSetting
 
 #include "GameLogic/AI.h"
 #include "GameLogic/AIPathfind.h"
@@ -2707,6 +2709,22 @@ Bool Player::addSkillPoints(Int delta)
 }
 
 //=============================================================================
+// GeneralsX: a person's earned points go through GXHud.ini PromotionSpeed (Common/GXPromotionSpeed.h).
+Bool Player::gxAddEarnedSkillPoints(Int points)
+{
+	static const Int s_speed = GXPromotionSpeed::percent( gxLooksSetting( "PromotionSpeed", GXPromotionSpeed::NORMAL ) );
+	static Bool s_told = FALSE;
+	if (!s_told)
+	{
+		s_told = TRUE;
+		fprintf( stderr, "[GXPROMO] promotion speed %d percent\n", s_speed );
+	}
+	if (GXPromotionSpeed::counts( getPlayerType() == PLAYER_HUMAN, TheGameLogic->isInMultiplayerGame() ))
+		points = GXPromotionSpeed::scaled( points, s_speed );
+	return addSkillPoints( points );
+}
+
+//=============================================================================
 /// returns TRUE if the player gained/lost levels as a result.
 Bool Player::addSkillPointsForKill(const Object* killer, const Object* victim)
 {
@@ -2720,7 +2738,7 @@ Bool Player::addSkillPointsForKill(const Object* killer, const Object* victim)
 	Int victimLevel = victim->getVeterancyLevel();
 	Int skillValue = victim->getTemplate()->getSkillPointValue(victimLevel);
 
-	return addSkillPoints(skillValue);
+	return gxAddEarnedSkillPoints(skillValue);
 }
 
 //=============================================================================

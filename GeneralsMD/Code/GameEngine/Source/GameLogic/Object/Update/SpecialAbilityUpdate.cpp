@@ -1289,7 +1289,7 @@ void SpecialAbilityUpdate::triggerAbilityEffect()
     Player *player = object->getControllingPlayer();
     if( player )
     {
-      player->addSkillPoints( skillPoints );
+      player->gxAddEarnedSkillPoints( skillPoints );
     }
   }
 

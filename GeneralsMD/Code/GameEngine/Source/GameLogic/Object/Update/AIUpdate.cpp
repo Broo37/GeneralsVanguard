@@ -244,6 +244,8 @@ AIUpdateInterface::AIUpdateInterface( Thing *thing, const ModuleData* moduleData
 	m_gxRotBlockedSince = 0;
 	m_gxStuckAt.zero();
 	m_gxStuckSince = 0;
+	m_gxStuckLast = 0;
+	m_gxStuckTimes = 0;
 	m_gxRotBlockedLast = 0;
 	m_gxRotMinTurnRate = 0.0f;
 	m_curMaxBlockedSpeed = 0;
@@ -2445,22 +2447,27 @@ Bool AIUpdateInterface::computeAttackPath( PathfindServicesInterface *pathServic
 		}
 		TheAI->pathfinder()->setIgnoreObstacleID( INVALID_ID );
 
-		// GeneralsX: a vehicle that has a free firing spot and still stands wedged between its own side after a second and a half
-		// passes through them for two seconds, the way the game already lets a unit out that was told to move aside.
+		// GeneralsX: a vehicle that has a free firing spot and still stands wedged between its own side after a second and a half,
+		// or that drives from one jam into the next (the third within ten seconds of each other), passes through them for two
+		// seconds, the way the game already lets a unit out that was told to move aside.
 		if (m_isBlockedAndStuck && m_path && gxGroupsAllFire( getObject() ))
 		{
 			const Coord3D *at = getObject()->getPosition();
 			const UnsignedInt now = TheGameLogic->getFrame();
-			if (m_gxStuckSince == 0 || sqr(at->x - m_gxStuckAt.x) + sqr(at->y - m_gxStuckAt.y) > sqr(PATHFIND_CELL_SIZE_F * 0.5f))
+			const Bool newPlace = m_gxStuckSince == 0 || sqr(at->x - m_gxStuckAt.x) + sqr(at->y - m_gxStuckAt.y) > sqr(PATHFIND_CELL_SIZE_F * 0.5f);
+			if (newPlace)
 			{
 				m_gxStuckAt = *at;
 				m_gxStuckSince = now;
+				m_gxStuckTimes = now - m_gxStuckLast < (UnsignedInt)(10 * LOGICFRAMES_PER_SECOND) ? m_gxStuckTimes + 1 : 1;
 			}
-			else if (now - m_gxStuckSince > (UnsignedInt)(LOGICFRAMES_PER_SECOND + LOGICFRAMES_PER_SECOND / 2)
+			m_gxStuckLast = now;
+			if ((m_gxStuckTimes >= 3 || now - m_gxStuckSince > (UnsignedInt)(LOGICFRAMES_PER_SECOND + LOGICFRAMES_PER_SECOND / 2))
 				&& weapon->isGoalPosWithinAttackRange( getObject(), m_path->getLastNode()->getPosition(), victim, &localVictimPos ))
 			{
 				setIgnoreCollisionTime( 2 * LOGICFRAMES_PER_SECOND );
 				m_gxStuckSince = 0;
+				m_gxStuckTimes = 0;
 			}
 		}
 	}

@@ -33,6 +33,7 @@
 #include "Common/Debug.h"
 #include "Common/GlobalData.h"
 #include "GameClient/GXNoShroud.h"
+#include "GameClient/GXBattlefieldLooks.h"	// gxLooksSetting
 #include "Common/GameUtility.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
@@ -147,8 +148,22 @@ void W3DRadar::initializeTextureFormats()
 //-------------------------------------------------------------------------------------------------
 /** Delete resources used specifically in this W3D radar implementation */
 //-------------------------------------------------------------------------------------------------
+// GeneralsX: The shroud texture stays locked from the first cell a logic step repaints until the radar is next updated
+// or drawn (GXHud.ini RadarShroudBatch, 0 = retail). Retail locked and unlocked the texture once PER CELL outside
+// begin/endSetShroudLevel, and only the full refresh used those: a spy vision switching on repaints thousands of
+// cells in one step (Chaos's Stealth Palace: 25-35 ms every 2 minutes).
+static Bool s_gxLazyShroudLock = FALSE;
+// the flight recorder (GX_REC): cells repainted since the last radar update, and what that took
+#include "GameLogic/GXLogicProbe.h"
+#include <chrono>
+#include <cstdio>
+static Int s_gxRadarCells = 0, s_gxRadarOwnLock = 0;
+static double s_gxRadarMs = 0;
+static double gxRadarClockMs() { return std::chrono::duration<double, std::milli>( std::chrono::steady_clock::now().time_since_epoch() ).count(); }
+#define GX_FLUSH_SHROUD_LOCK() do { if( s_gxLazyShroudLock ) { s_gxLazyShroudLock = FALSE; endSetShroudLevel(); } } while( 0 )
 void W3DRadar::deleteResources()
 {
+	GX_FLUSH_SHROUD_LOCK();
 
 	//
 	// delete terrain resources used
@@ -1008,6 +1023,7 @@ void W3DRadar::init()
 //-------------------------------------------------------------------------------------------------
 void W3DRadar::reset()
 {
+	GX_FLUSH_SHROUD_LOCK();
 
 	// extending functionality, call base class
 	Radar::reset();
@@ -1040,7 +1056,11 @@ void W3DRadar::reset()
 //-------------------------------------------------------------------------------------------------
 void W3DRadar::update()
 {
-
+	GX_FLUSH_SHROUD_LOCK();
+	if( s_gxRadarCells >= 500 && s_gxRadarMs >= 2.0 )
+		fprintf( stderr, "[GXREC] f=%u radar fog: %d cells repainted, %d with their own lock, %.1f ms\n", TheGameLogic->getFrame(), s_gxRadarCells, s_gxRadarOwnLock, s_gxRadarMs );
+	s_gxRadarCells = s_gxRadarOwnLock = 0;
+	s_gxRadarMs = 0;
 	// extend base class
 	Radar::update();
 
@@ -1051,6 +1071,7 @@ void W3DRadar::update()
 //-------------------------------------------------------------------------------------------------
 void W3DRadar::newMap( TerrainLogic *terrain )
 {
+	GX_FLUSH_SHROUD_LOCK();
 
 	//
 	// extending functionality, call the base class ... this will cause a reset of the
@@ -1397,6 +1418,7 @@ void W3DRadar::buildBorderTexture( Int width, Int height )
 //-------------------------------------------------------------------------------------------------
 void W3DRadar::clearShroud()
 {
+	GX_FLUSH_SHROUD_LOCK();
 #if ENABLE_CONFIGURABLE_SHROUD
 	if (!gxShroudDrawn())
 		return;
@@ -1478,9 +1500,30 @@ void W3DRadar::setShroudLevel(Int shroudX, Int shroudY, CellShroudStatus setting
 	else
 		alpha = 0;
 
+	struct GxRadarTime
+	{
+		double m_start;
+		GxRadarTime() : m_start( GXLogicProbe::on() ? gxRadarClockMs() : 0 ) {}
+		~GxRadarTime() { if( GXLogicProbe::on() ) { ++s_gxRadarCells; s_gxRadarMs += gxRadarClockMs() - m_start; } }
+	} gxRadarTime;
+	static const Bool s_gxBatch = gxLooksSetting( "RadarShroudBatch", 1 ) != 0;
+	if( s_gxBatch && m_shroudSurface == nullptr && m_shroudTexture != nullptr )
+	{
+		beginSetShroudLevel();
+		if( m_shroudSurface != nullptr && m_shroudSurfaceBits != nullptr )
+		{
+			s_gxLazyShroudLock = TRUE;
+		}
+		else if( m_shroudSurface != nullptr )
+		{
+			endSetShroudLevel();	// the lock failed: the per-cell path below, as before
+		}
+	}
+
 	if (m_shroudSurface == nullptr)
 	{
 		// This is expensive.
+		++s_gxRadarOwnLock;
 		SurfaceClass* surface = m_shroudTexture->Get_Surface_Level();
 		DEBUG_ASSERTCRASH( surface, ("W3DRadar: Can't get surface for Shroud texture") );
 		SurfaceClass::SurfaceDescription surfaceDesc;
@@ -1523,6 +1566,11 @@ void W3DRadar::setShroudLevel(Int shroudX, Int shroudY, CellShroudStatus setting
 
 void W3DRadar::beginSetShroudLevel()
 {
+	if( s_gxLazyShroudLock )
+	{
+		s_gxLazyShroudLock = FALSE;	// already locked; the caller's endSetShroudLevel unlocks
+		return;
+	}
 	DEBUG_ASSERTCRASH( m_shroudSurface == nullptr, ("W3DRadar::beginSetShroudLevel: m_shroudSurface is expected null") );
 	m_shroudSurface = m_shroudTexture->Get_Surface_Level();
 	DEBUG_ASSERTCRASH( m_shroudSurface != nullptr, ("W3DRadar::beginSetShroudLevel: Can't get surface for Shroud texture") );
@@ -1560,6 +1608,7 @@ void W3DRadar::endSetShroudLevel()
 //-------------------------------------------------------------------------------------------------
 void W3DRadar::draw( Int pixelX, Int pixelY, Int width, Int height )
 {
+	GX_FLUSH_SHROUD_LOCK();
 	// if the local player does not have a radar then we can't draw anything
 	if( !rts::localPlayerHasRadar() )
 		return;

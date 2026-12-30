@@ -28,12 +28,11 @@ constexpr bool canSkip( const Now &n )
 
 }  // namespace GXSceneSkipRule
 
-class AsciiString;
 class GameMessageTranslator;
 
 extern Bool gxSceneSkipOn();																///< a scene is being skipped now
 extern void gxSceneSkipUpdate();														///< once per client update: ends the skip with its scene
 extern void gxSceneSkipReset();															///< the match is over
-extern void gxSceneSkipDraw( const AsciiString &fontName );	///< the words in the corner
+extern void gxSceneSkipDraw();															///< the words in the corner, over the black bars (W3DDisplay::draw)
 extern void gxSceneSkipFree();
 extern GameMessageTranslator *gxNewSceneSkipTranslator();

@@ -137,6 +137,7 @@ static void drawFramerateBar();
 
 #include "GameLogic/ScriptEngine.h"		// For TheScriptEngine - jkmcd
 #include "GameLogic/GameLogic.h"
+#include "GameClient/GXSceneSkip.h"		// GeneralsX: "Space: skip" over the letterbox
 #include "GameClient/GXReplayStrip.h"	// GeneralsX: passRenders, the replay fast mode's draws
 #include "GameClient/GXRenderSplit.h"	// GeneralsX: render-split step 6: light pulses from the tick
 #include "GameClient/SaveLoadFeedback.h"	// GeneralsX: TheGXCrashContextRefresh, the crash log names the device once it exists
@@ -3520,6 +3521,7 @@ AGAIN:
 
 				// render letter box before debug display so debug info isn't hidden
 				renderLetterBox(now);
+				gxSceneSkipDraw();	// GeneralsX: "Space: skip" on the bar
 
 				// display cinematicText over the black
 				if( m_cinematicText != AsciiString::TheEmptyString && m_cinematicTextDeadline != 0 && timeGetTime() < m_cinematicTextDeadline)

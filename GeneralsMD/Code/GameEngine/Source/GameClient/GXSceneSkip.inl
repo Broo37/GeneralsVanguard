@@ -116,13 +116,13 @@ void gxSceneSkipReset()
 	gxSceneSkipFree();
 }
 
-void gxSceneSkipDraw( const AsciiString &fontName )
+void gxSceneSkipDraw()
 {
 	if (!GXSceneSkip::canSkip() || TheFontLibrary == nullptr || TheDisplayStringManager == nullptr)
 		return;
 	const Int screenW = TheDisplay->getWidth(), screenH = TheDisplay->getHeight();
 	const Int points = screenH / 90 < 10 ? 10 : screenH / 90;
-	GameFont *font = TheFontLibrary->getFont( fontName, points, TRUE );
+	GameFont *font = TheFontLibrary->getFont( TheInGameUI->getMessageFont(), points, TRUE );
 	if (font == nullptr)
 		return;
 	if (GXSceneSkip::s_words == nullptr)

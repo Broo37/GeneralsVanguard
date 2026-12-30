@@ -1268,14 +1268,19 @@ void ChallengeLoadScreen::init( GameInfo *game )
 
 	// create the new background video stream
 	m_videoStream = TheVideoPlayer->open( mission->m_movieLabel );
-	if (m_videoStream == nullptr)
+	// GeneralsX: no movie (the 64-bit Windows build has no Bink player) left this whole screen empty. The user's portraits are
+	// pictures: with them it is shown without the movie, for as long as the map loads. Without them all is as before.
+	const Bool stills = m_videoStream == nullptr &&
+		( gxIsUserPortrait( generalPlayer->getBioPortraitLarge() ) || gxIsUserPortrait( generalOpponent->getBioPortraitLarge() ) );
+	if (m_videoStream == nullptr && !stills)
 	{
 		return;
 	}
 
 	// Create the new buffer
-	m_videoBuffer = TheDisplay->createVideoBuffer();
-	if (m_videoBuffer == nullptr || !m_videoBuffer->allocate(	m_videoStream->width(), m_videoStream->height() ))
+	if (!stills)
+		m_videoBuffer = TheDisplay->createVideoBuffer();
+	if (!stills && (m_videoBuffer == nullptr || !m_videoBuffer->allocate(	m_videoStream->width(), m_videoStream->height() )))
 	{
 		delete m_videoBuffer;
 		m_videoBuffer = nullptr;
@@ -1366,7 +1371,15 @@ void ChallengeLoadScreen::init( GameInfo *game )
 	m_wndVideoManager = NEW WindowVideoManager;
 	m_wndVideoManager->init();
 
-	if(TheGameLODManager && TheGameLODManager->didMemPass())
+	if (stills)
+	{
+		activatePiecesMinSpec( generalPlayer, generalOpponent );
+		if (const Image *versus = gxPortraitVersus())
+			m_overlayVs->winSetEnabledImage( 0, versus );
+		TheWindowManager->update();
+		TheDisplay->draw();
+	}
+	else if(TheGameLODManager && TheGameLODManager->didMemPass())
 	{
 		// TheSuperHackers @bugfix Originally this movie render loop stopped rendering when the game window was inactive.
 		// This either skipped the movie or caused decompression artifacts. Now the video just keeps playing until it done.

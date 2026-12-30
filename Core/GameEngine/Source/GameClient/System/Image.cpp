@@ -564,6 +564,30 @@ const Image *gxPortraitFor( const Image *image, GxPortraitPlace place, GameWindo
 	return shown;
 }
 
+const Image *gxPortraitVersus()
+{
+	static const char FILE_NAME[] = "GXPortrait_versus.tga";
+	static const Int SIDE = 512;
+	AsciiString path;
+	path.format( USER_TGA_DIR_PATH, TheGlobalData->getPath_UserData().str() );
+	path.concat( FILE_NAME );
+	if( !TheFileSystem->doesFileExist( path.str() ) )
+		return nullptr;
+	static Image *s_image = nullptr;
+	if( s_image == nullptr )
+	{
+		s_image = newInstance( Image );
+		Region2D uv = { { 0.0f, 0.0f }, { 1.0f, 1.0f } };
+		ICoord2D size = { SIDE, SIDE };
+		s_image->setFilename( FILE_NAME );
+		s_image->setTextureWidth( SIDE );
+		s_image->setTextureHeight( SIDE );
+		s_image->setImageSize( &size );
+		s_image->setUV( &uv );
+	}
+	return s_image;
+}
+
 /** An image swapped only while it still holds the definition this collection last gave it. A map's map.ini may redefine any
 	* MappedImage after start-up (INI.cpp: MappedImage is a map-rules block, and its leftover outlives the match), and that
 	* definition must survive as it does without the layer - not be put back to a start-up one. */

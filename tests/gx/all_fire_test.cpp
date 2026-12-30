@@ -23,8 +23,9 @@ int main()
 
 	// range 160, coming from the west
 	CHECK( !inTheFire( -160, 0, -400, 0, 160 ) );
-	CHECK( !inTheFire( -113, 0, -400, 0, 160 ) );
-	CHECK( inTheFire( -111, 0, -400, 0, 160 ) );
+	CHECK( !inTheFire( -129, 0, -400, 0, 160 ) );
+	CHECK( inTheFire( -127, 0, -400, 0, 160 ) );
+	CHECK( inTheFire( -106, 0, -400, 0, 150 ) );		// where a friend's fuel-air rockets destroyed a tank
 	CHECK( inTheFire( 0, 0, -400, 0, 160 ) );
 	CHECK( !inTheFire( 0, 150, -400, 0, 160 ) );		// to the side
 	CHECK( !inTheFire( 0, -150, -400, 0, 160 ) );

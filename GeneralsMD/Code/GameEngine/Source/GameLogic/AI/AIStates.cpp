@@ -2850,7 +2850,8 @@ StateReturnType AIAttackApproachTargetState::updateInternal()
 			{
 				viewBlocked = TheAI->pathfinder()->isAttackViewBlockedByObstacle(source, *source->getPosition(), victim, *victim->getPosition());
 			}
-			if (!viewBlocked)
+			// GeneralsX: a vehicle that is in range but on a friend's spot drives on to its own (AIUpdateInterface::gxWantsRoom).
+			if (!viewBlocked && !ai->gxWantsRoom())
 			{
 				return STATE_SUCCESS;
 			}
@@ -2880,7 +2881,8 @@ StateReturnType AIAttackApproachTargetState::updateInternal()
 			{
 				viewBlocked = TheAI->pathfinder()->isAttackViewBlockedByObstacle(source, *source->getPosition(), nullptr, m_goalPosition);
 			}
-			if (!viewBlocked)
+			// GeneralsX: a vehicle that is in range but on a friend's spot drives on to its own (AIUpdateInterface::gxWantsRoom).
+			if (!viewBlocked && !ai->gxWantsRoom())
 			{
 				return STATE_SUCCESS;
 			}

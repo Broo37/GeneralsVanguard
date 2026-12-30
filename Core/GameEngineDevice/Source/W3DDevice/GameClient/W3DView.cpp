@@ -2671,6 +2671,7 @@ static void everyFrame()
 		putMouse(TheDisplay->getWidth() / 2, TheDisplay->getHeight() / 2);		// in the corner it would scroll the map away
 	}
 	TheGameEngine->setIsActive(TRUE);		// the window is never in front
+	TheWritableGlobalData->m_breakTheMovie = FALSE;		// nothing is drawn until the main menu has cleared it, and -Map starts without the menu
 	if (s_tip) TheControlBar->showBuildTooltipLayout(s_tip);
 	const double now = std::chrono::duration<double>(std::chrono::steady_clock::now() - begun).count();
 	while (next < steps.size() && now >= steps[next].at)

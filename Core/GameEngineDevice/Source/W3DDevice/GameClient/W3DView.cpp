@@ -2402,8 +2402,8 @@ static void status()
 		const Object *o = TheGameLogic->findObjectByID(s_made[i]);
 		if (o == nullptr || o->isEffectivelyDead()) { fprintf(stderr, "[STEPS]   made %d: gone\n", (Int)i); continue; }
 		const AIUpdateInterface *ai = o->getAIUpdateInterface();
-		fprintf(stderr, "[STEPS]   made %d %s at %.0f %.0f idle %d moving %d\n", (Int)i, o->getTemplate()->getName().str(), o->getPosition()->x, o->getPosition()->y,
-			ai && ai->isIdle() ? 1 : 0, ai && ai->isMoving() ? 1 : 0);
+		fprintf(stderr, "[STEPS]   made %d %s at %.0f %.0f idle %d moving %d id %d state %d\n", (Int)i, o->getTemplate()->getName().str(), o->getPosition()->x, o->getPosition()->y,
+			ai && ai->isIdle() ? 1 : 0, ai && ai->isMoving() ? 1 : 0, (Int)s_made[i], ai ? (Int)const_cast<AIUpdateInterface *>(ai)->getCurrentStateID() : -1);
 	}
 }
 

@@ -2893,10 +2893,15 @@ StateReturnType AIAttackApproachTargetState::updateInternal()
 			&& ai->isDoingGroundMovement() && gxGroupsAllFire( source ))
 		{
 			++m_gxNewWays;
+			fprintf( stderr, "[AFD] f %u id %d new way %d\n", TheGameLogic->getFrame(), (Int)source->getID(), m_gxNewWays );
 			m_waitingForPath = false;
 			return STATE_CONTINUE;
 		}
+		const Bool gxWas = m_waitingForPath; const Bool gxHad = ai->getPath() != nullptr;
 		code = AIInternalMoveToState::update();
+		if (code != STATE_CONTINUE && gxGroupsAllFire( source ))
+			fprintf( stderr, "[AFD] f %u id %d approach returns %d ways %d waited %d hadpath %d path %d inrange %d at %.0f %.0f\n", TheGameLogic->getFrame(), (Int)source->getID(), (Int)code, m_gxNewWays,
+				gxWas ? 1 : 0, gxHad ? 1 : 0, ai->getPath() ? 1 : 0, weapon && weapon->isWithinAttackRange(source, getMachineGoalPosition()) ? 1 : 0, source->getPosition()->x, source->getPosition()->y );
 	}
 	return code;
 }
@@ -5923,6 +5928,10 @@ void AIAttackState::onExit( StateExitType status )
 	// turn it off when we do setCurrentVictim(nullptr).
 	//addSelfAsTargeter(false);
 
+	if (gxGroupsAllFire( getMachineOwner() ))
+		fprintf( stderr, "[AFD] f %u id %d ATTACK END status %d inner %d path %d waiting %d temp %d at %.0f %.0f\n", TheGameLogic->getFrame(), (Int)getMachineOwner()->getID(), (Int)status,
+			m_attackMachine ? (Int)m_attackMachine->getCurrentStateID() : -1, getMachineOwner()->getAI()->getPath() ? 1 : 0, getMachineOwner()->getAI()->isWaitingForPath() ? 1 : 0,
+			(Int)getMachineOwner()->getAI()->getStateMachine()->getTemporaryState(), getMachineOwner()->getPosition()->x, getMachineOwner()->getPosition()->y );
 	// destroy the attack machine
 	deleteInstance(m_attackMachine);
 	m_attackMachine = nullptr;

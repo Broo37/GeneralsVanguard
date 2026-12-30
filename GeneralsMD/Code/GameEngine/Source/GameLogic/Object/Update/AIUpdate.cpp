@@ -2474,6 +2474,7 @@ Bool AIUpdateInterface::computeAttackPath( PathfindServicesInterface *pathServic
 			{
 				setIgnoreCollisionTime( 2 * LOGICFRAMES_PER_SECOND );
 				m_gxStuckSince = 0;
+				fprintf( stderr, "[AFD] f %u id %d SLIPS at %.0f %.0f\n", now, (Int)getObject()->getID(), at->x, at->y );
 			}
 		}
 	}
@@ -3771,6 +3772,9 @@ void AIUpdateInterface::privateMoveAwayFromUnit( Object *unit, CommandSourceType
 		destroyPath();
 		m_path = newPath;
 		wakeUpNow();
+		if (gxGroupsAllFire( getObject() ))
+			fprintf( stderr, "[AFD] f %u id %d steps aside for %d state %d inrange %d at %.0f %.0f to %.0f %.0f\n", TheGameLogic->getFrame(), (Int)getObject()->getID(), (Int)id, (Int)m_stateMachine->getCurrentStateID(),
+				getObject()->testStatus( OBJECT_STATUS_IS_AIMING_WEAPON ) || getObject()->testStatus( OBJECT_STATUS_IS_FIRING_WEAPON ) ? 1 : 0, getObject()->getPosition()->x, getObject()->getPosition()->y, m_path->getLastNode()->getPosition()->x, m_path->getLastNode()->getPosition()->y );
 		m_stateMachine->setTemporaryState(AI_MOVE_OUT_OF_THE_WAY, 10*LOGICFRAMES_PER_SECOND);
 		if (m_path)
 		{

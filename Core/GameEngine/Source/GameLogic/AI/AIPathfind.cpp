@@ -12837,7 +12837,7 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 
 			if (gxAllFire)
 			{
-				const Real range = weapon->getAttackDistance( obj, victim, victimPos ) - 3 * PATHFIND_CELL_SIZE_F;
+				const Real range = weapon->getAttackDistance( obj, victim, victimPos );
 				if (!gxHasRoom( gxTaken, gxCells, &testPos )
 					|| GXAllFire::inTheFire( testPos.x - goalPos.x, testPos.y - goalPos.y, curPos.x - goalPos.x, curPos.y - goalPos.y, range ))
 					continue;
@@ -13009,7 +13009,26 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 	const Coord3D gxTarget = victim ? *victim->getPosition() : *victimPos;
 	const Real gxFromX = objPos.x - gxTarget.x;
 	const Real gxFromY = objPos.y - gxTarget.y;
-	const Real gxRange = (Real)(attackDistance - 3 * PATHFIND_CELL_SIZE);
+	const Real gxRange = weapon->getAttackDistance( obj, victim, victimPos );
+	// The outermost firing spot on the way to this cell that is free and out of the fire; null when there is none.
+	auto gxSpotOnTheWay = [&]( PathfindCell *end ) -> PathfindCell *
+	{
+		PathfindCell *spot = nullptr;
+		for (PathfindCell *cur = end; cur != nullptr && cur != startCell; cur = cur->getParentCell())
+		{
+			Coord3D pos;
+			adjustCoordToCell( cur->getXIndex(), cur->getYIndex(), centerInCell, pos, cur->getLayer() );
+			if (!weapon->isGoalPosWithinAttackRange( obj, &pos, victim, victimPos ))
+				break;
+			if (sqr( pos.x - objPos.x ) + sqr( pos.y - objPos.y ) >= sqr( PATHFIND_CELL_SIZE_F * 0.5f )
+				&& !GXAllFire::inTheFire( pos.x - gxTarget.x, pos.y - gxTarget.y, gxFromX, gxFromY, gxRange )
+				&& gxHasRoom( gxTaken, gxCells, &pos )
+				&& checkDestination( obj, cur->getXIndex(), cur->getYIndex(), cur->getLayer(), radius, centerInCell )
+				&& !(checkLOS && isAttackViewBlockedByObstacle( obj, pos, victim, *victimPos )))
+				spot = cur;
+		}
+		return spot;
+	};
 
 	GXPathSearchProbe gxPathProbe(m_cumulativeCellsAllocated, GXPATH_ATTACK); // GeneralsX A* probe, observation only
 	while( !m_openList.empty() )
@@ -13055,13 +13074,11 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 					viewBlocked = true;
 				}
 			}
+			PathfindCell *gxSpot = nullptr;
 			if (!viewBlocked && gxAllFire)
 			{
-				PathfindCell *end = stripBlockedEnd( parentCell );
-				Coord3D endPos;
-				adjustCoordToCell(end->getXIndex(), end->getYIndex(), centerInCell, endPos, end->getLayer());
-				if ((end != parentCell && !weapon->isGoalPosWithinAttackRange(obj, &endPos, victim, victimPos))
-					|| !gxHasRoom( gxTaken, gxCells, &endPos ))
+				gxSpot = gxSpotOnTheWay( stripBlockedEnd( parentCell ) );
+				if (!gxSpot)
 				{
 					if (!gxFirstSpot)
 						gxFirstSpot = parentCell;
@@ -13097,7 +13114,9 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 				// put parent cell onto closed list - its evaluation is finished
 				parentCell->putOnClosedList( m_closedList );
 
-				if (obj->isKindOf(KINDOF_VEHICLE)) {
+				if (gxSpot) {
+					parentCell = gxSpot;
+				} else if (obj->isKindOf(KINDOF_VEHICLE)) {
 					parentCell = stripBlockedEnd( parentCell );
 				}
 #endif

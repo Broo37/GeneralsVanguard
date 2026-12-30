@@ -5,7 +5,8 @@
 **
 **	Retail cuts a vehicle's way short behind the friends that stand on it and never looks whether the end is still in range:
 **	the back of a group waits behind its front for good. Here the search goes on to a spot that is free, has a free way to it
-**	and lies out of the group's own fire. Free means that no friend stands there and none is on its way there.
+**	and lies out of the group's own fire; of the spots along that way it takes the outermost. Free means that no friend stands
+**	there and none is on its way there.
 **
 **	This header is pure (no engine types): tests/gx/all_fire_test.cpp compiles it alone. The engine side is
 **	Pathfinder::findAttackPath in AIPathfind.cpp and AIUpdateInterface::computeAttackPath in AIUpdate.cpp.
@@ -18,7 +19,7 @@
 namespace GXAllFire
 {
 
-const float NEAREST = 0.7f;			// of the range: no nearer to the target than this
+const float NEAREST = 0.8f;			// of the range: no nearer to the target than this (a tank fires 150 far, a fuel-air blast is 100 wide)
 const float BEHIND = -0.26f;		// cosine of the angle between where it comes from and the spot, seen from the target (105 degrees)
 const float CELL = 10.0f;				// a path cell
 

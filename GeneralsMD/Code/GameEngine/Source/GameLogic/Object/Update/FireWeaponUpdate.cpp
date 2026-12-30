@@ -35,6 +35,7 @@
 #include "GameLogic/Module/FireWeaponUpdate.h"
 #include "GameLogic/WeaponStatus.h"
 #include "GameLogic/GameLogic.h"
+#include "Common/ThingTemplate.h"
 #include "GameLogic/GXLogicProbe.h"
 #include <chrono>
 #include <cstdio>

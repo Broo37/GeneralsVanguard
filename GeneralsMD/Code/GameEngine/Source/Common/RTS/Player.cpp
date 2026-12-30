@@ -4211,6 +4211,10 @@ struct VisionSpiedStruct
 	PlayerIndex byWhom;
 };
 
+// PROBE, never merge
+#include <chrono>
+#include <cstdio>
+extern double gxSpyShroudMs, gxSpyValueMs, gxSpyThreatMs; extern int gxSpyRefreshed;
 static void iterator_setUnitsVisionSpied( Object *obj, void * voidData)
 {
 	VisionSpiedStruct *data = (VisionSpiedStruct *)voidData;
@@ -4228,8 +4232,11 @@ void Player::setUnitsVisionSpied( Bool setting, KindOfMaskType whichUnits, Playe
 	data.setting = setting;
 	data.whichUnits = whichUnits;
 	data.byWhom = byWhom;
-	// Being spied is now a property of the unit, not us, since we can spy only a portion of the enemy.
+	gxSpyShroudMs = gxSpyValueMs = gxSpyThreatMs = 0; gxSpyRefreshed = 0;
+	const auto gxT0 = std::chrono::steady_clock::now();
 	iterateObjects( iterator_setUnitsVisionSpied, &data );
+	fprintf( stderr, "[GXSPY] f=%u player %d spied by %d setting %d: %d units refreshed, %.2f ms (shroud %.2f value %.2f threat %.2f)\n", TheGameLogic->getFrame(), (Int)getPlayerIndex(), (Int)byWhom, (Int)setting, gxSpyRefreshed,
+		std::chrono::duration<double, std::milli>( std::chrono::steady_clock::now() - gxT0 ).count(), gxSpyShroudMs, gxSpyValueMs, gxSpyThreatMs );
 	// GeneralsX: EA only marked the units standing when the power went on, so a Command Center
 	// built under a Satellite Hack stayed dark - and the switch-off walk then took every unit of that kind one below zero,
 	// leaving the late unit dark through the next window too. Remember each switch-on so becomingTeamMember / initObject

@@ -5613,6 +5613,10 @@ void Object::setShroudRange( Real newShroudRange )
 }
 
 //-------------------------------------------------------------------------------------------------
+// PROBE, never merge
+#include <chrono>
+double gxSpyShroudMs = 0, gxSpyValueMs = 0, gxSpyThreatMs = 0; int gxSpyRefreshed = 0;
+static double gxSpyNow() { return std::chrono::duration<double, std::milli>( std::chrono::steady_clock::now().time_since_epoch() ).count(); }
 void Object::setVisionSpied(Bool setting, Int byWhom)
 {
 	Bool needRefresh = FALSE; // If this setting is an edge trigger on the reference count, I need to refresh
@@ -5649,7 +5653,16 @@ void Object::setVisionSpied(Bool setting, Int byWhom)
 		// As Zero Hour Reforged (Olcay Seygan, Object.cpp, GPL-3.0-or-later).
 		const Coord3D* pos = getPosition();
 		if (pos->x || pos->y || pos->z)
-			handlePartitionCellMaintenance();
+		{
+			const double t0 = gxSpyNow();
+			handleShroud();
+			const double t1 = gxSpyNow();
+			handleValueMap();
+			const double t2 = gxSpyNow();
+			handleThreatMap();
+			const double t3 = gxSpyNow();
+			gxSpyShroudMs += t1 - t0; gxSpyValueMs += t2 - t1; gxSpyThreatMs += t3 - t2; ++gxSpyRefreshed;
+		}
 	}
 }
 

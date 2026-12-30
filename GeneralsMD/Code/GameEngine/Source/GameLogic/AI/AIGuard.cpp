@@ -820,16 +820,24 @@ StateReturnType AIGuardReturnState::update()
 		const Real speed = sqrtf( velocity->x * velocity->x + velocity->y * velocity->y );	// a frame, also in reverse
 		if (ai && GXEscort::moving( speed * LOGICFRAMES_PER_SECOND ))
 		{
+			// on the way: a spot to drive through, not one to claim for parking
 			const Bool beside = gxEscortSpot( guarded );
-			if (ai->isDoingGroundMovement())
-			{
-				TheAI->pathfinder()->adjustDestination( getMachineOwner(), ai->getLocomotorSet(), &m_goalPosition );
-			}
+			setAdjustsDestination( false );
 			ai->setDesiredSpeed( beside ? speed : FAST_AS_POSSIBLE );
 		}
 		else if (ai)
 		{
-			ai->setDesiredSpeed( FAST_AS_POSSIBLE );	// it stands: finish the move
+			// it stands: finish the move, on a spot of its own
+			ai->setDesiredSpeed( FAST_AS_POSSIBLE );
+			if (!getAdjustsDestination())
+			{
+				gxEscortSpot( guarded );
+				setAdjustsDestination( true );
+				if (ai->isDoingGroundMovement())
+				{
+					TheAI->pathfinder()->adjustDestination( getMachineOwner(), ai->getLocomotorSet(), &m_goalPosition );
+				}
+			}
 		}
 	}
 

@@ -137,6 +137,7 @@
 #include "GameClient/GXAimCircle.h"	// the moving circle while a guard spot, a power or an area weapon is aimed
 #include "GameClient/GXObjectives.h"		// the objective list: a mission's captions, kept
 #include "GameClient/GXPhotoMode.h"			// photo mode: the free camera without the interface
+#include "GameClient/GXSceneSkip.h"			// Space skips a mission's scene
 #include "GameClient/GXHostCamera.h"
 #include "Common/GameEngine.h"
 #include "GameClient/Keyboard.h"
@@ -1897,6 +1898,7 @@ InGameUI::~InGameUI()
 	freeCustomUiResources();
 	gxVoteKickFreeStrings();	// GeneralsX: the vote banner's cached text, before the manager's teardown asserts it empty
 	gxPhotoReset();
+	gxSceneSkipReset();
 	gxSwMoreFree();
 	GXFactoryPicturesFreeStrings();
 
@@ -3410,6 +3412,7 @@ void InGameUI::reset()
 	m_inputEnabled = true;
 	gxSubtitleReset();	// GeneralsX: a line said in the match that is ending is not this one's
 	gxPhotoReset();		// GeneralsX: photo mode ends with the match
+	gxSceneSkipReset();
 	gxPendingRallyReset();	// GeneralsX: a rally point sent in the match that is ending is not this one's (HintSpy.h)
 	// reset the command bar
 	// GX-SIMID-BEGIN the simulation reads this - resources/gitinfo/simsourcedigest_watcher.cmake
@@ -5660,6 +5663,7 @@ void InGameUI::postWindowDraw()
 	}
 	s_gxReadoutCount = 0;	// GeneralsX: this frame's readouts, from here (gxReadoutDraw)
 	drawFastForward();
+	gxSceneSkipDraw( m_messageFont );
 	// GeneralsX: ...and so is a vote kick that may be waiting for this player's ballot: the banner
 	// has its own HIDE (GXVoteKickHud.inl).
 	gxVoteKickDraw();
@@ -8954,8 +8958,8 @@ void InGameUI::drawRenderFps(Int &x, Int &y)
 // centre: requested speed, then the one reached (FramePacer::getFastForwardAchieved).
 void InGameUI::drawFastForward()
 {
-	if (TheFramePacer == nullptr || !TheFramePacer->isFastForwardActive() || TheDisplay == nullptr)
-		return;
+	if (TheFramePacer == nullptr || !TheFramePacer->isFastForwardActive() || TheDisplay == nullptr || gxSceneSkipOn())
+		return;		// a skipped scene has its own words
 
 	if (m_fastForwardString == nullptr)
 	{
@@ -9602,3 +9606,5 @@ bool RemasterBattleScars_On()
 
 // GeneralsX @feature Photo mode, same reason.
 #include "GXPhotoMode.inl"
+// GeneralsX @feature Space skips a mission's scene, same reason.
+#include "GXSceneSkip.inl"

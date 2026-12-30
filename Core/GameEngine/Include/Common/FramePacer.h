@@ -86,6 +86,8 @@ public:
 	// human is this player) is the caller's business: changeFastForward, CommandXlat.cpp.
 	enum { FastForwardDrawFps = 60 }; ///< draws per second at the target rate while fast forward is on; the other iterations only tick
 	void setFastForward( Int speed ); ///< 1 = off; clamped to 1..10
+	enum { SceneSkipSpeed = 20, SceneSkipDrawFps = 10 };
+	void setSceneSkip( Bool on ); ///< GXSceneSkip.h: a mission's scene at up to SceneSkipSpeed; off gives the speed from before back
 	Int  getFastForward() const; ///< the requested speed
 	Bool isFastForwardActive() const; ///< a speed above 1 and a match that is not paused
 	Int  getFastForwardTickFps() const; ///< the tick rate fast forward runs the loop at: the speed times the normal rate
@@ -128,6 +130,8 @@ protected:
 
 	static Bool s_headlessMaxSpeed;
 	Int m_fastForward;
+	Bool m_sceneSkip;
+	Int m_speedBeforeSkip;
 	Int64 m_ffNextDrawNs;	///< the last fast-forward draw (isFastForwardDrawDue)
 	Int m_ffItersSinceDraw;
 	Int m_ffDrawCredit;	///< FastForwardDrawFps per iteration, a draw costs the tick rate: an exact fractional cadence

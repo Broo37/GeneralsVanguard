@@ -115,6 +115,7 @@
 #include "GameClient/GXKickPump.h"	// GeneralsX: the in-match kick's victim half
 #include "GameClient/GXVoteKick.h"	// GeneralsX: the vote kick's client half
 #include "GameClient/GXPhotoMode.h"	// GeneralsX: photo mode
+#include "GameClient/GXSceneSkip.h"	// GeneralsX: Space skips a mission's scene
 #include "GameNetwork/GameInfo.h"	// the test save hook: TheSkirmishGameInfo
 #include "GameNetwork/NetworkInterface.h"	// [GXPACE] probe: isStalling/getRunAhead/getFrameRate
 #include "GameLogic/GhostObject.h"
@@ -399,6 +400,8 @@ void GameClient::init()
 		// since we only allocate one of each, don't bother pooling 'em
 		// GeneralsX @feature Photo mode's keys and mouse, before everything else. Passes everything while the mode is off.
 		m_translators[ m_numTranslators++ ] =	TheMessageStream->attachTranslator( gxNewPhotoTranslator(),     8 );
+		// GeneralsX @feature Space in a mission's scene (GXSceneSkip.h), ahead of the windows, which drop it. Passes the rest.
+		m_translators[ m_numTranslators++ ] =	TheMessageStream->attachTranslator( gxNewSceneSkipTranslator(),     8 );
 		// GeneralsX: The vote-kick banner's clicks and taps (GXVoteKickHud.inl), BEFORE the window system:
 		// the WindowTranslator eats every click while a map script disables input, and a ballot must still get through then.
 		// Only a click on the banner itself is taken (never an order to the units under it); the banner steps aside under the
@@ -3961,6 +3964,7 @@ void GameClient::update()
 	gxTestSaveAtFrame();
 	gxTestQuitAtFrame();
 	gxFastForwardSchedule();
+	gxSceneSkipUpdate();	// GeneralsX: a skipped scene ends here, the tick after the map gives the controls back
 	gxReplayStripUpdate();	// GeneralsX: a replay seek stops BETWEEN frames, never inside a message callback
 	gxReplayPauseSchedule();	// GeneralsX: GX_REPLAY_PAUSE: render-split gate G0
 	runPendingSaveLoad();	// a "load it anyway" Yes from the save gate, now that its box is gone

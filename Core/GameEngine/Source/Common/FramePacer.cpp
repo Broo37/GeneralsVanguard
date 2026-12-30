@@ -49,6 +49,8 @@ FramePacer::FramePacer()
 	m_isTimeFrozen = FALSE;
 	m_isGameHalted = FALSE;
 	m_fastForward = 1;
+	m_sceneSkip = FALSE;
+	m_speedBeforeSkip = 1;
 	m_ffNextDrawNs = 0;
 	m_ffItersSinceDraw = 0;
 	m_ffDrawCredit = 0;
@@ -326,9 +328,25 @@ static Int64 gxSteadyNs()
 
 void FramePacer::setFastForward( Int speed )
 {
+	m_sceneSkip = FALSE;	// a speed that is asked for ends a skip's
 	m_fastForward = max(1, min(speed, 10));
 	m_ffWindowStartNs = 0;	// a new window, so a reading never mixes two speeds
 	m_ffAchieved = 0.0f;
+}
+
+void FramePacer::setSceneSkip( Bool on )
+{
+	if (on == m_sceneSkip)
+		return;
+	if (!on)
+	{
+		setFastForward(m_speedBeforeSkip);
+		return;
+	}
+	m_speedBeforeSkip = m_fastForward;
+	setFastForward(1);
+	m_sceneSkip = TRUE;
+	m_fastForward = SceneSkipSpeed;
 }
 
 Int FramePacer::getFastForward() const
@@ -374,7 +392,7 @@ Bool FramePacer::isFastForwardDrawDue()
 	// a second at ANY tick rate - a rate that is no multiple of 60 (a 30 Hz build at 3x, a 45 Hz game speed at 2x) draws on
 	// alternate 1- and 2-iteration gaps instead of every iteration.
 	const Int tickFps = max(1, getFastForwardTickFps());
-	m_ffDrawCredit += (Int)FastForwardDrawFps;
+	m_ffDrawCredit += m_sceneSkip ? (Int)SceneSkipDrawFps : (Int)FastForwardDrawFps;	// a skipped scene is not watched
 	const Bool due = m_ffDrawCredit >= tickFps
 		|| (m_ffItersSinceDraw >= 2 && now - m_ffNextDrawNs >= 100000000LL);
 	if (!due)

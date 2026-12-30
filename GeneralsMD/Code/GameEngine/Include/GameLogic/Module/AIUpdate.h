@@ -628,6 +628,8 @@ public:
 	Object* checkForCrateToPickup();
 
 	void setIgnoreCollisionTime(Int frames) { m_ignoreCollisionsUntil = TheGameLogic->getFrame() + frames; }
+	Bool gxStuckTooLong();													///< GeneralsX: see computeAttackPath
+	void gxSlipThroughFriends();										///< GeneralsX: see computeAttackPath
 
 	void setQueueForPathTime(Int frames);
 	Int gxQuickRepathHold(Int retailFrames);	///< the hold for a path request made within 3 frames of the last path

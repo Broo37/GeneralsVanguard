@@ -5613,6 +5613,12 @@ void Object::setShroudRange( Real newShroudRange )
 }
 
 //-------------------------------------------------------------------------------------------------
+// GeneralsX: the flight recorder's split of a spy vision switch (GX_REC; Player::setUnitsVisionSpied prints it).
+#include "GameLogic/GXLogicProbe.h"
+static double gxSpyNowMs() { return std::chrono::duration<double, std::milli>( std::chrono::steady_clock::now().time_since_epoch() ).count(); }
+double gxSpyShroudMs = 0, gxSpyValueMs = 0, gxSpyThreatMs = 0;
+Int gxSpyRefreshed = 0;
+
 void Object::setVisionSpied(Bool setting, Int byWhom)
 {
 	Bool needRefresh = FALSE; // If this setting is an edge trigger on the reference count, I need to refresh
@@ -5648,7 +5654,20 @@ void Object::setVisionSpied(Bool setting, Int byWhom)
 		// for good. The move that places it runs the maintenance with this mask (same guard as setShroudClearingRange).
 		// As Zero Hour Reforged (Olcay Seygan, Object.cpp, GPL-3.0-or-later).
 		const Coord3D* pos = getPosition();
-		if (pos->x || pos->y || pos->z)
+		if( ( pos->x || pos->y || pos->z ) && GXLogicProbe::on() )
+		{
+			const double t0 = gxSpyNowMs();
+			handleShroud();
+			const double t1 = gxSpyNowMs();
+			handleValueMap();
+			const double t2 = gxSpyNowMs();
+			handleThreatMap();
+			gxSpyShroudMs += t1 - t0;
+			gxSpyValueMs += t2 - t1;
+			gxSpyThreatMs += gxSpyNowMs() - t2;
+			++gxSpyRefreshed;
+		}
+		else if (pos->x || pos->y || pos->z)
 			handlePartitionCellMaintenance();
 	}
 }

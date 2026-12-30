@@ -4211,6 +4211,12 @@ struct VisionSpiedStruct
 	PlayerIndex byWhom;
 };
 
+#include "GameLogic/GXLogicProbe.h"
+#include <cstdio>
+extern double gxSpyShroudMs, gxSpyValueMs, gxSpyThreatMs;
+extern Int gxSpyRefreshed;
+static double gxSpyClockMs() { return std::chrono::duration<double, std::milli>( std::chrono::steady_clock::now().time_since_epoch() ).count(); }
+
 static void iterator_setUnitsVisionSpied( Object *obj, void * voidData)
 {
 	VisionSpiedStruct *data = (VisionSpiedStruct *)voidData;
@@ -4229,7 +4235,18 @@ void Player::setUnitsVisionSpied( Bool setting, KindOfMaskType whichUnits, Playe
 	data.whichUnits = whichUnits;
 	data.byWhom = byWhom;
 	// Being spied is now a property of the unit, not us, since we can spy only a portion of the enemy.
+	// GeneralsX: the flight recorder (GX_REC) says what a slow switch was made of.
+	gxSpyShroudMs = gxSpyValueMs = gxSpyThreatMs = 0;
+	gxSpyRefreshed = 0;
+	const double gxSpyStart = GXLogicProbe::on() ? gxSpyClockMs() : 0;
 	iterateObjects( iterator_setUnitsVisionSpied, &data );
+	if( GXLogicProbe::on() )
+	{
+		const double ms = gxSpyClockMs() - gxSpyStart;
+		if( ms >= 2.0 )
+			fprintf( stderr, "[GXREC] f=%u spy vision %s on player %d by player %d: %d units, %.1f ms (shroud %.1f value %.1f threat %.1f)\n", TheGameLogic->getFrame(),
+				setting ? "on" : "off", (Int)getPlayerIndex(), (Int)byWhom, gxSpyRefreshed, ms, gxSpyShroudMs, gxSpyValueMs, gxSpyThreatMs );
+	}
 	// GeneralsX: EA only marked the units standing when the power went on, so a Command Center
 	// built under a Satellite Hack stayed dark - and the switch-off walk then took every unit of that kind one below zero,
 	// leaving the late unit dark through the next window too. Remember each switch-on so becomingTeamMember / initObject

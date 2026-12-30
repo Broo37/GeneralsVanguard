@@ -35,6 +35,9 @@
 #include "GameLogic/Module/FireWeaponUpdate.h"
 #include "GameLogic/WeaponStatus.h"
 #include "GameLogic/GameLogic.h"
+#include "GameLogic/GXLogicProbe.h"
+#include <chrono>
+#include <cstdio>
 
 
 
@@ -98,6 +101,16 @@ UpdateSleepTime FireWeaponUpdate::update()
 	// If my weapon is ready, shoot it.
 	if( isOkayToFire() )
 	{
+		// GeneralsX: the flight recorder (GX_REC) names a shot that took long: these weapons mostly drop helper objects.
+		if( GXLogicProbe::on() )
+		{
+			const std::chrono::steady_clock::time_point gxStart = std::chrono::steady_clock::now();
+			m_weapon->forceFireWeapon( getObject(), getObject()->getPosition() );
+			const double ms = std::chrono::duration<double, std::milli>( std::chrono::steady_clock::now() - gxStart ).count();
+			if( ms >= 5.0 )
+				fprintf( stderr, "[GXREC] f=%u shot %s by %s %.1f ms\n", TheGameLogic->getFrame(), m_weapon->getName().str(), getObject()->getTemplate()->getName().str(), ms );
+			return UPDATE_SLEEP_NONE;
+		}
 		m_weapon->forceFireWeapon( getObject(), getObject()->getPosition() );
 	}
 	return UPDATE_SLEEP_NONE;

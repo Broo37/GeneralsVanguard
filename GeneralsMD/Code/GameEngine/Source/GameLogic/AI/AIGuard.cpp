@@ -39,6 +39,7 @@
 /*---------------------------------------------------------------------------*/
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include "Common/GXEscort.h"
 #include "Common/GXGuardHoldLoad.h"
 #include "Common/PerfTimer.h"
 #include "Common/Team.h"
@@ -57,6 +58,8 @@
 #include "GameLogic/Module/ContainModule.h"	// GeneralsX A2-G3: ContainModuleInterface::isPassengerAllowedToFire
 #include "Common/Player.h"						// GeneralsX A2-G3: Player::getAIPlayer
 #include "GameLogic/AIPlayer.h"				// GeneralsX A2-G3: AIPlayer::gxAirWatchRadius
+#include "GameLogic/Module/PhysicsUpdate.h"	// GeneralsX: escorts
+#include "GameClient/GXBattlefieldLooks.h"	// gxLooksSetting
 
 const Real CLOSE_ENOUGH = (25.0f);
 
@@ -724,6 +727,46 @@ void AIGuardReturnState::loadPostProcess()
 }
 
 //--------------------------------------------------------------------------------------
+// GeneralsX: does this guard drive along with the unit it guards (Common/GXEscort.h)?
+static Bool gxEscorts( const Object *guard, const Object *guarded )
+{
+	static const Bool s_on = gxLooksSetting( "GuardEscort", 1 ) != 0;
+	static Bool s_told = FALSE;
+	if (!s_told)
+	{
+		s_told = TRUE;
+		fprintf( stderr, "[GXESCORT] guards keep up %d\n", s_on ? 1 : 0 );
+	}
+	if (!s_on || guard == nullptr || guarded == nullptr || guard == guarded)
+		return FALSE;
+	const Player *player = guard->getControllingPlayer();
+	const AIUpdateInterface *ai = guard->getAI();
+	if (player == nullptr || ai == nullptr)
+		return FALSE;
+	const Bool canMove = guarded->getAI() != nullptr && guarded->getPhysics() != nullptr
+		&& !guarded->isKindOf( KINDOF_STRUCTURE ) && !guarded->isKindOf( KINDOF_IMMOBILE );
+	return GXEscort::escorts( s_on, player->getPlayerType() == PLAYER_HUMAN, TheGameLogic->isInMultiplayerGame(), canMove,
+		ai->getJetAIUpdate() != nullptr );
+}
+
+//--------------------------------------------------------------------------------------
+/// The spot beside the guarded unit becomes the goal. TRUE when the guard is near enough to drive at that unit's speed.
+Bool AIGuardReturnState::gxEscortSpot( Object *guarded )
+{
+	Object *guard = getMachineOwner();
+	const Coord3D *velocity = guarded->getPhysics()->getVelocity();		// a frame
+	const GXEscort::Spot spot = GXEscort::spot( guard->getPosition()->x, guard->getPosition()->y,
+		guarded->getPosition()->x, guarded->getPosition()->y,
+		velocity->x * LOGICFRAMES_PER_SECOND, velocity->y * LOGICFRAMES_PER_SECOND,
+		guard->getGeometryInfo().getBoundingCircleRadius() + guarded->getGeometryInfo().getBoundingCircleRadius() );
+	m_goalPosition.x = spot.x;
+	m_goalPosition.y = spot.y;
+	m_goalPosition.z = guarded->getPosition()->z;
+	m_gxNextEscortFrame = TheGameLogic->getFrame() + LOGICFRAMES_PER_SECOND / 2;
+	return spot.beside;
+}
+
+//--------------------------------------------------------------------------------------
 StateReturnType AIGuardReturnState::onEnter()
 {
 	UnsignedInt now = TheGameLogic->getFrame();
@@ -740,6 +783,12 @@ StateReturnType AIGuardReturnState::onEnter()
 	if (area)
 	{
 		area->getCenterPoint(&m_goalPosition);
+	}
+	// GeneralsX: the guard of a unit that can drive goes beside it, not to the spot it stands on now
+	m_gxNextEscortFrame = 0;
+	if (gxEscorts( getMachineOwner(), targetToGuard ))
+	{
+		gxEscortSpot( targetToGuard );
 	}
 	AIUpdateInterface *ai = getMachineOwner()->getAIUpdateInterface();
 	if (ai && ai->isDoingGroundMovement())
@@ -761,6 +810,29 @@ StateReturnType AIGuardReturnState::update()
 			return STATE_FAILURE; // early termination because we found a target.
 	}
 
+	// GeneralsX: while the guarded unit drives, the spot beside it moves along. The move itself asks for a new path when
+	// its goal has moved.
+	Object *guarded = getGuardMachine()->findTargetToGuardByID();
+	if (now >= m_gxNextEscortFrame && gxEscorts( getMachineOwner(), guarded ))
+	{
+		AIUpdateInterface *ai = getMachineOwner()->getAIUpdateInterface();
+		const Coord3D *velocity = guarded->getPhysics()->getVelocity();
+		const Real speed = sqrtf( velocity->x * velocity->x + velocity->y * velocity->y );	// a frame, also in reverse
+		if (ai && GXEscort::moving( speed * LOGICFRAMES_PER_SECOND ))
+		{
+			const Bool beside = gxEscortSpot( guarded );
+			if (ai->isDoingGroundMovement())
+			{
+				TheAI->pathfinder()->adjustDestination( getMachineOwner(), ai->getLocomotorSet(), &m_goalPosition );
+			}
+			ai->setDesiredSpeed( beside ? speed : FAST_AS_POSSIBLE );
+		}
+		else if (ai)
+		{
+			ai->setDesiredSpeed( FAST_AS_POSSIBLE );	// it stands: finish the move
+		}
+	}
+
 	// Just let the return movement finish.
 	return AIInternalMoveToState::update();
 }
@@ -768,6 +840,12 @@ StateReturnType AIGuardReturnState::update()
 //--------------------------------------------------------------------------------------
 void AIGuardReturnState::onExit( StateExitType status )
 {
+	// GeneralsX: the escort's speed is not for the next thing it does
+	AIUpdateInterface *ai = getMachineOwner()->getAIUpdateInterface();
+	if (ai && m_gxNextEscortFrame != 0)
+	{
+		ai->setDesiredSpeed( FAST_AS_POSSIBLE );
+	}
 	AIInternalMoveToState::onExit( status );
 }
 

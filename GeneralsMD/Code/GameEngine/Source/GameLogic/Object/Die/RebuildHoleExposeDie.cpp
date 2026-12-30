@@ -138,6 +138,8 @@ void RebuildHoleExposeDie::onDie( const DamageInfo *damageInfo )
 		// building fell. It falls without a hole now. As Zero Hour Reforged does.
 		const ThingTemplate *holeTemplate = TheThingFactory->findTemplate( modData->m_holeName );
 		if( holeTemplate == nullptr )
+			fprintf( stderr, "[STEPS] no such hole: %s\n", modData->m_holeName.str() );
+		if( holeTemplate == nullptr && getenv( "XX_OLD" ) == nullptr )		// PROBE: as it was before
 			return;
 
 		// create the hole

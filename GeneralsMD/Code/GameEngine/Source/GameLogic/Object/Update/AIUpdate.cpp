@@ -249,6 +249,7 @@ AIUpdateInterface::AIUpdateInterface( Thing *thing, const ModuleData* moduleData
 	m_gxStuckSince = 0;
 	m_gxStuckLast = 0;
 	m_gxStuckTimes = 0;
+	m_gxCrowdedTimes = 0;
 	m_gxRotBlockedLast = 0;
 	m_gxRotMinTurnRate = 0.0f;
 	m_curMaxBlockedSpeed = 0;
@@ -2243,6 +2244,13 @@ Bool AIUpdateInterface::gxStuckTooLong()
 	return m_gxStuckTimes >= 3 || now - m_gxStuckSince > (UnsignedInt)(LOGICFRAMES_PER_SECOND + LOGICFRAMES_PER_SECOND / 2);
 }
 
+/// GeneralsX: does this vehicle stand on a spot that a friend has, and may it still look for another one?
+Bool AIUpdateInterface::gxWantsRoom()
+{
+	return m_gxCrowdedTimes < 5 && isDoingGroundMovement() && gxGroupsAllFire( getObject() )
+		&& !gxFiringSpotFree( getObject(), getObject()->getPosition() );
+}
+
 void AIUpdateInterface::gxSlipThroughFriends()
 {
 	fprintf( stderr, "[AFD] f %u id %d SLIPS at %.0f %.0f\n", TheGameLogic->getFrame(), (Int)getObject()->getID(), getObject()->getPosition()->x, getObject()->getPosition()->y );
@@ -2299,11 +2307,23 @@ Bool AIUpdateInterface::computeAttackPath( PathfindServicesInterface *pathServic
 		return FALSE;
 	}
 
+	// GeneralsX: in range, but on top of a friend (it was pushed there, or it is passing through):
+	// look for a free spot a few times before it settles for this one.
+	Bool gxCrowded = FALSE;
+	if (landBound && (victim ? weapon->isWithinAttackRange(source, victim) : weapon->isWithinAttackRange(source, victimPos)))
+	{
+		gxCrowded = gxWantsRoom();
+		if (gxCrowded)
+			++m_gxCrowdedTimes;
+		else if (m_gxCrowdedTimes < 5 || gxFiringSpotFree( source, source->getPosition() ))
+			m_gxCrowdedTimes = 0;	// it stands free; after five looks without luck it stays where it is
+	}
+
 	// is our weapon within attack range?
 	// if so, just return TRUE with no path.
 	if (victim != nullptr)
 	{
-		if (weapon->isWithinAttackRange(source, victim))
+		if (!gxCrowded && weapon->isWithinAttackRange(source, victim))
 		{
 			Bool viewBlocked = FALSE;
 			if (isDoingGroundMovement() && !victim->isSignificantlyAboveTerrain())
@@ -2321,7 +2341,7 @@ Bool AIUpdateInterface::computeAttackPath( PathfindServicesInterface *pathServic
 	}
 	else if (victimPos != nullptr)
 	{
-		if (weapon->isWithinAttackRange(source, victimPos))
+		if (!gxCrowded && weapon->isWithinAttackRange(source, victimPos))
 		{
 			Bool viewBlocked = FALSE;
 			if (isDoingGroundMovement())
@@ -2448,7 +2468,8 @@ Bool AIUpdateInterface::computeAttackPath( PathfindServicesInterface *pathServic
 			const Coord3D *at = getObject()->getPosition();
 			const Coord3D goal = *m_path->getLastNode()->getPosition();
 			if (sqr(goal.x - at->x) + sqr(goal.y - at->y) < sqr(8 * PATHFIND_CELL_SIZE_F)
-				&& weapon->isGoalPosWithinAttackRange( getObject(), &goal, victim, &localVictimPos ))
+				&& weapon->isGoalPosWithinAttackRange( getObject(), &goal, victim, &localVictimPos )
+				&& gxFiringSpotFree( getObject(), &goal ))
 			{
 				gxSlipThroughFriends();
 				m_pathTimestamp = TheGameLogic->getFrame();
@@ -2505,7 +2526,8 @@ Bool AIUpdateInterface::computeAttackPath( PathfindServicesInterface *pathServic
 		}
 		TheAI->pathfinder()->setIgnoreObstacleID( INVALID_ID );
 
-		if (gxSlip && m_path && weapon->isGoalPosWithinAttackRange( getObject(), m_path->getLastNode()->getPosition(), victim, &localVictimPos ))
+		if (gxSlip && m_path && weapon->isGoalPosWithinAttackRange( getObject(), m_path->getLastNode()->getPosition(), victim, &localVictimPos )
+			&& gxFiringSpotFree( getObject(), m_path->getLastNode()->getPosition() ))
 			gxSlipThroughFriends();
 	}
 

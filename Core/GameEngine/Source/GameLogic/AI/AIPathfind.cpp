@@ -12930,6 +12930,14 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 	// the search goes on to a firing spot with a free way to it; only when there is none is the first spot used, as before.
 	const Bool gxAllFire = gxGroupsAllFire( obj );
 	PathfindCell *gxFirstSpot = nullptr;
+	// The search for another spot stays out of the fire: not nearer to the target than 70 percent of the range, and not round
+	// behind it (105 degrees to either side at most). A vehicle that already stands nearer is not held to it.
+	const Coord3D gxTarget = victim ? *victim->getPosition() : *victimPos;
+	const Real gxFromX = objPos.x - gxTarget.x;
+	const Real gxFromY = objPos.y - gxTarget.y;
+	const Real gxFrom = sqrtf( gxFromX * gxFromX + gxFromY * gxFromY );
+	const Real gxNearest = 0.7f * (Real)(attackDistance - 3 * PATHFIND_CELL_SIZE);
+	const Bool gxKeepOut = gxAllFire && gxFrom > gxNearest;
 
 	GXPathSearchProbe gxPathProbe(m_cumulativeCellsAllocated, GXPATH_ATTACK); // GeneralsX A* probe, observation only
 	while( !m_openList.empty() )
@@ -12940,6 +12948,18 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 
 		Coord3D cellCenter;
 		adjustCoordToCell(parentCell->getXIndex(), parentCell->getYIndex(), centerInCell, cellCenter, parentCell->getLayer());
+
+		if (gxKeepOut && gxFirstSpot)
+		{
+			const Real toX = cellCenter.x - gxTarget.x;
+			const Real toY = cellCenter.y - gxTarget.y;
+			const Real to = sqrtf( toX * toX + toY * toY );
+			if (to < gxNearest || toX * gxFromX + toY * gxFromY < -0.26f * to * gxFrom)
+			{
+				parentCell->putOnClosedList( m_closedList );	// neither a spot nor a way to one
+				continue;
+			}
+		}
 
 		///@todo - Adjust cost intersecting path - closer to front is more expensive. jba.
 		if (weapon->isGoalPosWithinAttackRange(obj, &cellCenter, victim, victimPos) &&

@@ -13005,6 +13005,7 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 	// GeneralsX: a path cut short like that can end out of range, and the tank then waits there for good. With the setting on
 	// the search goes on to a firing spot with a free way to it; only when there is none is the first spot used, as before.
 	PathfindCell *gxFirstSpot = nullptr;
+	PathfindCell *gxThrough = nullptr;	// a free firing spot, but friends stand in the way: AIUpdateInterface lets it slip through them
 	// The search for another spot stays out of the group's own fire.
 	const Coord3D gxTarget = victim ? *victim->getPosition() : *victimPos;
 	const Real gxFromX = objPos.x - gxTarget.x;
@@ -13080,6 +13081,8 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 				gxSpot = gxSpotOnTheWay( stripBlockedEnd( parentCell ) );
 				if (!gxSpot)
 				{
+					if (!gxThrough)
+						gxThrough = gxSpotOnTheWay( parentCell );
 					if (!gxFirstSpot)
 						gxFirstSpot = parentCell;
 					viewBlocked = true;	// look for another spot
@@ -13174,8 +13177,20 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 
 	if (gxFirstSpot)
 	{
-		// GeneralsX: no firing spot with a free way to it: wait behind the others, as before
-		Path *path = buildActualPath( obj, locomotorSet.getValidSurfaces(), obj->getPosition(), stripBlockedEnd( gxFirstSpot ), centerInCell, false);
+		// GeneralsX: no firing spot with a free way to it. Go to a free one behind the others; is there none, wait behind them as
+		// before, but out of the fire.
+		PathfindCell *end = gxThrough;
+		if (!end)
+		{
+			for (end = stripBlockedEnd( gxFirstSpot ); end->getParentCell(); end = end->getParentCell())
+			{
+				Coord3D pos;
+				adjustCoordToCell( end->getXIndex(), end->getYIndex(), centerInCell, pos, end->getLayer() );
+				if (!GXAllFire::inTheFire( pos.x - gxTarget.x, pos.y - gxTarget.y, gxFromX, gxFromY, gxRange ))
+					break;
+			}
+		}
+		Path *path = buildActualPath( obj, locomotorSet.getValidSurfaces(), obj->getPosition(), end, centerInCell, false);
 		m_isTunneling = false;
 		cleanOpenAndClosedLists();
 		parentCell->releaseInfo();

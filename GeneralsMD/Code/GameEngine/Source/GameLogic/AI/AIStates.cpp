@@ -5938,7 +5938,7 @@ void AIAttackState::onExit( StateExitType status )
 	if (gxGroupsAllFire( getMachineOwner() ))
 		fprintf( stderr, "[AFD] f %u id %d ATTACK END status %d inner %d path %d waiting %d temp %d at %.0f %.0f\n", TheGameLogic->getFrame(), (Int)getMachineOwner()->getID(), (Int)status,
 			m_attackMachine ? (Int)m_attackMachine->getCurrentStateID() : -1, getMachineOwner()->getAI()->getPath() ? 1 : 0, getMachineOwner()->getAI()->isWaitingForPath() ? 1 : 0,
-			(Int)getMachineOwner()->getAI()->getStateMachine()->getTemporaryState(), getMachineOwner()->getPosition()->x, getMachineOwner()->getPosition()->y );
+			0, getMachineOwner()->getPosition()->x, getMachineOwner()->getPosition()->y );
 	// destroy the attack machine
 	deleteInstance(m_attackMachine);
 	m_attackMachine = nullptr;

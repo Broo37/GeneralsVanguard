@@ -55,6 +55,7 @@
 #if RETAIL_COMPATIBLE_PATHFINDING
 #include "GameClient/InGameUI.h"
 #include "GameClient/GameText.h"
+#include "GameClient/GXBattlefieldLooks.h"	// gxLooksSetting
 #include "Common/GameAudio.h"
 #include "Common/MiscAudio.h"
 #endif
@@ -12714,6 +12715,16 @@ Path *Pathfinder::patchPath( const Object *obj, const LocomotorSet& locomotorSet
 }
 
 
+/// GeneralsX: GXHud.ini "GroupsAllFire" (1 also without the line, 0 = the game as it was): the vehicles of a person, outside
+/// network matches (the file is not part of what players compare).
+static Bool gxGroupsAllFire( const Object *obj )
+{
+	static const Bool s_on = gxLooksSetting( "GroupsAllFire", 1 ) != 0;
+	const Player *player = obj ? obj->getControllingPlayer() : nullptr;
+	return s_on && obj->isKindOf( KINDOF_VEHICLE ) && player && player->getPlayerType() == PLAYER_HUMAN
+		&& !(TheGameLogic && TheGameLogic->isInMultiplayerGame());
+}
+
 /** Find a short, valid path to a location that obj can attack victim from.  */
 Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from,
 		const Object *victim, const Coord3D* victimPos, const Weapon *weapon )
@@ -12858,6 +12869,68 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 		checkLOS = true;
 	}
 
+	// Vehicles: the end of the path that lies behind a unit of ours is cut off, so that a tank waits behind the tank in its
+	// way instead of pushing into it.
+	auto stripBlockedEnd = [&]( PathfindCell *end ) -> PathfindCell *
+	{
+		PathfindCell *lastBlocked = nullptr;
+		PathfindCell *cur = end;
+		Bool useLargeRadius = false;
+		Int cellLimit = 12; // Magic number, yes I know - jba.   It is about 4 * size of an average vehicle width (3 cells) [8/15/2003]
+		while (cur) {
+			cellLimit--;
+			if (cellLimit<0) {
+				break;
+			}
+			TCheckMovementInfo info;
+			info.cell.x = cur->getXIndex();
+			info.cell.y = cur->getYIndex();
+			info.layer = cur->getLayer();
+			if (useLargeRadius) {
+				info.centerInCell = centerInCell;
+				info.radius = radius;
+			} else {
+				info.centerInCell = true;
+				info.radius = 0;
+			}
+			info.considerTransient = false;
+			info.acceptableSurfaces = locomotorSet.getValidSurfaces();
+			PathfindCell	*cell = getCell(info.layer,info.cell.x,info.cell.y);
+			Bool unitIdle = false;
+			if (cell) {
+				ObjectID posUnit = cell->getPosUnit();
+				Object *unit = TheGameLogic->findObjectByID(posUnit);
+				if (unit && unit->getAI() && unit->getAI()->isIdle()) {
+					unitIdle = true;
+				}
+			}
+			Bool checkMovement = checkForMovement(obj, info);
+			Bool blockedByEnemy = info.enemyFixed;
+			Bool blockedByAllies = info.allyFixedCount || info.allyGoal;
+			if (unitIdle) {
+				// If the unit present is idle, it doesn't block allies. [8/18/2003]
+				blockedByAllies = false;
+			}
+
+			if (!checkMovement || blockedByEnemy || blockedByAllies) {
+				lastBlocked = cur;
+				useLargeRadius = true;
+			} else {
+				useLargeRadius = false;
+			}
+			cur = cur->getParentCell();
+		}
+		if (lastBlocked) {
+			return lastBlocked->getParentCell() ? lastBlocked->getParentCell() : lastBlocked;
+		}
+		return end;
+	};
+
+	// GeneralsX: a path cut short like that can end out of range, and the tank then waits there for good. With the setting on
+	// the search goes on to a firing spot with a free way to it; only when there is none is the first spot used, as before.
+	const Bool gxAllFire = gxGroupsAllFire( obj );
+	PathfindCell *gxFirstSpot = nullptr;
+
 	GXPathSearchProbe gxPathProbe(m_cumulativeCellsAllocated, GXPATH_ATTACK); // GeneralsX A* probe, observation only
 	while( !m_openList.empty() )
 	{
@@ -12896,6 +12969,21 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 					viewBlocked = true;
 				}
 			}
+			if (!viewBlocked && gxAllFire)
+			{
+				PathfindCell *end = stripBlockedEnd( parentCell );
+				if (end != parentCell)
+				{
+					Coord3D endPos;
+					adjustCoordToCell(end->getXIndex(), end->getYIndex(), centerInCell, endPos, end->getLayer());
+					if (!weapon->isGoalPosWithinAttackRange(obj, &endPos, victim, victimPos))
+					{
+						if (!gxFirstSpot)
+							gxFirstSpot = parentCell;
+						viewBlocked = true;	// look for another spot
+					}
+				}
+			}
 			if (!viewBlocked)
 			{
 				// success - found a path to the goal
@@ -12926,61 +13014,7 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 				parentCell->putOnClosedList( m_closedList );
 
 				if (obj->isKindOf(KINDOF_VEHICLE)) {
-					// Strip backwards.
-					PathfindCell *lastBlocked = nullptr;
-					PathfindCell *cur = parentCell;
-					Bool useLargeRadius = false;
-					Int cellLimit = 12; // Magic number, yes I know - jba.   It is about 4 * size of an average vehicle width (3 cells) [8/15/2003]
-					while (cur) {
-						cellLimit--;
-						if (cellLimit<0) {
-							break;
-						}
-						TCheckMovementInfo info;
-						info.cell.x = cur->getXIndex();
-						info.cell.y = cur->getYIndex();
-						info.layer = cur->getLayer();
-						if (useLargeRadius) {
-							info.centerInCell = centerInCell;
-							info.radius = radius;
-						} else {
-							info.centerInCell = true;
-							info.radius = 0;
-						}
-						info.considerTransient = false;
-						info.acceptableSurfaces = locomotorSet.getValidSurfaces();
-						PathfindCell	*cell = getCell(info.layer,info.cell.x,info.cell.y);
-						Bool unitIdle = false;
-						if (cell) {
-							ObjectID posUnit = cell->getPosUnit();
-							Object *unit = TheGameLogic->findObjectByID(posUnit);
-							if (unit && unit->getAI() && unit->getAI()->isIdle()) {
-								unitIdle = true;
-							}
-						}
-						Bool checkMovement = checkForMovement(obj, info);
-						Bool blockedByEnemy = info.enemyFixed;
-						Bool blockedByAllies = info.allyFixedCount || info.allyGoal;
-						if (unitIdle) {
-							// If the unit present is idle, it doesn't block allies. [8/18/2003]
-							blockedByAllies = false;
-						}
-
-
-						if (!checkMovement || blockedByEnemy || blockedByAllies) {
-							lastBlocked = cur;
-							useLargeRadius = true;
-						} else {
-							useLargeRadius = false;
-						}
-						cur = cur->getParentCell();
-					}
-					if (lastBlocked) {
-						parentCell = lastBlocked;
-						if (lastBlocked->getParentCell()) {
-							parentCell = lastBlocked->getParentCell();
-						}
-					}
+					parentCell = stripBlockedEnd( parentCell );
 				}
 #endif
 				// construct and return path
@@ -13033,6 +13067,17 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 				radius, startCellNdx, obj, attackDistance);
 		}
 
+	}
+
+	if (gxFirstSpot)
+	{
+		// GeneralsX: no firing spot with a free way to it: wait behind the others, as before
+		Path *path = buildActualPath( obj, locomotorSet.getValidSurfaces(), obj->getPosition(), stripBlockedEnd( gxFirstSpot ), centerInCell, false);
+		m_isTunneling = false;
+		cleanOpenAndClosedLists();
+		parentCell->releaseInfo();
+		goalCell->releaseInfo();
+		return path;
 	}
 
 #ifdef INTENSE_DEBUG

@@ -485,6 +485,7 @@ private:
 	Bool					m_stopIfInRange;									///< If true, we check and stop as soon we can fire.  Used when we have to path to the object instead of to a firing position.
 	Bool					m_isInitialApproach;							///< If true, we can attack other units along the way. We will check for them every N frames (N specified in AI.ini)
 	Bool					m_isForceAttacking;
+	Int						m_gxNewWays = 0;									///< GeneralsX: ways looked for again after ours was taken away (not saved)
 };
 EMPTY_DTOR(AIAttackApproachTargetState)
 

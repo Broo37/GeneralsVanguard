@@ -12717,7 +12717,7 @@ Path *Pathfinder::patchPath( const Object *obj, const LocomotorSet& locomotorSet
 
 /// GeneralsX: GXHud.ini "GroupsAllFire" (1 also without the line, 0 = the game as it was): the vehicles of a person, outside
 /// network matches (the file is not part of what players compare).
-static Bool gxGroupsAllFire( const Object *obj )
+Bool gxGroupsAllFire( const Object *obj )
 {
 	static const Bool s_on = gxLooksSetting( "GroupsAllFire", 1 ) != 0;
 	const Player *player = obj ? obj->getControllingPlayer() : nullptr;

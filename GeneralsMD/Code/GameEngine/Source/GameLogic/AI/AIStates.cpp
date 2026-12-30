@@ -2887,6 +2887,15 @@ StateReturnType AIAttackApproachTargetState::updateInternal()
 		}
 		if (computePath() == false)
 			return STATE_FAILURE;
+		// GeneralsX: a vehicle that had to step aside comes back without its path. That is no reason to forget the order to fire
+		// at this spot (an order to fire at a unit survives it): look for a way again, ten times at most.
+		if (m_waitingForPath && !ai->isWaitingForPath() && ai->getPath() == nullptr && m_gxNewWays < 10
+			&& ai->isDoingGroundMovement() && gxGroupsAllFire( source ))
+		{
+			++m_gxNewWays;
+			m_waitingForPath = false;
+			return STATE_CONTINUE;
+		}
 		code = AIInternalMoveToState::update();
 	}
 	return code;

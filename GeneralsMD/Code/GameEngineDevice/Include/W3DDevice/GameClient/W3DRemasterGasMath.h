@@ -19,7 +19,8 @@
 // 0 Hour Remastered's gas clouds, the sums: toxin and anthrax fields drawn as 3D ground fog (GXHud.ini ToxinFog). Plain C++, so
 // tests/gx can check them. DRAWING ONLY: a poison field is a logic object that fires a weapon about twice a second; that
 // weapon's effect starts a field particle system whose emission radius is the damage radius. Those systems are read, nothing else.
-// Ours: Chaos's "PoisonFieldBeta..." / "PoisonFieldGamma..." count as anthrax beta / gamma.
+// Ours: Chaos's "PoisonFieldBeta..." / "PoisonFieldGamma..." count as anthrax beta / gamma; its drifting clouds (Anthrax Bomb, SCUD
+// Storm, Nurgle), viral fields, nerve gas and a Toxin Tractor's sprayed ring are fog too; stream puddles inside a fog give way.
 
 #pragma once
 
@@ -29,11 +30,26 @@
 
 namespace ZHRGas
 {
-	enum Kind { KIND_NONE = 0, KIND_TOXIN, KIND_ANTHRAX, KIND_GAMMA, KIND_COUNT };
+	enum Kind { KIND_NONE = 0, KIND_TOXIN, KIND_ANTHRAX, KIND_GAMMA, KIND_VIRAL, KIND_COUNT };
 
-	// field life (logic frames, 30 a second)
+	/// What a gas particle system is to the fog
+	enum Role
+	{
+		ROLE_NONE = 0,
+		ROLE_FIELD,		///< a field's flat puddles: it stands still
+		ROLE_RING,		///< the ring of puddles a Toxin Tractor sprays round itself: it may drive on
+		ROLE_CLOUD,		///< upright clouds round something that drifts slowly
+		ROLE_PUDDLE,	///< a stream's puddle: starts no fog, but is not drawn inside one
+		ROLE_COUNT
+	};
+	struct Gas
+	{
+		int kind, role;
+	};
+
+	// field life (frames at 30 a second, whatever the simulation's rate)
 	const int FADE_IN_FRAMES = 36;		///< the fog grows in over 1.2 s while the first puddles spread
-	const int NEW_SYSTEM_GAP = 24;		///< the weapon fires every 15 frames; 24 without a new system = the field is gone
+	const int NEW_SYSTEM_GAP = 24;		///< the weapon fires every 15 frames (a few every 18 or 20); 24 without a new system = the field is gone
 	const int FADE_OUT_FRAMES = 60;		///< the classic puddles fade over 2 s, so does the fog
 	const int MAX_FIELDS = 96;
 
@@ -61,17 +77,36 @@ namespace ZHRGas
 		return false;
 	}
 
-	/// Which gas a particle system is, by its name. Only the lingering fields: sprays, trails, shell puddles stay as they are.
-	inline int classify(const char* name)
+	/// Which gas a particle system is and what it does, by its name. Sprays, trails and blasts stay as they are.
+	inline Gas classify(const char* name)
 	{
-		if (!containsNoCase(name, "Field") || containsNoCase(name, "Fire"))
-			return KIND_NONE;
-		const bool anthrax = containsNoCase(name, "Anthrax");
-		if (!anthrax && !containsNoCase(name, "Poison"))
-			return KIND_NONE;
-		if (containsNoCase(name, "Gamma"))
-			return KIND_GAMMA;
-		return anthrax || containsNoCase(name, "Beta") ? KIND_ANTHRAX : KIND_TOXIN;
+		const Gas none = { KIND_NONE, ROLE_NONE };
+		if (containsNoCase(name, "Fire"))
+			return none;
+		const bool anthrax = containsNoCase(name, "Anthrax"), outbreak = containsNoCase(name, "ViralOutbreak");
+		Gas gas = none;
+		if (containsNoCase(name, "Field"))
+		{
+			if (anthrax || containsNoCase(name, "Poison") || containsNoCase(name, "Viral") || containsNoCase(name, "NerveGas"))
+				gas.role = ROLE_FIELD;
+		}
+		else if (containsNoCase(name, "AnthraxCloud") || containsNoCase(name, "ViralAcidCloud") || (outbreak && containsNoCase(name, "Fumes")))
+			gas.role = ROLE_CLOUD;
+		else if (outbreak && containsNoCase(name, "Clouds"))
+			gas.role = ROLE_FIELD;
+		else if (containsNoCase(name, "Puddle") && (anthrax || containsNoCase(name, "Toxin") || containsNoCase(name, "Viral")))
+			gas.role = containsNoCase(name, "Large") ? ROLE_RING : ROLE_PUDDLE;
+		if (gas.role == ROLE_NONE)
+			return none;
+		if (containsNoCase(name, "Viral") || containsNoCase(name, "NerveGas") || containsNoCase(name, "Omega"))
+			gas.kind = KIND_VIRAL;
+		else if (containsNoCase(name, "Gamma"))
+			gas.kind = KIND_GAMMA;
+		else if (containsNoCase(name, "Alpha"))
+			gas.kind = KIND_TOXIN;
+		else
+			gas.kind = anthrax || containsNoCase(name, "Beta") ? KIND_ANTHRAX : KIND_TOXIN;
+		return gas;
 	}
 
 	/// How thick the fog is drawn (0 low .. 3 thick; same cost at every level)
@@ -97,11 +132,11 @@ namespace ZHRGas
 
 	inline float clamp01(float v) { return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }
 
-	/// The billows' size: never larger than a large field's, so a bomb's field is not one flat sheet
-	inline float noiseScale(float radius)
+	/// The billows' size: never larger than a large field's, so a bomb's field is not one flat sheet; a drifting cloud's a bit more
+	inline float noiseScale(float radius, int role = ROLE_FIELD)
 	{
-		const float n = radius * 0.22f + 6.0f;
-		return n > 36.8f ? 36.8f : n;
+		const float n = radius * 0.22f + 6.0f, most = role == ROLE_CLOUD ? 50.0f : 36.8f;
+		return n > most ? most : n;
 	}
 
 	/// Is a field system at (x, y) with this radius the same field as one already followed?
@@ -113,6 +148,17 @@ namespace ZHRGas
 			tol = 3.0f;
 		const float rr = fr > r ? fr - r : r - fr;
 		return dx * dx + dy * dy <= tol * tol && rr <= 0.25f * (fr > r ? fr : r) + 0.5f;
+	}
+
+	const float CLOUD_ABOVE_GROUND = 40.0f;	///< a cloud higher than this hangs in the air (Nurgle's against aircraft): no ground fog
+
+	/// How much of the way to where its newest system stands a moving field goes in so many frames: a smooth drift, not a hop
+	/// at every shot; two clouds followed as one settle between them
+	inline float driftShare(int role, int frames)
+	{
+		if (frames <= 0 || (role != ROLE_CLOUD && role != ROLE_RING))
+			return 0.0f;
+		return 1.0f - powf(1.0f - 1.0f / (role == ROLE_CLOUD ? 24.0f : 12.0f), (float)(frames < 300 ? frames : 300));
 	}
 
 	/// How strong the fog is (0..1): grows in, holds while new systems keep coming, then fades like the last puddles.
@@ -149,6 +195,8 @@ namespace ZHRGas
 		const float h = radius * 0.28f;
 		return h < 8.0f ? 8.0f : (h > 32.0f ? 32.0f : h);
 	}
+	/// The classic clouds stand a good deal higher than puddles, so does their fog
+	inline float fogHeight(float radius, int role) { return fogHeight(radius) * (role == ROLE_CLOUD ? 1.35f : 1.0f); }
 
 	/// How high the thinner bottom band reaches
 	inline float clearBand(float fogH)
@@ -165,13 +213,24 @@ namespace ZHRGas
 		return 1.0f - 0.6f * t;
 	}
 
+	/// The game multiplies the colour key with the particle's picture. Puddles and smoke are grey; these pictures of Chaos have a
+	/// colour of their own (their average, the strongest part = 1): its magenta clouds are seen purple
+	inline void pictureTint(const char* picture, float out[3])
+	{
+		static const float gas[3] = { 0.28f, 1.0f, 0.61f }, omega[3] = { 1.0f, 0.44f, 0.22f }, viral[3] = { 1.0f, 0.21f, 0.21f };
+		const float* tint = containsNoCase(picture, "EXViralGas01") ? gas : (containsNoCase(picture, "EXAnthrxOmga") ? omega
+			: (containsNoCase(picture, "EXViral2") ? viral : 0));
+		for (int k = 0; k < 3; ++k)
+			out[k] = tint ? tint[k] : 1.0f;
+	}
+
 	/// The fog's colour from the system's brightest colour key: the game's own hue, a little calmer, never too dark to read
-	inline void fogColour(int kind, float r, float g, float b, float out[3])
+	inline void fogColour(int kind, float r, float g, float b, float out[3], int role = ROLE_FIELD)
 	{
 		float top = r > g ? (r > b ? r : b) : (g > b ? g : b);
 		if (top < 0.05f)	// no usable colour key
 		{
-			static const float own[KIND_COUNT][3] = { { 0, 0, 0 }, { 0.18f, 0.79f, 0.26f }, { 0.34f, 0.38f, 0.82f }, { 0.50f, 0.22f, 0.85f } };
+			static const float own[KIND_COUNT][3] = { { 0, 0, 0 }, { 0.18f, 0.79f, 0.26f }, { 0.34f, 0.38f, 0.82f }, { 0.50f, 0.22f, 0.85f }, { 0.85f, 0.20f, 0.25f } };
 			const int k = kind > KIND_NONE && kind < KIND_COUNT ? kind : (int)KIND_TOXIN;
 			r = own[k][0];
 			g = own[k][1];
@@ -183,7 +242,7 @@ namespace ZHRGas
 		g += (grey - g) * toGrey;
 		b += (grey - b) * toGrey;
 		top = r > g ? (r > b ? r : b) : (g > b ? g : b);
-		const float k = top > 0.0f ? 0.85f / top : 1.0f;
+		const float k = top > 0.0f ? (role == ROLE_CLOUD ? 0.6f : 0.85f) / top : 1.0f;	// the classic clouds are deep, puddles glow
 		out[0] = clamp01(r * k);
 		out[1] = clamp01(g * k);
 		out[2] = clamp01(b * k);

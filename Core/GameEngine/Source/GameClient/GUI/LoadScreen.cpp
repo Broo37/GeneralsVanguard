@@ -1426,8 +1426,9 @@ void ChallengeLoadScreen::init( GameInfo *game )
 
 			// redraw all views, update the GUI
 			TheDisplay->draw();
-			if( getenv( "XX_STEPS" ) && ( frame == 45 || frame == 135 ) )
-				xxShot( frame == 45 ? "versus-start" : "versus" );
+			static Int shots = 0;		// the movie can skip a frame
+			if( getenv( "XX_STEPS" ) && shots < 2 && frame >= ( shots == 0 ? 45 : 135 ) )
+				xxShot( shots++ == 0 ? "versus-start" : "versus" );
 
 			TheAudio->update();
 		}

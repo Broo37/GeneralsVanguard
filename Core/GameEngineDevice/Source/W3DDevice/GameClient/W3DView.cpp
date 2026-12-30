@@ -2614,7 +2614,9 @@ static void everyFrame()
 		if (!asked || top->getFilename().compareNoCase(menu) != 0)
 			return;
 	}
-	else if (!TheGameLogic->isInGame() || TheGameLogic->isInShellGame() || TheGameLogic->isLoadingMap())
+	else if (TheGameLogic->isLoadingMap())
+		return;
+	else if (menu == nullptr && (!TheGameLogic->isInGame() || TheGameLogic->isInShellGame()))
 		return;
 	if (!read)
 	{
@@ -2638,7 +2640,10 @@ static void everyFrame()
 	}
 	TheGameEngine->setIsActive(TRUE);		// the window is never in front
 	if (s_tip) TheControlBar->showBuildTooltipLayout(s_tip);
-	const double now = std::chrono::duration<double>(std::chrono::steady_clock::now() - begun).count();
+	static double now = 0;		// stands still while a map loads: this function is not called then
+	const std::chrono::steady_clock::time_point tick = std::chrono::steady_clock::now();
+	now += std::min(0.25, std::chrono::duration<double>(tick - begun).count());
+	begun = tick;
 	while (next < steps.size() && now >= steps[next].at)
 		play(steps[next++].line);
 }

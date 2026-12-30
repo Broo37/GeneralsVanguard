@@ -2225,6 +2225,29 @@ Bool AIUpdateInterface::computePath( PathfindServicesInterface *pathServices, Co
 }
 
 //-------------------------------------------------------------------------------------------------
+/// GeneralsX: counts how often and how long this vehicle is stuck on its way to a firing spot; TRUE = long enough.
+Bool AIUpdateInterface::gxStuckTooLong()
+{
+	const Coord3D *at = getObject()->getPosition();
+	const UnsignedInt now = TheGameLogic->getFrame();
+	if (m_gxStuckSince == 0 || sqr(at->x - m_gxStuckAt.x) + sqr(at->y - m_gxStuckAt.y) > sqr(PATHFIND_CELL_SIZE_F * 0.5f))
+	{
+		m_gxStuckAt = *at;
+		m_gxStuckSince = now;
+		m_gxStuckTimes = now - m_gxStuckLast < (UnsignedInt)(10 * LOGICFRAMES_PER_SECOND) ? m_gxStuckTimes + 1 : 1;
+	}
+	m_gxStuckLast = now;
+	return m_gxStuckTimes >= 3 || now - m_gxStuckSince > (UnsignedInt)(LOGICFRAMES_PER_SECOND + LOGICFRAMES_PER_SECOND / 2);
+}
+
+void AIUpdateInterface::gxSlipThroughFriends()
+{
+	setIgnoreCollisionTime( 2 * LOGICFRAMES_PER_SECOND );
+	m_gxStuckSince = 0;
+	m_gxStuckTimes = 0;
+}
+
+//-------------------------------------------------------------------------------------------------
 /**
  * Invoke the pathfinder to compute a path to attack the current victim.
  */
@@ -2411,6 +2434,27 @@ Bool AIUpdateInterface::computeAttackPath( PathfindServicesInterface *pathServic
 	}
 	else
 	{
+		// GeneralsX: a vehicle on its way to a free firing spot that stands wedged between its own side for a second and a half, or
+		// drives from one jam into the next (the third within ten seconds of each other), passes through them for two seconds,
+		// the way the game already lets a unit out that was told to move aside. When its spot is near it goes there, not to a
+		// new one: that could be on the other side of the group, and the next search would send it back.
+		const Bool gxSlip = m_isBlockedAndStuck && gxGroupsAllFire( getObject() ) && gxStuckTooLong();
+		if (gxSlip && m_path && m_path->getLastNode())
+		{
+			const Coord3D *at = getObject()->getPosition();
+			const Coord3D goal = *m_path->getLastNode()->getPosition();
+			if (sqr(goal.x - at->x) + sqr(goal.y - at->y) < sqr(8 * PATHFIND_CELL_SIZE_F)
+				&& weapon->isGoalPosWithinAttackRange( getObject(), &goal, victim, &localVictimPos ))
+			{
+				gxSlipThroughFriends();
+				m_pathTimestamp = TheGameLogic->getFrame();
+				m_blockedFrames = 0;
+				m_isBlocked = FALSE;
+				m_isBlockedAndStuck = FALSE;
+				return TRUE;
+			}
+		}
+
 		// destroy previous path
 		destroyPath();
 
@@ -2447,29 +2491,8 @@ Bool AIUpdateInterface::computeAttackPath( PathfindServicesInterface *pathServic
 		}
 		TheAI->pathfinder()->setIgnoreObstacleID( INVALID_ID );
 
-		// GeneralsX: a vehicle that has a free firing spot and still stands wedged between its own side after a second and a half,
-		// or that drives from one jam into the next (the third within ten seconds of each other), passes through them for two
-		// seconds, the way the game already lets a unit out that was told to move aside.
-		if (m_isBlockedAndStuck && m_path && gxGroupsAllFire( getObject() ))
-		{
-			const Coord3D *at = getObject()->getPosition();
-			const UnsignedInt now = TheGameLogic->getFrame();
-			const Bool newPlace = m_gxStuckSince == 0 || sqr(at->x - m_gxStuckAt.x) + sqr(at->y - m_gxStuckAt.y) > sqr(PATHFIND_CELL_SIZE_F * 0.5f);
-			if (newPlace)
-			{
-				m_gxStuckAt = *at;
-				m_gxStuckSince = now;
-				m_gxStuckTimes = now - m_gxStuckLast < (UnsignedInt)(10 * LOGICFRAMES_PER_SECOND) ? m_gxStuckTimes + 1 : 1;
-			}
-			m_gxStuckLast = now;
-			if ((m_gxStuckTimes >= 3 || now - m_gxStuckSince > (UnsignedInt)(LOGICFRAMES_PER_SECOND + LOGICFRAMES_PER_SECOND / 2))
-				&& weapon->isGoalPosWithinAttackRange( getObject(), m_path->getLastNode()->getPosition(), victim, &localVictimPos ))
-			{
-				setIgnoreCollisionTime( 2 * LOGICFRAMES_PER_SECOND );
-				m_gxStuckSince = 0;
-				m_gxStuckTimes = 0;
-			}
-		}
+		if (gxSlip && m_path && weapon->isGoalPosWithinAttackRange( getObject(), m_path->getLastNode()->getPosition(), victim, &localVictimPos ))
+			gxSlipThroughFriends();
 	}
 
 	// timestamp when the path was created

@@ -37,15 +37,44 @@ int main()
 {
 	using namespace ZHRGas;
 	// ---- which particle systems are fields (Chaos's and the plain game's names)
-	CHECK( classify( "PoisonFieldLarge" ) == KIND_TOXIN && classify( "AnthraxFieldMedium" ) == KIND_ANTHRAX );
-	CHECK( classify( "GC_Chem_AnthraxGammaFieldSmall" ) == KIND_GAMMA && classify( "GC_Chem_AnthraxFieldGammaLarge" ) == KIND_GAMMA );
-	CHECK( classify( "PoisonFieldBetaSmallMedium" ) == KIND_ANTHRAX && classify( "PoisonFieldGammaSmallMedium" ) == KIND_GAMMA );
-	CHECK( classify( "RadiationFieldLarge" ) == KIND_NONE && classify( "FireFieldSmall" ) == KIND_NONE && classify( "ToxinPuddle" ) == KIND_NONE );
-	CHECK( classify( "" ) == KIND_NONE );
+	const auto is = []( const char *name, int kind, int role ) { const Gas g = classify( name ); return g.kind == kind && g.role == role; };
+	CHECK( is( "PoisonFieldLarge", KIND_TOXIN, ROLE_FIELD ) && is( "AnthraxFieldMedium", KIND_ANTHRAX, ROLE_FIELD ) );
+	CHECK( is( "GC_Chem_AnthraxGammaFieldSmall", KIND_GAMMA, ROLE_FIELD ) && is( "GC_Chem_AnthraxFieldGammaLarge", KIND_GAMMA, ROLE_FIELD ) );
+	CHECK( is( "PoisonFieldBetaSmallMedium", KIND_ANTHRAX, ROLE_FIELD ) && is( "PoisonFieldGammaSmallMedium", KIND_GAMMA, ROLE_FIELD ) );
+	CHECK( is( "ScudViralFieldMedium", KIND_VIRAL, ROLE_FIELD ) && is( "NerveGasFieldSmall", KIND_VIRAL, ROLE_FIELD ) );
+	CHECK( is( "AnthraxCloud_Alpha", KIND_TOXIN, ROLE_CLOUD ) && is( "AnthraxCloud_Beta", KIND_ANTHRAX, ROLE_CLOUD ) );
+	CHECK( is( "ScudStormAnthraxCloud_Gamma", KIND_GAMMA, ROLE_CLOUD ) && is( "AnthraxCloud_OMEGA", KIND_VIRAL, ROLE_CLOUD ) );
+	CHECK( is( "NurgleViralAcidCloudPoof", KIND_VIRAL, ROLE_CLOUD ) );
+	CHECK( is( "Chem_ViralOutbreakClouds", KIND_VIRAL, ROLE_FIELD ) && is( "Chem_ViralOutbreakFumes", KIND_VIRAL, ROLE_CLOUD ) );
+	CHECK( is( "ToxinPuddleLarge", KIND_TOXIN, ROLE_RING ) && is( "AnthraxGammaPuddleLarge", KIND_GAMMA, ROLE_RING ) );
+	CHECK( is( "ToxinPuddle", KIND_TOXIN, ROLE_PUDDLE ) && is( "AnthraxPuddleContinuous", KIND_ANTHRAX, ROLE_PUDDLE ) );
+	for( const char *other : { "", "RadiationFieldLarge", "FireFieldSmall", "CleanupPuddle", "NapalmFuelPuddleLarge", "AnthraxBombExplosion", "ToxinSpray", "ViralTarget",
+			"ScudMissleLauncherViralExplosionTrailSmoke", "AnthraxTrail01", "NurgleViralAcidMissileExhaust" } )
+		CHECK( is( other, KIND_NONE, ROLE_NONE ) );
+	CHECK( KIND_COUNT * ROLE_COUNT < 256 );	// both fit one byte
+
+	// ---- a cloud's fog drifts after it, the same way whatever the number of pictures; a field stands still
+	CHECK( driftShare( ROLE_FIELD, 5 ) == 0.0f && driftShare( ROLE_CLOUD, 0 ) == 0.0f && driftShare( ROLE_RING, 5 ) > driftShare( ROLE_CLOUD, 5 ) );
+	CHECK( near( 1.0f - driftShare( ROLE_CLOUD, 4 ), pow( 1.0f - driftShare( ROLE_CLOUD, 1 ), 4.0 ), 1e-4 ) && driftShare( ROLE_CLOUD, 90 ) > 0.95f );
+	{
+		float at = 0.0f, to = 0.0f;	// a cloud at full speed (20 a second), a new system every 15 frames: never far behind, no hops
+		float last = 0.0f, worst = 0.0f;
+		for( int i = 1; i <= 300; ++i )
+		{
+			if( i % 15 == 0 )
+				to = i * 20.0f / 30.0f;
+			last = at;
+			at += ( to - at ) * driftShare( ROLE_CLOUD, 1 );
+			worst = at - last > worst ? at - last : worst;
+		}
+		CHECK( 200.0f - at < 30.0f && worst < 1.2f );
+	}
+	CHECK( fogHeight( 125.0f, ROLE_CLOUD ) > fogHeight( 125.0f, ROLE_FIELD ) && fogHeight( 125.0f, ROLE_FIELD ) == fogHeight( 125.0f ) );
 
 	// ---- a field's life: grows, holds while the weapon fires every 15 frames, fades, ends
 	CHECK( strength( 100, 100, 100 ) < 0.05f && near( strength( 140, 100, 135 ), 1.0, 1e-6 ) );
 	CHECK( near( strength( 159, 100, 135 ), 1.0, 1e-6 ) && strength( 190, 100, 135 ) < 0.9f && strength( 190, 100, 135 ) > 0.0f );
+	CHECK( near( strength( 155, 100, 135 ), 1.0, 1e-6 ) );	// Nurgle's clouds fire every 20 frames: no pulsing
 	CHECK( strength( 135 + NEW_SYSTEM_GAP + FADE_OUT_FRAMES, 100, 135 ) < 0.0f );
 	CHECK( puddles( 0.0f ) == 1.0f && puddles( 1.0f ) == 0.0f && puddles( 0.25f ) > puddles( 0.75f ) );	// the flat puddles give way
 	CHECK( sameField( 0, 0, 100, 5, 5, 100 ) && !sameField( 0, 0, 100, 90, 0, 100 ) && !sameField( 0, 0, 100, 0, 0, 50 ) );
@@ -56,6 +85,17 @@ int main()
 		CHECK( c[1] > c[0] && c[1] > c[2] && near( c[1], 0.85, 1e-4 ) );
 		fogColour( KIND_ANTHRAX, 0.0f, 0.0f, 0.0f, c );
 		CHECK( c[2] > c[0] );	// no colour key: beta's blue
+		float tint[3];
+		pictureTint( "EXViral2.tga", tint );
+		fogColour( KIND_VIRAL, tint[0], tint[1], tint[2], c );
+		CHECK( c[0] > 2.0f * c[1] );	// white puddles with a red picture: red
+		pictureTint( "EXViralGas01.tga", tint );
+		fogColour( KIND_GAMMA, 227 / 255.0f * tint[0], 0.0f, 235 / 255.0f * tint[2], c, ROLE_CLOUD );
+		CHECK( c[2] > 1.5f * c[0] && c[0] > c[1] && near( c[2], 0.6, 1e-3 ) );	// Chaos's magenta key is seen deep purple
+		pictureTint( "EXPuddle.tga", tint );
+		CHECK( tint[0] == 1.0f && tint[1] == 1.0f && tint[2] == 1.0f );
+		fogColour( KIND_VIRAL, 47 / 255.0f, 57 / 255.0f, 2 / 255.0f, c );
+		CHECK( c[1] > c[0] && c[0] > c[2] );	// nerve gas keeps its yellow-green
 	}
 
 	// ---- the camera sums: a point seen at a pixel is found again from that pixel and its depth

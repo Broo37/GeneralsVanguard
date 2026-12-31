@@ -139,6 +139,7 @@
 #include "GameClient/GXPhotoMode.h"			// photo mode: the free camera without the interface
 #include "GameClient/GXCaptureBar.h"
 #include "Common/GXKeptWrecks.h"
+#include "GameClient/GXAutoSave.h"			// the game saves itself
 #include "GameClient/GXSceneSkip.h"			// Space skips a mission's scene
 #include "GameClient/GXHostCamera.h"
 #include "Common/GameEngine.h"
@@ -3423,6 +3424,7 @@ void InGameUI::reset()
 	gxSubtitleReset();	// GeneralsX: a line said in the match that is ending is not this one's
 	gxPhotoReset();		// GeneralsX: photo mode ends with the match
 	gxKeptWrecksReset();
+	gxAutoSaveReset();	// GeneralsX: the minutes count anew in the next match, or from a loaded save
 	gxSceneSkipReset();
 	gxPendingRallyReset();	// GeneralsX: a rally point sent in the match that is ending is not this one's (HintSpy.h)
 	// reset the command bar
@@ -9620,3 +9622,5 @@ bool RemasterBattleScars_On()
 #include "GXPhotoMode.inl"
 // GeneralsX @feature Space skips a mission's scene, same reason.
 #include "GXSceneSkip.inl"
+// GeneralsX @feature The game saves itself every few minutes, same reason.
+#include "GXAutoSave.inl"

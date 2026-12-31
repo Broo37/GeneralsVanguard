@@ -220,6 +220,7 @@ private:
 	std::vector<GXFavouriteMaps::Run> m_starFull;		///< the star's pieces at this list's text size
 	std::vector<GXFavouriteMaps::Run> m_starLine;
 	Int															 m_starSize;			///< 0 = favourite maps are off
+	Bool														 m_opening;				///< until the first populate(): it shows the favourites, not the game's map far below them
 	Int															 m_starDown;			///< the row whose star the button went down on, else -1
 
 };

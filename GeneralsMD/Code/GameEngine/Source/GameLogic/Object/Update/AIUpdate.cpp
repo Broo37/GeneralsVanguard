@@ -2254,7 +2254,7 @@ void AIUpdateInterface::gxNewAttack()
 /// target that moves: it can come near by itself, and nobody runs from it.
 Bool AIUpdateInterface::gxKeepsOut( const Object *victim ) const
 {
-	return m_gxFromOutside && !(victim && victim->getAI() && victim->getAI()->isMoving());
+	return m_gxFromOutside && gxGroupsAllFire( getObject(), victim );
 }
 
 /// GeneralsX: does this vehicle stand in a bad place to fire from (a friend has it, or it is in the group's own fire), and may it
@@ -2263,9 +2263,7 @@ Bool AIUpdateInterface::gxKeepsOut( const Object *victim ) const
 Bool AIUpdateInterface::gxWantsRoom( const Weapon *weapon, const Object *victim, const Coord3D *victimPos )
 {
 	const Object *obj = getObject();
-	if (m_gxCrowdedTimes >= 5 || !isDoingGroundMovement() || !gxGroupsAllFire( obj ))
-		return FALSE;
-	if (victim && victim->getAI() && victim->getAI()->isMoving())
+	if (m_gxCrowdedTimes >= 5 || !isDoingGroundMovement() || !gxGroupsAllFire( obj, victim ))
 		return FALSE;
 	if (!gxFiringSpotFree( obj, obj->getPosition() ))
 		return TRUE;
@@ -2279,11 +2277,11 @@ Real AIUpdateInterface::gxStepAsideLimit( Coord3D *fire ) const
 {
 	const Object *obj = getObject();
 	const Weapon *weapon = obj->getCurrentWeapon();
-	if (weapon == nullptr || weapon->isContactWeapon() || !isDoingGroundMovement() || !isAttacking() || !gxGroupsAllFire( obj ))
+	if (weapon == nullptr || weapon->isContactWeapon() || !isDoingGroundMovement() || !isAttacking())
 		return 0.0f;
 	const Object *victim = getCurrentVictim();
 	const Coord3D *to = victim ? victim->getPosition() : getCurrentVictimPos();
-	if (to == nullptr || (victim && victim->getAI() && victim->getAI()->isMoving()))
+	if (to == nullptr || !gxGroupsAllFire( obj, victim ))
 		return 0.0f;
 	*fire = *to;
 	const Real x = to->x - obj->getPosition()->x, y = to->y - obj->getPosition()->y;
@@ -2349,7 +2347,7 @@ Bool AIUpdateInterface::computeAttackPath( PathfindServicesInterface *pathServic
 	// look for a free spot a few times before it settles for this one.
 	Bool gxCrowded = FALSE;
 	const Coord3D *gxTo = victim ? victim->getPosition() : victimPos;
-	if (sqr( gxTo->x - source->getPosition()->x ) + sqr( gxTo->y - source->getPosition()->y ) > sqr( GXAllFire::NEAREST * weapon->getAttackDistance( source, victim, victimPos ) ))
+	if (gxGroupsAllFire( source, victim ) && sqr( gxTo->x - source->getPosition()->x ) + sqr( gxTo->y - source->getPosition()->y ) > sqr( GXAllFire::NEAREST * weapon->getAttackDistance( source, victim, victimPos ) ))
 		m_gxFromOutside = TRUE;
 	if (landBound && (victim ? weapon->isWithinAttackRange(source, victim) : weapon->isWithinAttackRange(source, victimPos)))
 	{
@@ -2503,7 +2501,7 @@ Bool AIUpdateInterface::computeAttackPath( PathfindServicesInterface *pathServic
 		// drives from one jam into the next (the third within ten seconds of each other), passes through them for two seconds,
 		// the way the game already lets a unit out that was told to move aside. When its spot is near it goes there, not to a
 		// new one: that could be on the other side of the group, and the next search would send it back.
-		const Bool gxSlip = m_isBlockedAndStuck && gxGroupsAllFire( getObject() ) && gxStuckTooLong();
+		const Bool gxSlip = m_isBlockedAndStuck && gxGroupsAllFire( getObject(), victim ) && gxStuckTooLong();
 		if (gxSlip && m_path && m_path->getLastNode())
 		{
 			const Coord3D *at = getObject()->getPosition();

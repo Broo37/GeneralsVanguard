@@ -12720,12 +12720,15 @@ Path *Pathfinder::patchPath( const Object *obj, const LocomotorSet& locomotorSet
 
 
 /// GeneralsX: GXHud.ini "GroupsAllFire" (1 also without the line, 0 = the game as it was): the vehicles of a person, outside
-/// network matches (the file is not part of what players compare).
-Bool gxGroupsAllFire( const Object *obj )
+/// network matches (the file is not part of what players compare). With a target: only while it stands still; one that moves is
+/// chased as before, because a place round it is old at once.
+Bool gxGroupsAllFire( const Object *obj, const Object *victim )
 {
 	static const Bool s_on = gxLooksSetting( "GroupsAllFire", 1 ) != 0;
 	const Player *player = obj ? obj->getControllingPlayer() : nullptr;
-	return s_on && obj->isKindOf( KINDOF_VEHICLE ) && player && player->getPlayerType() == PLAYER_HUMAN
+	if (victim && victim->getAI() && victim->getAI()->isMoving())
+		return FALSE;
+	return s_on && obj && obj->isKindOf( KINDOF_VEHICLE ) && player && player->getPlayerType() == PLAYER_HUMAN
 		&& !(TheGameLogic && TheGameLogic->isInMultiplayerGame());
 }
 
@@ -12799,7 +12802,7 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 	getRadiusAndCenter(obj, radius, centerInCell);
 
 	// GeneralsX: every vehicle of a group finds its own firing spot (Common/GXAllFire.h).
-	const Bool gxAllFire = gxGroupsAllFire( obj );
+	const Bool gxAllFire = gxGroupsAllFire( obj, victim );
 	const Int gxCells = gxAllFire ? gxCellsAcross( obj ) : 0;
 	std::vector<GXTakenSpot> gxTaken;
 	if (gxAllFire)

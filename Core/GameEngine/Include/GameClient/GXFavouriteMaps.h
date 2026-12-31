@@ -1,8 +1,6 @@
 /*
-**	GeneralsX: favourite maps. The rules behind the star in the map lists. One switch in <user data>/GXHud.ini:
-**
-**	  FavouriteMaps = 1      a star at the right end of every map's row; starred maps come first, from the next time the
-**	                         list is filled. 0, or no line, is the list as it was.
+**	GeneralsX: favourite maps, always on. The rules behind the star in the map lists: a star at the right end of every
+**	map's row; starred maps come first, from the next time the list is filled.
 **
 **	The starred maps are kept in <user data>/FavouriteMaps.txt, one a line: "my:<folder>" for a map of the player's own
 **	Maps folder, "game:<path>" for a map that came with the game. A line whose map is not there (moved to a backup

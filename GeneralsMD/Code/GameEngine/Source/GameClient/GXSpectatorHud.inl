@@ -7195,6 +7195,7 @@ static void act( const Hit &h )
 			s_set.playerLogoLook = keep.playerLogoLook;
 			s_set.playerGeneralLook = keep.playerGeneralLook;
 			s_set.playerMedalLook = keep.playerMedalLook;
+			s_set.playerPortraitLook = keep.playerPortraitLook;
 			s_set.playerHonorLook = keep.playerHonorLook;
 			s_set.playerTheme = keep.playerTheme;
 			s_set.playerSoloMaps = keep.playerSoloMaps;

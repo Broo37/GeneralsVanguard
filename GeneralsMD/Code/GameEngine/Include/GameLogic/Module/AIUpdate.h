@@ -632,6 +632,7 @@ public:
 	Bool gxStuckTooLong();													///< GeneralsX: see computeAttackPath
 	void gxNewAttack();															///< GeneralsX: see computeAttackPath
 	Bool gxKeepsOut( const Object *victim ) const;	///< GeneralsX: see computeAttackPath
+	Real gxStepAsideLimit( Coord3D *fire ) const;	///< GeneralsX: see privateMoveAwayFromUnit
 	Bool gxWantsRoom( const Weapon *weapon, const Object *victim, const Coord3D *victimPos );	///< GeneralsX: see computeAttackPath
 	void gxSlipThroughFriends();										///< GeneralsX: see computeAttackPath
 

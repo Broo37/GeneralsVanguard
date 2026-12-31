@@ -861,7 +861,9 @@ public:
 	void createAWallFromMyFootprint( Object *obj ) {internal_classifyObjectFootprint(obj, true);}  // Temporarily treat this object as an obstacle.
 	void removeWallFromMyFootprint( Object *obj ){internal_classifyObjectFootprint(obj, false);}   // Undo createAWallFromMyFootprint.
 
-	Path *getMoveAwayFromPath(Object *obj, Object *otherObj, Path *pathToAvoid, Object *otherObj2, Path *pathToAvoid2);
+	/// GeneralsX: with gxFire the place to step aside to is at least gxLimit away from it (0 = anywhere, as before).
+	Path *getMoveAwayFromPath(Object *obj, Object *otherObj, Path *pathToAvoid, Object *otherObj2, Path *pathToAvoid2,
+		const Coord3D *gxFire = nullptr, Real gxLimit = 0.0f);
 
 	void changeBridgeState( PathfindLayerEnum layer, Bool repaired );
 

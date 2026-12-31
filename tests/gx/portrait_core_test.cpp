@@ -6,6 +6,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 
 static int s_failed = 0;
 #define CHECK( what ) do { if( !( what ) ) { ++s_failed; printf( "FAILED line %d: %s\n", __LINE__, #what ); } } while( 0 )
@@ -56,6 +57,26 @@ int main()
 		const Part p = partFor( width, 100, false );
 		CHECK( about( width / ( p.right - p.left ), 100 / ( p.bottom - p.top ) ) );
 	}
+
+	// ---- two generals beside each other: 2560 x 1600, 1024 x 768, and a layout with a portrait too wide for two
+	{
+		const Pair p = pairFor( 746, 360, 1072, 880, 2560 );
+		CHECK( p.width == 1072 && p.height == 880 && p.top == 360 && p.right - p.left - p.width == 1072 / 16 );
+		CHECK( p.left > 0 && p.right + p.width < 2560 && std::abs( ( p.left + p.right + p.width ) / 2 - ( 746 + 1072 / 2 ) ) <= 1 );
+		const Pair q = pairFor( 298, 173, 429, 422, 1024 );
+		CHECK( q.width == 429 && q.left >= 0 && q.right + q.width <= 1024 );
+		const Pair big = pairFor( 500, 300, 1500, 900, 2500 );
+		CHECK( big.width < 1500 && big.right + big.width - big.left <= 2500 * 9 / 10 );
+		CHECK( std::fabs( (float)big.width / big.height - 1500.0f / 900.0f ) < 0.01f );
+		CHECK( big.top > 300 && big.top + big.height < 1200 );				// smaller, still in the middle of the old place
+	}
+
+	// ---- which way a general looks, so the two look at each other
+	CHECK( facing( "PAAirGen_L", true ) == 1 && facing( "PAAirGen_W", false ) == -1 );		// Granger aims to the right, then turns left
+	CHECK( facing( "PASuperwpnGen_L", true ) == 0 && facing( "PNInfantryGen_W", false ) == -1 );
+	CHECK( facing( "PUSalvageGen_L", true ) == -1 && facing( "PUSalvageGen_L", false ) == 0 );		// one name, two poses
+	CHECK( facing( "SomethingElse", true ) == 0 && facing( "PAAir", true ) == 0 && facing( nullptr, true ) == 0 );
+	CHECK( turnedFor( 1, true ) == false && turnedFor( -1, true ) && turnedFor( 1, false ) && !turnedFor( -1, false ) && !turnedFor( 0, true ) && !turnedFor( 0, false ) );
 
 	if( s_failed == 0 )
 		printf( "portrait_core_test: all checks passed\n" );

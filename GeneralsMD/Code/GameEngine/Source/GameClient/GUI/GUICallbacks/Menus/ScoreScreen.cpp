@@ -94,7 +94,10 @@
 #include "GameClient/Shell.h"
 #include "GameClient/KeyDefs.h"
 #include "GameClient/GadgetStaticText.h"
+#include "GameClient/GXPortrait.h"
 #include "GameClient/GXProRulesPanel.h"	// GeneralsX: the Pro Rules line
+#include "GameClient/GXSpectatorHud.h"
+#include "GameClient/Image.h"
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/GadgetListBox.h"
 #include "GameClient/CampaignManager.h"
@@ -1150,7 +1153,92 @@ void initSinglePlayer()
 	s_blankLayout->getFirstWindow()->winClearStatus(WIN_STATUS_IMAGE);
 }
 
-void displayChallengeWinLoss( const Image *imageGeneral, GxPortraitPlace place, const UnicodeString strHeader, const UnicodeString strRemarks )
+/// GeneralsX: a window for the two generals below: a picture, or a plain colour with or without a border.
+static GameWindow *gxDuelWindow( GameWindow *host, Int x, Int y, Int width, Int height, const Image *image, Color fill, Color border )
+{
+	GameWindow *win = TheWindowManager->winCreate( host, WIN_STATUS_ENABLED | WIN_STATUS_NO_INPUT | WIN_STATUS_NO_FOCUS |
+		( image != nullptr ? WIN_STATUS_IMAGE : 0 ), x, y, width, height, nullptr );
+	if( win != nullptr )
+	{
+		win->winSetEnabledColor( 0, fill );
+		win->winSetEnabledBorderColor( 0, border );
+		win->winSetEnabledImage( 0, image );
+	}
+	return win;
+}
+
+/** GeneralsX: both generals on the Challenge win and loss screen (GXHud.ini PlayerBothGenerals), as on the versus screen: the
+	* player's at the left, the other at the right, each in the pose of the one who won or lost, turned to look at each other. The
+	* winner has a gold frame, the loser's picture is a little darker. They stand around the place of the game's one portrait
+	* and are children of its parent, so they go with the screen. FALSE when it is off or a picture is missing: the game's own. */
+static Bool gxShowBothGenerals( const GeneralPersona *other, Bool playerWon )
+{
+	if( other == nullptr || challengePortrait == nullptr || challengePortrait->winGetParent() == nullptr || challengeRemarks == nullptr
+			|| ( TheGlobalData != nullptr && TheGlobalData->m_headless ) || !GXSpectatorHud::parseSettings( gxHudIniText() ).playerBothGenerals )
+		return FALSE;
+	const GeneralPersona *own = TheChallengeGenerals->getPlayerGeneralByCampaignName( TheCampaignManager->getCurrentCampaign()->m_name );
+	if( own == nullptr )
+		return FALSE;
+	const GeneralPersona *generals[ 2 ] = { own, other };
+	const Bool won[ 2 ] = { playerWon, !playerWon };
+	const Image *images[ 2 ];
+	for( Int i = 0; i < 2; ++i )
+	{
+		images[ i ] = won[ i ] ? generals[ i ]->getImageVictorious() : generals[ i ]->getImageDefeated();
+		if( images[ i ] == nullptr )
+			return FALSE;
+	}
+
+	GameWindow *host = challengePortrait->winGetParent();
+	Int x = 0, y = 0, width = 0, height = 0;
+	challengePortrait->winGetPosition( &x, &y );
+	challengePortrait->winGetSize( &width, &height );
+	const GXPortrait::Pair pair = GXPortrait::pairFor( x, y, width, height, TheDisplay->getWidth() );
+	const Int line = TheDisplay->getHeight() / 400 > 2 ? TheDisplay->getHeight() / 400 : 2;
+	const Color none = WIN_COLOR_UNDEFINED;
+	const Color gold = GameMakeColor( 255, 190, 50, 255 ), grey = GameMakeColor( 120, 120, 120, 255 );
+	GameFont *font = challengeRemarks->winGetFont();
+
+	// the backdrop has a frame drawn into it for the one portrait: a dark plate covers it. The last window made is on top.
+	gxDuelWindow( host, pair.left - 2 * line, pair.top - 2 * line, pair.right + pair.width - pair.left + 4 * line, pair.height + 4 * line,
+		nullptr, GameMakeColor( 0, 0, 0, 255 ), none );
+	for( Int i = 0; i < 2; ++i )
+	{
+		const Int left = i == 0 ? pair.left : pair.right;
+		gxDuelWindow( host, left - line, pair.top - line, pair.width + 2 * line, pair.height + 2 * line, nullptr, won[ i ] ? gold : grey, none );
+		GameWindow *picture = gxDuelWindow( host, left, pair.top, pair.width, pair.height, images[ i ], none, none );
+		if( picture == nullptr )
+			continue;
+		const Bool turned = GXPortrait::turnedFor( GXPortrait::facing( images[ i ]->getName().str(), !won[ i ] ), i == 0 );
+		picture->winSetEnabledImage( 0, gxPortraitFor( images[ i ], won[ i ] ? GX_PORTRAIT_WON : GX_PORTRAIT_LOST, picture, turned ) );
+		if( !won[ i ] )
+			gxDuelWindow( host, left, pair.top, pair.width, pair.height, nullptr, GameMakeColor( 0, 0, 0, 80 ), none );
+		if( font == nullptr )
+			continue;
+
+		// the general's name on a dark strip along the picture's lower edge
+		const Int strip = font->height * 3 / 2;
+		WinInstanceData instData;
+		TextData textData;
+		instData.init();
+		memset( &textData, 0, sizeof( textData ) );
+		instData.m_style = GWS_STATIC_TEXT;
+		textData.centered = TRUE;
+		textData.centeredVertically = TRUE;
+		GameWindow *name = TheWindowManager->gogoGadgetStaticText( host, WIN_STATUS_ENABLED | WIN_STATUS_NO_INPUT | WIN_STATUS_NO_FOCUS, left,
+			pair.top + pair.height - strip, pair.width, strip, &instData, &textData, font, FALSE );
+		if( name == nullptr )
+			continue;
+		name->winSetEnabledColor( 0, GameMakeColor( 0, 0, 0, 160 ) );
+		name->winSetEnabledTextColors( won[ i ] ? gold : GameMakeColor( 200, 200, 200, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
+		GadgetStaticTextSetText( name, TheGameText->fetch( generals[ i ]->getBioName() ) );
+	}
+	fprintf( stderr, "[GXDUEL] both generals: %s %s, %s %s, %d x %d\n", images[ 0 ]->getName().str(), won[ 0 ] ? "won" : "lost",
+		images[ 1 ]->getName().str(), won[ 1 ] ? "won" : "lost", pair.width, pair.height );
+	return TRUE;
+}
+
+void displayChallengeWinLoss( const GeneralPersona *general, const Image *imageGeneral, GxPortraitPlace place, const UnicodeString strHeader, const UnicodeString strRemarks )
 {
 	// format the display for challenge mode win/loss
 	backdrop->winHide(TRUE);
@@ -1162,6 +1250,8 @@ void displayChallengeWinLoss( const Image *imageGeneral, GxPortraitPlace place, 
 		parent->winSetEnabledImage(0, TheMappedImageCollection->findImageByName("GeneralsChallengeWinLoss"));
 
 	// display the defeated enemy general
+	if( gxShowBothGenerals( general, place == GX_PORTRAIT_LOST ) )	// GeneralsX: the player's general beside the other
+		challengePortrait->winHide(TRUE);
 	challengePortrait->winSetEnabledImage(0, gxPortraitFor( imageGeneral, place, challengePortrait, FALSE ));	// GeneralsX: the user's portraits keep their shape and have a pose for each
 	GadgetStaticTextSetText(challengeWinLossText, strHeader);
 	GadgetStaticTextSetText(challengeRemarks, strRemarks);
@@ -1181,7 +1271,7 @@ void finishSinglePlayerInit()
 			const UnicodeString strGeneralDefeated = TheGameText->fetch(general->getStringDefeated());
 			UnicodeString strHeader;
 			strHeader.format( TheGameText->fetchGameOnly("GUI:ChallengeWinText"), TheGameText->fetch(name).str() ) ;
-			displayChallengeWinLoss(imageGeneralDefeated, GX_PORTRAIT_LOST, strHeader, strGeneralDefeated);
+			displayChallengeWinLoss(general, imageGeneralDefeated, GX_PORTRAIT_LOST, strHeader, strGeneralDefeated);
 
 			AudioEventRTS event( general->getWinSound() );
 			TheAudio->addAudioEvent( &event );
@@ -1290,7 +1380,7 @@ void finishSinglePlayerInit()
 			const UnicodeString strGeneralVictorious = TheGameText->fetch(general->getStringVictorious());
 			UnicodeString strHeader;
 			strHeader.format( TheGameText->fetchGameOnly("GUI:ChallengeLossText"), TheGameText->fetch(name).str() ) ;
-			displayChallengeWinLoss(imageGeneralVictorious, GX_PORTRAIT_WON, strHeader, strGeneralVictorious);
+			displayChallengeWinLoss(general, imageGeneralVictorious, GX_PORTRAIT_WON, strHeader, strGeneralVictorious);
 
 			AudioEventRTS event( general->getLossSound() );
 			TheAudio->addAudioEvent( &event );

@@ -34,6 +34,7 @@
 #include "Common/GameMemory.h"
 #include "Common/SubsystemInterface.h"
 #include <map>
+#include <string>
 #include <vector>
 
 struct FieldParse;
@@ -222,8 +223,11 @@ enum GxPortraitPlace CPP_11(: Int)
 extern Bool gxIsUserPortrait( const Image *image );
 /// GeneralsX: the image to put in the window for a general's portrait. One from the user's folder keeps its shape in any
 /// window (GXPortrait.h), and shows the general's own pose for a loss or a win if there is a picture of it, also where the mod
-/// has the front picture there; the game's own comes back as it is and fills the window as ever.
+/// has the front picture there; the game's own comes back as it is and fills the window as ever, only turned around for the
+/// places of the score screen when asked.
 extern const Image *gxPortraitFor( const Image *image, GxPortraitPlace place, GameWindow *win, Bool turned );
 /// GeneralsX: the "VS" between two of the user's portraits (GXPortrait_versus.tga, 512 square), or nullptr: the game's own is
 /// a movie, and a build without a movie player shows nothing there.
 extern const Image *gxPortraitVersus();
+/// GeneralsX: the text of GXHud.ini in the user's folder, for GXSpectatorHud::parseSettings.
+extern std::string gxHudIniText();

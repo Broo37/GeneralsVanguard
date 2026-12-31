@@ -46,6 +46,7 @@
 #include "GameClient/GXSpectatorHud.h"
 
 #include <string>
+#include <utility>
 
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
 const FieldParse Image::m_imageFieldParseTable[] =
@@ -540,7 +541,12 @@ Bool gxIsUserPortrait( const Image *image )
 
 const Image *gxPortraitFor( const Image *image, GxPortraitPlace place, GameWindow *win, Bool turned )
 {
-	if( win == nullptr || !gxIsUserPortrait( image ) )
+	const Bool score = place == GX_PORTRAIT_LOST || place == GX_PORTRAIT_WON;
+	const Bool ours = gxIsUserPortrait( image );
+	if( win == nullptr || image == nullptr )
+		return image;
+	if( !ours && !( score && turned && !BitIsSet( image->getStatus(), IMAGE_STATUS_ROTATED_90_CLOCKWISE )
+			&& !BitIsSet( image->getStatus(), IMAGE_STATUS_RAW_TEXTURE ) ) )
 		return image;
 	Int width = 0, height = 0;
 	win->winGetSize( &width, &height );
@@ -555,9 +561,14 @@ const Image *gxPortraitFor( const Image *image, GxPortraitPlace place, GameWindo
 	uv.lo.y = part.top;
 	uv.hi.x = part.right;
 	uv.hi.y = part.bottom;
+	if( !ours )		// the game's own, the whole picture as ever, turned around
+	{
+		uv = *image->getUV();
+		std::swap( uv.lo.x, uv.hi.x );
+	}
 	ICoord2D size = *image->getImageSize();
 	AsciiString file = image->getFilename();
-	if( place == GX_PORTRAIT_LOST || place == GX_PORTRAIT_WON )
+	if( ours && score )
 	{
 		char pose[ 64 ];
 		if( GXPortrait::posed( file.str(), place == GX_PORTRAIT_LOST ? "_lost" : "_won", pose, sizeof( pose ) ) )

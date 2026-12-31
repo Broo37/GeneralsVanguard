@@ -117,13 +117,14 @@ struct Settings
 	int playerGeneralLook;	///< PlayerGeneralLook: the same for the generals' icons (the badge beside the general's name)
 	int playerMedalLook;		///< PlayerMedalLook: the same for the generals' medals in the Generals Challenge menu
 	int playerPortraitLook;	///< PlayerPortraitLook: the same for the generals' portraits (loading screens, Challenge menu, win and loss)
+	bool playerBothGenerals;	///< PlayerBothGenerals: the Challenge win and loss screen shows the player's general beside the other
 	int playerHonorLook;		///< PlayerHonorLook: 0 = the Skirmish menu's own Battle Honors; else our medals, counted in
 													///< every match and mission (GameClient/GXHonorsBoard.h), and the number is which pictures
 	bool playerSymbolTest;	///< PlayerHudSymbolTest: THROWAWAY TEST, a line of icon-font symbols under the top of the screen
 	bool playerTheme;				///< PlayerHudTheme: the bar wears the player's faction colour, and the economy row ends
 													///< in a plate with the faction crest, the general's badge and name
 	Settings() : generalsx( false ), opacity( OPACITY_DEFAULT ), hideDead( false ), playerStrip( true ), playerTabBoard( true ),
-		playerSoloMaps( false ), minimapSize( MINIMAP_MEDIUM ), playerIcons( false ), playerPowerBar( POWERBAR_OLD ), playerPicture( 0 ), playerPictureLogo( PICTURELOGO_CORNER ), playerLogoLook( 0 ), playerGeneralLook( 0 ), playerMedalLook( 0 ), playerPortraitLook( 0 ), playerHonorLook( 0 ), playerSymbolTest( false ),
+		playerSoloMaps( false ), minimapSize( MINIMAP_MEDIUM ), playerIcons( false ), playerPowerBar( POWERBAR_OLD ), playerPicture( 0 ), playerPictureLogo( PICTURELOGO_CORNER ), playerLogoLook( 0 ), playerGeneralLook( 0 ), playerMedalLook( 0 ), playerPortraitLook( 0 ), playerBothGenerals( false ), playerHonorLook( 0 ), playerSymbolTest( false ),
 		playerTheme( false )
 	{
 		for (int i = 0; i < SHOW_COUNT; ++i)
@@ -229,6 +230,8 @@ inline Settings parseSettings( const std::string &iniText )
 				s.playerMedalLook = parseIntOr( value, 0 ) > 0 ? parseIntOr( value, 0 ) : 0;
 			else if (equalsNoCase( key, "PlayerPortraitLook" ))
 				s.playerPortraitLook = parseIntOr( value, 0 ) > 0 ? parseIntOr( value, 0 ) : 0;
+			else if (equalsNoCase( key, "PlayerBothGenerals" ))
+				s.playerBothGenerals = parseIntOr( value, 0 ) != 0;
 			else if (equalsNoCase( key, "PlayerHonorLook" ))
 				s.playerHonorLook = parseIntOr( value, 0 ) > 0 ? parseIntOr( value, 0 ) : 0;
 			else if (equalsNoCase( key, "SpectatorMinimapSize" ))

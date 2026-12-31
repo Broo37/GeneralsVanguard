@@ -2402,8 +2402,9 @@ static void status()
 		const Object *o = TheGameLogic->findObjectByID(s_made[i]);
 		if (o == nullptr || o->isEffectivelyDead()) { fprintf(stderr, "[STEPS]   made %d: gone\n", (Int)i); continue; }
 		const AIUpdateInterface *ai = o->getAIUpdateInterface();
-		fprintf(stderr, "[STEPS]   made %d %s at %.0f %.0f idle %d moving %d id %d state %d\n", (Int)i, o->getTemplate()->getName().str(), o->getPosition()->x, o->getPosition()->y,
-			ai && ai->isIdle() ? 1 : 0, ai && ai->isMoving() ? 1 : 0, (Int)s_made[i], ai ? (Int)const_cast<AIUpdateInterface *>(ai)->getCurrentStateID() : -1);
+		fprintf(stderr, "[STEPS]   made %d %s at %.0f %.0f idle %d moving %d id %d state %d hp %.0f rad %.1f range %.0f\n", (Int)i, o->getTemplate()->getName().str(), o->getPosition()->x, o->getPosition()->y,
+			ai && ai->isIdle() ? 1 : 0, ai && ai->isMoving() ? 1 : 0, (Int)s_made[i], ai ? (Int)const_cast<AIUpdateInterface *>(ai)->getCurrentStateID() : -1,
+			o->getBodyModule() ? o->getBodyModule()->getHealth() : 0.0f, o->getGeometryInfo().getBoundingCircleRadius(), o->getCurrentWeapon() ? o->getCurrentWeapon()->getAttackRange(o) : 0.0f);
 	}
 }
 
@@ -2568,6 +2569,22 @@ static void play(const std::string &line)
 		hit.in.m_amount = HUGE_DAMAGE_AMOUNT;
 		victim->attemptDamage(&hit);
 	}
+	else if (cmd == "tough")		// tough 24 200000: made unit 24 gets that much health
+	{
+		sscanf(rest, "%f %f", &a, &b);
+		if (Object *o = made((Int)a)) o->getBodyModule()->setMaxHealth(b, FULLY_HEAL);
+		else fprintf(stderr, "[STEPS] FAILED: no made unit %.0f\n", a);
+	}
+	else if (cmd == "wall")		// wall Template x y: a building of nobody's that blocks the way
+	{
+		sscanf(rest, "%127s %f %f", s, &a, &b);
+		const ThingTemplate *t = TheThingFactory->findTemplate(s);
+		if (t == nullptr) { fprintf(stderr, "[STEPS] FAILED: cannot make %s\n", s); return; }
+		Object *o = TheThingFactory->newObject(t, ThePlayerList->getNeutralPlayer()->getDefaultTeam());
+		const Coord3D w = onGround(a, b);
+		o->setPosition(&w);
+		TheAI->pathfinder()->addObjectToPathfindMap(o);
+	}
 	else if (cmd == "points")		// your general's points and rank
 	{
 		const Player *p = ThePlayerList->getLocalPlayer();
@@ -2588,7 +2605,7 @@ static void add(std::vector<Step> &steps, double at, const std::string &line)
 	const std::string cmd(c);
 	std::string word(s);
 	for (char &ch : word)
-		if (cmd != "make" && cmd != "say" && cmd != "shot" && ch >= 'A' && ch <= 'Z')
+		if (cmd != "make" && cmd != "wall" && cmd != "say" && cmd != "shot" && ch >= 'A' && ch <= 'Z')
 			ch = (char)(ch - 'A' + 'a');
 	if (cmd == "key")
 	{

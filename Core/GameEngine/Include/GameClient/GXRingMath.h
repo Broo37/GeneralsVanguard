@@ -701,4 +701,126 @@ inline const char *lookFor( const char *chosen, bool mine, int side, bool faint 
 	return chosen;
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Motion. Only a MOVING ring has any (the ring of something selected or being placed); the rings of a crowd stand
+// still and leave out what would turn many overlapping rings into one sheet of colour.
+
+const unsigned int BREATHE_MS = 4000;		///< one breath: the strength goes down and comes back
+
+/// How strong a layer is drawn at the clock time `ms`, 1 = full. A layer that breathes by `breathe` is full at the
+/// start of a breath and down to 1 - breathe in its middle. A ring that stands still never breathes.
+inline float strengthOf( float breathe, unsigned int ms, bool moving )
+{
+	if( !moving || breathe <= 0.0f )
+		return 1.0f;
+	const float part = (float)( ms % BREATHE_MS ) / (float)BREATHE_MS;
+	const float strength = 1.0f - breathe * ( 0.5f - 0.5f * cosf( 6.2831853f * part ) );
+	return strength < 0.0f ? 0.0f : strength > 1.0f ? 1.0f : strength;
+}
+
+/// Is this layer drawn at all? On a ring that stands still the filled area and the live layers are left out.
+inline bool layerShown( const Layer &layer, bool moving )
+{
+	return moving || !( layer.kind == KIND_FILL || layer.live );
+}
+
+/// How far round the ring a layer of `spin` turns a minute has got at the clock time `ms`: the part of a whole turn,
+/// from 0 up to (not reaching) 1. The clock starts again every ten minutes; spin is kept to tenths of a turn a
+/// minute, so the layer is then where it was. A ring that stands still: 0.
+inline float spunTurns( float spin, unsigned int ms, bool moving )
+{
+	if( !moving || spin == 0.0f )
+		return 0.0f;
+	const double turns = (double)spin * (double)( ms % 600000u ) / 60000.0;
+	const float part = (float)( turns - floor( turns ) );
+	return part >= 1.0f || part < 0.0f ? 0.0f : part;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The filled area of a FILL layer: a round sheet of points from the ring's centre to its edge, in FILL_BANDS rings of
+// cells, so the drawing can lift every point to the ground under it and the sheet follows a slope.
+
+enum
+{
+	FILL_BANDS = 6,					///< rings of cells between the centre and the edge
+	FILL_MAX_STEPS = 96,		///< cells round the ring, at most
+	FILL_MAX_VERTS = ( FILL_BANDS + 1 ) * ( FILL_MAX_STEPS + 1 )
+};
+
+/// Cells round a filled area: more when it is bigger, as for a solid ring, within the fill's own limits.
+inline int fillSteps( float radius )
+{
+	int steps = solidSteps( radius );
+	if( steps > FILL_MAX_STEPS )
+		steps = FILL_MAX_STEPS;
+	if( steps < 24 )
+		steps = 24;
+	return steps;
+}
+
+struct FillVert
+{
+	float x, y;		///< from the ring's centre
+	float u;			///< across the picture: 0 at the centre, 1 at the edge
+	float v;			///< down the picture: along the ring, counted in repeats
+};
+
+/// The points of a filled area of `radius` (the fill's outer edge) into `out`, which has room for FILL_MAX_VERTS.
+/// There are FILL_BANDS + 1 circles of fillSteps( radius ) + 1 points each, circle after circle: circle 0 is the
+/// centre itself, circle FILL_BANDS the edge, and point `step` of circle `band` is out[band * ( steps + 1 ) + step].
+/// The last point of a circle lies on its first, one whole picture run later. The first point is `turnDegrees` from
+/// east, going over north. The picture runs `repeats` times round (less than 1 counts as 1) and is moved on by
+/// `spun`, the part of a whole turn spunTurns gives, the same way a pattern is. Returns how many points were
+/// written; 0 when there is no radius.
+inline int fillVerts( float radius, float turnDegrees, int repeats, float spun, FillVert *out )
+{
+	if( radius <= 0.0f || out == nullptr )
+		return 0;
+	if( repeats < 1 )
+		repeats = 1;
+	const int steps = fillSteps( radius );
+	const float start = turnDegrees * 6.2831853f / 360.0f;
+	int n = 0;
+	for( int band = 0; band <= FILL_BANDS; ++band )
+	{
+		const float u = (float)band / (float)FILL_BANDS;
+		for( int step = 0; step <= steps; ++step )
+		{
+			const float part = (float)step / (float)steps;
+			const float angle = start + 6.2831853f * part;
+			FillVert &vert = out[n++];
+			vert.x = radius * u * cosf( angle );
+			vert.y = radius * u * sinf( angle );
+			vert.u = u;
+			vert.v = (float)repeats * ( part - spun );
+		}
+	}
+	return n;
+}
+
+/// The triangles of a filled area of `steps` cells round (fillSteps), as numbers of fillVerts' points into `out`, which
+/// has room for FILL_BANDS * FILL_MAX_STEPS * 6. Two triangles a cell, band after band from the centre; both go
+/// the same way round (anticlockwise seen from above, with y to the north). The cells at the centre have one
+/// triangle with no area. Returns how many numbers were written: FILL_BANDS * steps * 6, or 0 for steps out of
+/// range.
+inline int fillIndices( int steps, unsigned short *out )
+{
+	if( steps < 1 || steps > FILL_MAX_STEPS || out == nullptr )
+		return 0;
+	int n = 0;
+	for( int band = 0; band < FILL_BANDS; ++band )
+		for( int step = 0; step < steps; ++step )
+		{
+			const int inner = band * ( steps + 1 ) + step;		// this cell's corner nearest the centre and the start
+			const int outer = inner + steps + 1;
+			out[n++] = (unsigned short)inner;
+			out[n++] = (unsigned short)outer;
+			out[n++] = (unsigned short)( inner + 1 );
+			out[n++] = (unsigned short)( inner + 1 );
+			out[n++] = (unsigned short)outer;
+			out[n++] = (unsigned short)( outer + 1 );
+		}
+	return n;
+}
+
 }	// namespace GXRingMath

@@ -6,6 +6,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 
 static int s_failed = 0;
 #define CHECK( what ) do { if( !( what ) ) { ++s_failed; printf( "FAILED line %d: %s\n", __LINE__, #what ); } } while( 0 )
@@ -255,6 +256,95 @@ int main()
 		CHECK( isClassic( lookFor( "busy", true, SIDE_NONE, false ) ) );		// a side with no ring of its own
 		CHECK( isClassic( lookFor( nullptr, true, SIDE_USA, false ) ) );
 		CHECK( isClassic( "classic" ) && isClassic( nullptr ) && isClassic( "" ) && !isClassic( "lite" ) && !isClassic( "classics" ) );
+	}
+
+	// ---- breathing: the strength drops and comes back once every BREATHE_MS, on a moving ring only
+	{
+		CHECK( strengthOf( 0.7f, 0, true ) == 1.0f );
+		CHECK( fabs( strengthOf( 0.7f, 2000, true ) - 0.3f ) < 0.001f );
+		CHECK( strengthOf( 0.7f, 2000, false ) == 1.0f );
+		CHECK( strengthOf( 0.0f, 2000, true ) == 1.0f );
+		CHECK( about( strengthOf( 0.7f, 1000, true ), 0.65f ) && about( strengthOf( 0.7f, 3000, true ), 0.65f ) );
+		CHECK( about( strengthOf( 0.7f, BREATHE_MS + 2000, true ), 0.3f ) && about( strengthOf( 0.7f, BREATHE_MS * 5, true ), 1.0f ) );
+		CHECK( about( strengthOf( 1.0f, 2000, true ), 0.0f ) && strengthOf( 1.0f, 2000, true ) >= 0.0f );
+		for( unsigned int ms = 0; ms < 3 * BREATHE_MS; ms += 37 )
+			CHECK( strengthOf( 0.55f, ms, true ) <= 1.0f && strengthOf( 0.55f, ms, true ) >= 0.45f - 0.001f );
+	}
+
+	// ---- a ring that stands still (the hold key's crowd, the neighbours while placing): no fill, no live layer, no spin
+	{
+		Layer fill = {}; fill.kind = KIND_FILL;
+		Layer beam = {}; beam.live = true;
+		Layer line = {};
+		CHECK( !layerShown( fill, false ) && !layerShown( beam, false ) && layerShown( line, false ) );
+		CHECK( layerShown( fill, true ) && layerShown( beam, true ) && layerShown( line, true ) );
+		Layer marks = {}; marks.kind = KIND_MARKS;
+		CHECK( layerShown( marks, false ) && layerShown( marks, true ) );
+
+		CHECK( spunTurns( 30.0f, 1000, true ) == 0.5f && spunTurns( 30.0f, 1000, false ) == 0.0f );
+		CHECK( spunTurns( 0.0f, 1000, true ) == 0.0f );
+		CHECK( about( spunTurns( 30.0f, 2500, true ), 0.25f ) );				// one turn and a quarter
+		CHECK( about( spunTurns( -30.0f, 500, true ), 0.75f ) );				// the other way round
+		CHECK( about( spunTurns( 7.5f, 600000 + 2000, true ), 0.25f ) );		// the clock starts again every ten minutes
+		for( unsigned int ms = 0; ms < 700000; ms += 7919 )
+		{
+			CHECK( spunTurns( 600.0f, ms, true ) >= 0.0f && spunTurns( 600.0f, ms, true ) < 1.0f );
+			CHECK( spunTurns( -0.1f, ms, true ) >= 0.0f && spunTurns( -0.1f, ms, true ) < 1.0f );
+		}
+	}
+
+	// ---- the filled area: a small, a usual and a very big ring stay inside the point limits and reach the ring
+	{
+		static FillVert v[FILL_MAX_VERTS];
+		static unsigned short ix[FILL_BANDS * FILL_MAX_STEPS * 6];
+		for( float r : { 40.0f, 250.0f, 900.0f } )
+		{
+			const int steps = fillSteps( r );
+			const int n = fillVerts( r, 0.0f, 1, 0.0f, v );
+			CHECK( steps >= 24 && steps <= FILL_MAX_STEPS && n == ( FILL_BANDS + 1 ) * ( steps + 1 ) && n <= FILL_MAX_VERTS );
+			CHECK( fabs( hypot( v[n - 1].x, v[n - 1].y ) - r ) < 0.01f && v[n - 1].u == 1.0f && v[0].u == 0.0f );
+			const int k = fillIndices( steps, ix );
+			CHECK( k == FILL_BANDS * steps * 6 );
+			for( int i = 0; i < k; ++i )
+				CHECK( ix[i] < n );
+
+			// band 0 is the centre, every band a circle of its own, the last one the ring
+			for( int band = 0; band <= FILL_BANDS; ++band )
+				for( int step = 0; step <= steps; ++step )
+				{
+					const FillVert &at = v[band * ( steps + 1 ) + step];
+					CHECK( fabs( hypot( at.x, at.y ) - r * (float)band / (float)FILL_BANDS ) < 0.01f );
+					CHECK( about( at.u, (float)band / (float)FILL_BANDS ) && about( at.v, (float)step / (float)steps ) );
+				}
+			// it starts in the east and closes on itself
+			CHECK( about( v[n - 1 - steps].x, r ) && fabs( v[n - 1 - steps].y ) < 0.01f );
+			CHECK( fabs( v[n - 1].x - v[n - 1 - steps].x ) < 0.01f && fabs( v[n - 1].y - v[n - 1 - steps].y ) < 0.01f );
+			// a quarter of the way round is north
+			CHECK( steps % 4 != 0 || ( fabs( v[n - 1 - steps + steps / 4].x ) < 0.01f && fabs( v[n - 1 - steps + steps / 4].y - r ) < 0.01f ) );
+			// every cell's two triangles are its four corners, and the cells cover every vertex
+			static bool used[FILL_MAX_VERTS];
+			memset( used, 0, sizeof( used ) );
+			for( int i = 0; i < k; ++i )
+				used[ix[i]] = true;
+			for( int i = 0; i < n; ++i )
+				CHECK( used[i] );
+			CHECK( ix[0] == 0 && ix[1] == steps + 1 && ix[2] == 1 && ix[3] == 1 && ix[4] == steps + 1 && ix[5] == steps + 2 );
+		}
+
+		// turned by 90 degrees the fill starts in the north; the picture repeats and runs like a pattern's
+		const int steps = fillSteps( 250.0f );
+		int n = fillVerts( 250.0f, 90.0f, 1, 0.0f, v );
+		CHECK( fabs( v[n - 1 - steps].x ) < 0.01f && about( v[n - 1 - steps].y, 250.0f ) );
+		n = fillVerts( 250.0f, 0.0f, 8, 0.0f, v );
+		CHECK( about( v[0].v, 0.0f ) && about( v[n - 1].v, 8.0f ) && about( v[steps / 2].v, 4.0f ) );
+		n = fillVerts( 250.0f, 0.0f, 8, 0.25f, v );			// a quarter turn on: two of the eight repeats
+		CHECK( about( v[0].v, -2.0f ) && about( v[n - 1].v, 6.0f ) );
+		n = fillVerts( 250.0f, 0.0f, 0, 0.0f, v );			// no repeats is one
+		CHECK( about( v[n - 1].v, 1.0f ) );
+		// no ring, no fill
+		CHECK( fillVerts( 0.0f, 0.0f, 1, 0.0f, v ) == 0 && fillVerts( -5.0f, 0.0f, 1, 0.0f, v ) == 0 );
+		CHECK( fillIndices( 0, ix ) == 0 && fillIndices( FILL_MAX_STEPS + 1, ix ) == 0 );
+		CHECK( fillSteps( 1.0f ) >= 24 && fillSteps( 100000.0f ) == FILL_MAX_STEPS );
 	}
 
 	if( s_failed == 0 )

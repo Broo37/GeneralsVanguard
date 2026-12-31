@@ -38,6 +38,7 @@
 #include "GameNetwork/NetworkDefs.h"
 #include "GameClient/GXLobbyPresence.h"	// TheGXLobbyPresence::update
 #include "Common/GlobalData.h"	// TheGlobalData->m_lanRole - which launches skip the lobby
+#include "GameClient/GXOwnGame.h"	// GeneralsX: OnlinePlay
 #include "GameClient/GXIdentityPush.h"	// gxDeclareIdentityIfChanged - the headless peer's GXIDN
 #include "GameClient/GXReplayDiag.h"	// gxReplayTelSuspend / gxReplayTelAway - the replay telemetry's gap and away flag
 #include "W3DDevice/GameClient/GxNativeInstall.h"	// GeneralsX: NoteWindowsMessage (PCL ping, Reflex flash)
@@ -84,18 +85,23 @@ void Win32GameEngine::init()
 	if (TheGXLobbyPresence == NULL)
 	{
 		TheGXLobbyPresence = NEW GXLobbyPresence;
-
-		/*
-		 * Acquire the relay address on every launch with a relay configured, so a direct match launch files
-		 * telemetry too: the panel names no player unless everybody in the room is reporting.
-		 * Here in init(), NOT update(): ResolveIP is a blocking gethostbyname, and under lockstep one stalled peer stalls all.
-		 */
-		TheGXLobbyPresence->acquireRelayAddr();
 	}
 
 
 	// extending functionality
 	GameEngine::init();
+
+	/*
+	 * Acquire the relay address on every launch with a relay configured, so a direct match launch files
+	 * telemetry too: the panel names no player unless everybody in the room is reporting.
+	 * Here in init(), NOT update(): ResolveIP is a blocking gethostbyname, and under lockstep one stalled peer stalls all.
+	 * GeneralsX: after GameEngine::init(), because OnlinePlay (GXOwnGame.h) is read from the user's folder; off: no address, so no telemetry.
+	 */
+	if (TheGXLobbyPresence != NULL && gxOnlinePlayOn())
+	{
+		const Bool have = TheGXLobbyPresence->acquireRelayAddr();
+		fprintf(stderr, "[GXONLINE] relay address %s\n", have ? "acquired" : "not there");
+	}
 
 }
 

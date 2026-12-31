@@ -342,7 +342,8 @@ void GameClient::init()
 	// update(). UDP::Bind fflush(stderr)es on failure and udp.cpp is inside the simulation digest,
 	// so the only way that flush stays off the lockstep frame path is for the bind never to be
 	// reached from one. tools/relay/test-perf.js [B2-4]/[B2-5] are the standing scan.
-	gxPerfOpenSocket();
+	if (gxOnlinePlayOn())	// GeneralsX: off (GXOwnGame.h), nothing is ever reported, so nothing is opened
+		gxPerfOpenSocket();
 
 	// GX_NOSHROUD: before TheDisplay is created below, so W3DScene and the terrain build shroudless.
 	gxNoShroud();

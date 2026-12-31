@@ -65,6 +65,21 @@ inline void W3DRemasterWrecks_Light(float p, float strength, float mul[3], float
 	}
 }
 
+/// GeneralsX: a wreck that stays for the match (GXKeptWrecks.h) cools from soot black to ash grey, so its shape can be seen again.
+/// seconds = since it burnt out.
+static const float W3DRemasterWrecks_CoolSeconds = 45.0f;
+inline void W3DRemasterWrecks_ColdLight(float seconds, float strength, float mul[3], float add[3])
+{
+	static const float kAsh[3] = { 0.84f, 0.83f, 0.83f };
+	W3DRemasterWrecks_Light(1.0f, strength, mul, add);
+	const float c = W3DRemasterWrecks_Smooth(0.0f, W3DRemasterWrecks_CoolSeconds, seconds);
+	for (int i = 0; i < 3; ++i)
+	{
+		mul[i] += (kAsh[i] - mul[i]) * c;
+		add[i] *= 1.0f - c;
+	}
+}
+
 /// Embers: how many glowing specks (0..1 of the full rate). They come up quickly, are strongest in the first half and
 /// die down to a few towards the end.
 inline float W3DRemasterWrecks_Embers(float p)

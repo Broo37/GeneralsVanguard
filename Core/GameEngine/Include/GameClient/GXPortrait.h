@@ -25,6 +25,9 @@
 
 #pragma once
 
+#include <cstddef>
+#include <cstring>
+
 namespace GXPortrait
 {
 
@@ -46,6 +49,29 @@ inline bool isOurs( const char *file )
 		if( ( c >= 'A' && c <= 'Z' ? (char)( c - 'A' + 'a' ) : c ) != OURS[ i ] )
 			return false;
 	}
+	return true;
+}
+
+/// The file of a general's other pose: "GXPortrait_armor.tga" and "_lost" make "GXPortrait_armor_lost.tga". Two generals of
+/// Shockwave Chaos name their front picture for a loss and a win too; ours may have a picture for each. False, and an empty
+/// name, when the file is not ours, has a pose already or does not fit.
+inline bool posed( const char *file, const char *pose, char *out, size_t size )
+{
+	if( out == nullptr || size == 0 )
+		return false;
+	out[ 0 ] = 0;
+	if( !isOurs( file ) || pose == nullptr )
+		return false;
+	const size_t OURS = 11;		// "GXPortrait_"
+	const char *dot = std::strrchr( file, '.' );
+	if( dot == nullptr || std::strchr( file + OURS, '_' ) != nullptr )
+		return false;
+	const size_t stem = (size_t)( dot - file ), add = std::strlen( pose ), end = std::strlen( dot );
+	if( stem + add + end + 1 > size )
+		return false;
+	std::memcpy( out, file, stem );
+	std::memcpy( out + stem, pose, add );
+	std::memcpy( out + stem + add, dot, end + 1 );
 	return true;
 }
 

@@ -21,6 +21,7 @@
 
 #include <math.h>
 #include <string.h>
+#include <iterator>
 #include <unordered_map>
 
 #include "Common/GlobalData.h"
@@ -43,13 +44,22 @@ namespace
 	struct Field
 	{
 		bool used;
-		int kind;
+		int kind, role;
 		float x, y, z, radius, drawRadius;
+		float toX, toY;	///< where its newest system stands: a cloud's fog drifts there
 		float colour[3];
 		float ground[ZHRGas::GROUND_N * ZHRGas::GROUND_N];	///< the ground minus z
 		int firstFrame, lastNewFrame;
 		float strongest;	///< the strongest its fog was drawn: the puddles give way by it
-		unsigned int maxSystemId, seed;
+		unsigned int maxSystemId, seed, serial;
+	};
+
+	struct Followed	///< a gas particle system seen before
+	{
+		int field;				///< its slot in s_fields; -1 = a stream's puddle
+		unsigned int serial;	///< that field's: another number there = its field has ended
+		int lastSeen;
+		bool hidden;			///< the fog took its place: it does not come back
 	};
 
 	int s_mode = -1;			///< GXHud.ini ToxinFog, read once
@@ -58,10 +68,9 @@ namespace
 	bool s_asked = false, s_dead = false, s_wanted = false, s_armed = false, s_drawn = false;
 	Field s_fields[ZHRGas::MAX_FIELDS];
 	std::unordered_map<const ParticleSystemTemplate*, unsigned char> s_kinds;	///< templates live as long as the game
-	int s_lastFrame = -1;
+	std::unordered_map<unsigned int, Followed> s_followed;	///< by system id
+	int s_lastFrame = -1, s_step = 0;	///< frames at 30 a second; how many since the last picture
 	unsigned int s_fieldsTotal = 0;
-	unsigned int s_newestEnded = 0;	///< the newest system of the fields that ended: what is left of them starts no new fog
-	unsigned int s_newestCovered = 0;	///< ... of those whose fog took the place of the puddles
 
 	void resolve()
 	{
@@ -90,29 +99,62 @@ namespace
 		return s_pass;
 	}
 
-	int kindOf(ParticleSystem* sys)
+	ZHRGas::Gas gasOf(ParticleSystem* sys)
 	{
+		ZHRGas::Gas gas = { ZHRGas::KIND_NONE, ZHRGas::ROLE_NONE };
 		const ParticleSystemTemplate* tmpl = sys->getTemplate();
 		if (tmpl == nullptr)
-			return ZHRGas::KIND_NONE;
+			return gas;
 		const auto it = s_kinds.find(tmpl);
 		if (it != s_kinds.end())
-			return it->second;
-		int kind = ZHRGas::classify(tmpl->getName().str());
-		// the ground puddles of a field only: ground-aligned, sent out over a cylinder
-		if (kind && (sys->getParticleAlignment() == ParticleSystemInfo::PARTICLE_ALIGNMENT_BILLBOARD || sys->getEmisionVolumeType() != ParticleSystemInfo::CYLINDER))
-			kind = ZHRGas::KIND_NONE;
-		s_kinds[tmpl] = (unsigned char)kind;
-		return kind;
+		{
+			gas.kind = it->second / ZHRGas::ROLE_COUNT;
+			gas.role = it->second % ZHRGas::ROLE_COUNT;
+			return gas;
+		}
+		gas = ZHRGas::classify(tmpl->getName().str());
+		// puddles lie on the ground, clouds stand; a fog's systems are sent out over a cylinder
+		const bool stands = sys->getParticleAlignment() == ParticleSystemInfo::PARTICLE_ALIGNMENT_BILLBOARD;
+		if (stands != (gas.role == ZHRGas::ROLE_CLOUD) || (gas.role != ZHRGas::ROLE_PUDDLE && sys->getEmisionVolumeType() != ParticleSystemInfo::CYLINDER))
+		{
+			gas.kind = ZHRGas::KIND_NONE;
+			gas.role = ZHRGas::ROLE_NONE;
+		}
+		s_kinds[tmpl] = (unsigned char)(gas.kind * ZHRGas::ROLE_COUNT + gas.role);
+		return gas;
 	}
 
-	void start(Field& f, int kind, ParticleSystem* sys, const Coord3D& pos, float radius, int now, unsigned int seed)
+	float groundAt(float x, float y)
+	{
+		Real waterZ = 0.0f;	// over water the fog lies on the water
+		return TheTerrainLogic->isUnderwater(x, y, &waterZ) ? waterZ : TheTerrainLogic->getGroundHeight(x, y);
+	}
+
+	void layOnGround(Field& f)
+	{
+		if (TheTerrainLogic == nullptr)
+			return;
+		float height[ZHRGas::GROUND_N * ZHRGas::GROUND_N], sum = 0.0f;
+		for (int j = 0; j < ZHRGas::GROUND_N; ++j)
+			for (int i = 0; i < ZHRGas::GROUND_N; ++i)
+			{
+				const float z = groundAt(f.x + ZHRGas::groundNode(i, f.drawRadius), f.y + ZHRGas::groundNode(j, f.drawRadius));
+				height[j * ZHRGas::GROUND_N + i] = z;
+				sum += z;
+			}
+		f.z = sum / (float)(ZHRGas::GROUND_N * ZHRGas::GROUND_N);
+		for (int k = 0; k < ZHRGas::GROUND_N * ZHRGas::GROUND_N; ++k)
+			f.ground[k] = height[k] - f.z;
+	}
+
+	void start(Field& f, const ZHRGas::Gas& gas, ParticleSystem* sys, const Coord3D& pos, float radius, int now, unsigned int seed)
 	{
 		memset(&f, 0, sizeof(f));
 		f.used = true;
-		f.kind = kind;
-		f.x = pos.x;
-		f.y = pos.y;
+		f.kind = gas.kind;
+		f.role = gas.role;
+		f.x = f.toX = pos.x;
+		f.y = f.toY = pos.y;
 		f.z = pos.z;
 		f.radius = radius;
 		// a puddle's size at mid-life: it starts at Size and grows by SizeRate a frame
@@ -120,22 +162,7 @@ namespace
 		const float rate = 0.5f * (sys->m_sizeRate.getMinimumValue() + sys->m_sizeRate.getMaximumValue());
 		const float life = 0.5f * (sys->m_lifetime.getMinimumValue() + sys->m_lifetime.getMaximumValue());
 		f.drawRadius = ZHRGas::drawRadius(radius, size + rate * life * 0.5f);
-		if (TheTerrainLogic != nullptr)
-		{
-			float height[ZHRGas::GROUND_N * ZHRGas::GROUND_N], sum = 0.0f;
-			for (int j = 0; j < ZHRGas::GROUND_N; ++j)
-				for (int i = 0; i < ZHRGas::GROUND_N; ++i)
-				{
-					const Real gx = pos.x + ZHRGas::groundNode(i, f.drawRadius), gy = pos.y + ZHRGas::groundNode(j, f.drawRadius);
-					Real waterZ = 0.0f;	// over water the fog lies on the water
-					const Real z = TheTerrainLogic->isUnderwater(gx, gy, &waterZ) ? waterZ : TheTerrainLogic->getGroundHeight(gx, gy);
-					height[j * ZHRGas::GROUND_N + i] = z;
-					sum += z;
-				}
-			f.z = sum / (float)(ZHRGas::GROUND_N * ZHRGas::GROUND_N);
-			for (int k = 0; k < ZHRGas::GROUND_N * ZHRGas::GROUND_N; ++k)
-				f.ground[k] = height[k] - f.z;
-		}
+		layOnGround(f);
 		float best = -1.0f, rgb[3] = { 0.0f, 0.0f, 0.0f };
 		for (int i = 0; i < MAX_KEYFRAMES; ++i)
 		{
@@ -149,13 +176,16 @@ namespace
 				rgb[2] = c.blue;
 			}
 		}
-		ZHRGas::fogColour(kind, rgb[0], rgb[1], rgb[2], f.colour);
+		float tint[3];
+		ZHRGas::pictureTint(sys->getParticleTypeName().str(), tint);
+		ZHRGas::fogColour(gas.kind, rgb[0] * tint[0], rgb[1] * tint[1], rgb[2] * tint[2], f.colour, f.role);
 		f.firstFrame = f.lastNewFrame = now;
 		f.maxSystemId = (unsigned int)sys->getSystemID();
 		f.seed = seed;
-		if (++s_fieldsTotal <= 12)
+		f.serial = ++s_fieldsTotal;
+		if (s_fieldsTotal <= 24)
 			gxLooksLog("ToxinFog: field %u: %s at %.0f,%.0f radius %.0f (fog %.0f, %.0f high)", s_fieldsTotal, sys->getTemplate()->getName().str(),
-				f.x, f.y, radius, f.drawRadius, ZHRGas::fogHeight(f.drawRadius));
+				f.x, f.y, radius, f.drawRadius, ZHRGas::fogHeight(f.drawRadius, f.role));
 	}
 
 	void toCloud(const Field& f, float strength, float sunMax, GxFogCloud& c)
@@ -165,10 +195,10 @@ namespace
 		c.y = f.y;
 		c.z = f.z;
 		c.radius = f.drawRadius * ZHRGas::FOG_RADIUS;
-		c.height = ZHRGas::fogHeight(f.drawRadius);
+		c.height = ZHRGas::fogHeight(f.drawRadius, f.role);
 		c.opacity = strength * look.opacity;
 		c.density = look.density;
-		c.noiseScale = ZHRGas::noiseScale(f.drawRadius);
+		c.noiseScale = ZHRGas::noiseScale(f.drawRadius, f.role);
 		c.churn = 1.0f;
 		c.shadow = 0.2f;
 		c.seed = (float)(f.seed % 1000u);
@@ -194,16 +224,41 @@ namespace
 
 namespace
 {
-	/// The field this system belongs to, or -1
+	/// The field a new system belongs to, the nearest one, or -1
 	int fieldOf(int kind, float x, float y, float radius)
 	{
+		int best = -1;
+		float bestDist = 0.0f;
 		for (int i = 0; i < ZHRGas::MAX_FIELDS; ++i)
 		{
 			const Field& f = s_fields[i];
-			if (f.used && f.kind == kind && ZHRGas::sameField(f.x, f.y, f.radius, x, y, radius))
-				return i;
+			if (!f.used || f.kind != kind || !ZHRGas::sameField(f.toX, f.toY, f.radius, x, y, radius))
+				continue;
+			const float dx = f.toX - x, dy = f.toY - y, dist = dx * dx + dy * dy;
+			if (best < 0 || dist < bestDist)
+			{
+				best = i;
+				bestDist = dist;
+			}
 		}
-		return -1;
+		return best;
+	}
+
+	/// How much of a stream's puddle at (x, y) is drawn: as much as the thickest fog over it leaves
+	float puddleAt(float x, float y)
+	{
+		float share = 1.0f;
+		for (const Field& f : s_fields)
+		{
+			const float dx = f.x - x, dy = f.y - y, r = f.drawRadius * 0.9f;
+			if (f.used && dx * dx + dy * dy <= r * r)
+			{
+				const float s = ZHRGas::puddles(f.strongest);
+				if (s < share)
+					share = s;
+			}
+		}
+		return share;
 	}
 
 	bool begin()
@@ -216,47 +271,93 @@ namespace
 		}
 		if (s_mode == 0 || s_dead || TheGameLogic == nullptr || TheParticleSystemManager == nullptr || pass() == nullptr)
 			return false;
-		const int now = (int)TheGameLogic->getFrame();
+		const int now = (int)(TheGameLogic->getFrame() / (UnsignedInt)(LOGICFRAMES_PER_SECOND / BaseFps));	// 30 a second at any rate
 		if (now < s_lastFrame || now > s_lastFrame + 300)	// another game
 		{
 			for (Field& f : s_fields)
 				f.used = false;
-			s_newestEnded = s_newestCovered = 0;
+			s_followed.clear();
+			s_lastFrame = now;
 		}
+		s_step = now - s_lastFrame;
 		s_lastFrame = now;
 		return true;
 	}
 
 	void follow(ParticleSystem* sys)
 	{
-		const int kind = kindOf(sys);
-		if (kind == ZHRGas::KIND_NONE)
+		const ZHRGas::Gas gas = gasOf(sys);
+		if (gas.role == ZHRGas::ROLE_NONE)
+			return;
+		const unsigned int id = (unsigned int)sys->getSystemID();
+		const auto seen = s_followed.find(id);
+		if (seen != s_followed.end())
+		{
+			seen->second.lastSeen = s_lastFrame;
+			return;
+		}
+		if (gas.role == ZHRGas::ROLE_PUDDLE)
 			return;
 		const float radius = sys->m_emissionVolume.cylinder.radius;
 		if (!(radius > 0.5f))
 			return;
 		Coord3D pos;
 		sys->getPosition(&pos);
-		const unsigned int id = (unsigned int)sys->getSystemID();
-		const int known = fieldOf(kind, pos.x, pos.y, radius);
-		if (known >= 0)
+		if (gas.role == ZHRGas::ROLE_CLOUD && TheTerrainLogic != nullptr && pos.z > groundAt(pos.x, pos.y) + ZHRGas::CLOUD_ABOVE_GROUND)
+			return;
+		int slot = fieldOf(gas.kind, pos.x, pos.y, radius);
+		if (slot >= 0)
 		{
-			Field& f = s_fields[known];
+			Field& f = s_fields[slot];
 			if (id > f.maxSystemId)
 			{
 				f.maxSystemId = id;
 				f.lastNewFrame = s_lastFrame;
+				if (gas.role == ZHRGas::ROLE_CLOUD || gas.role == ZHRGas::ROLE_RING)
+				{
+					f.toX = pos.x;
+					f.toY = pos.y;
+				}
 			}
-			return;
 		}
-		if (id <= s_newestEnded)
-			return;
-		for (int i = 0; i < ZHRGas::MAX_FIELDS; ++i)	// more fields than that: the rest keep the classic puddles only
+		for (int i = 0; slot < 0 && i < ZHRGas::MAX_FIELDS; ++i)	// more fields than that: the rest keep the classic puddles only
 			if (!s_fields[i].used)
 			{
-				start(s_fields[i], kind, sys, pos, radius, s_lastFrame, (unsigned int)i * 2654435761u + (unsigned int)s_lastFrame);
-				return;
+				start(s_fields[i], gas, sys, pos, radius, s_lastFrame, (unsigned int)i * 2654435761u + (unsigned int)s_lastFrame);
+				slot = i;
 			}
+		if (slot < 0)
+			return;
+		const Followed followed = { slot, s_fields[slot].serial, s_lastFrame, false };
+		s_followed[id] = followed;
+	}
+
+	/// Moving fields go on towards their newest system
+	void drift()
+	{
+		if (s_step <= 0)
+			return;
+		for (Field& f : s_fields)
+		{
+			const float dx = f.toX - f.x, dy = f.toY - f.y;
+			if (!f.used || dx * dx + dy * dy < 0.01f)
+				continue;
+			const float k = ZHRGas::driftShare(f.role, s_step);
+			f.x += dx * k;
+			f.y += dy * k;
+			layOnGround(f);
+		}
+	}
+
+	/// Particle systems that are gone are forgotten, now and then
+	void forget()
+	{
+		static int s_nextFrame = 0;
+		if (s_lastFrame < s_nextFrame && s_lastFrame > s_nextFrame - 90)
+			return;
+		s_nextFrame = s_lastFrame + 60;
+		for (auto it = s_followed.begin(); it != s_followed.end(); )
+			it = it->second.lastSeen < s_lastFrame - 60 ? s_followed.erase(it) : std::next(it);
 	}
 }
 
@@ -272,15 +373,33 @@ bool W3DRemasterGasFog_Drawn()
 
 float W3DRemasterGasFog_Puddles(ParticleSystem* sys)
 {
-	const int kind = kindOf(sys);
-	if (kind == ZHRGas::KIND_NONE)
+	const ZHRGas::Gas gas = gasOf(sys);
+	if (gas.role == ZHRGas::ROLE_NONE)
 		return 1.0f;
+	const unsigned int id = (unsigned int)sys->getSystemID();
+	const auto it = s_followed.find(id);
+	if (it != s_followed.end())
+	{
+		Followed& known = it->second;
+		if (known.hidden)
+			return 0.0f;
+		if (known.field < 0 || !s_fields[known.field].used || s_fields[known.field].serial != known.serial)
+			return 1.0f;	// its field ended before the fog had taken over
+		const float share = ZHRGas::puddles(s_fields[known.field].strongest);
+		known.hidden = share < 0.02f;
+		return share;
+	}
+	if (gas.role != ZHRGas::ROLE_PUDDLE)
+		return 1.0f;	// high in the air, or more fields than the fog follows
 	Coord3D pos;
 	sys->getPosition(&pos);
-	const int i = fieldOf(kind, pos.x, pos.y, sys->m_emissionVolume.cylinder.radius);
-	if (i >= 0)
-		return ZHRGas::puddles(s_fields[i].strongest);
-	return (unsigned int)sys->getSystemID() <= s_newestCovered ? 0.0f : 1.0f;
+	const float share = puddleAt(pos.x, pos.y);
+	if (share < 0.02f)
+	{
+		const Followed covered = { -1, 0, s_lastFrame, true };
+		s_followed[id] = covered;
+	}
+	return share;
 }
 
 void W3DRemasterGasFog_Draw(RenderInfoClass& rinfo)
@@ -294,6 +413,8 @@ void W3DRemasterGasFog_Draw(RenderInfoClass& rinfo)
 	for (ParticleSystem* sys : TheParticleSystemManager->getRenderableSystems())	// on the screen or not
 		if (sys != nullptr)
 			follow(sys);
+	drift();
+	forget();
 	const RGBColor& a = TheGlobalData->m_terrainAmbient[0];
 	const RGBColor& d = TheGlobalData->m_terrainDiffuse[0];
 	const float amb[3] = { a.red, a.green, a.blue }, dif[3] = { d.red, d.green, d.blue };
@@ -310,11 +431,10 @@ void W3DRemasterGasFog_Draw(RenderInfoClass& rinfo)
 		const float s = ZHRGas::strength(s_lastFrame, f.firstFrame, f.lastNewFrame);
 		if (s < 0.0f)
 		{
+			for (auto& known : s_followed)	// what is left of its puddles does not come back
+				if (known.second.field == (int)(&f - s_fields) && known.second.serial == f.serial && f.strongest > 0.5f)
+					known.second.hidden = true;
 			f.used = false;
-			if (f.maxSystemId > s_newestEnded)
-				s_newestEnded = f.maxSystemId;
-			if (f.strongest > 0.5f && f.maxSystemId > s_newestCovered)
-				s_newestCovered = f.maxSystemId;
 			continue;
 		}
 		any = true;

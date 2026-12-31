@@ -489,7 +489,7 @@ void ImageCollection::gxLogoLook()
 		};
 		static const struct { const char *image; const char *file; Int side; } POSES[] =
 			{ { "", "", 1024 }, { "_S", "_small", 512 }, { "_L", "_lost", 1024 }, { "_W", "_won", 1024 } };
-		static const GxUserImage ONE_POSE[] =		// two generals of Shockwave Chaos have one picture for everything
+		static const GxUserImage ONE_POSE[] =		// two generals of Shockwave Chaos have one picture for everything; gxPortraitFor finds their other poses
 		{
 			{ "PAArmorGen_L", "GXPortrait_armor.tga", 1024, 0 }, { "PAArmorGen_S", "GXPortrait_armor_small.tga", 512, 0 },
 			{ "PUSalvageGen_L", "GXPortrait_salvage.tga", 1024, 0 }, { "PUSalvageGen_S", "GXPortrait_salvage_small.tga", 512, 0 },
@@ -556,7 +556,20 @@ const Image *gxPortraitFor( const Image *image, GxPortraitPlace place, GameWindo
 	uv.hi.x = part.right;
 	uv.hi.y = part.bottom;
 	ICoord2D size = *image->getImageSize();
-	shown->setFilename( image->getFilename() );
+	AsciiString file = image->getFilename();
+	if( place == GX_PORTRAIT_LOST || place == GX_PORTRAIT_WON )
+	{
+		char pose[ 64 ];
+		if( GXPortrait::posed( file.str(), place == GX_PORTRAIT_LOST ? "_lost" : "_won", pose, sizeof( pose ) ) )
+		{
+			AsciiString path;
+			path.format( USER_TGA_DIR_PATH, TheGlobalData->getPath_UserData().str() );
+			path.concat( pose );
+			if( TheFileSystem->doesFileExist( path.str() ) )
+				file = pose;
+		}
+	}
+	shown->setFilename( file );
 	shown->setTextureWidth( image->getTextureSize()->x );
 	shown->setTextureHeight( image->getTextureSize()->y );
 	shown->setImageSize( &size );

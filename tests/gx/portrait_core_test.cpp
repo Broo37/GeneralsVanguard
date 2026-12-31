@@ -28,6 +28,17 @@ int main()
 	CHECK( isOurs( "GXPortrait_nuke.tga" ) && isOurs( "gxportrait_nuke_small.TGA" ) );
 	CHECK( !isOurs( "SCGenChallengeWinLoss512_001.tga" ) && !isOurs( "GXPortrait" ) && !isOurs( "" ) && !isOurs( nullptr ) );
 
+	// ---- a general's own picture for a loss and a win, asked for by the front picture's name
+	{
+		char name[ 64 ];
+		CHECK( posed( "GXPortrait_armor.tga", "_lost", name, sizeof( name ) ) && std::strcmp( name, "GXPortrait_armor_lost.tga" ) == 0 );
+		CHECK( posed( "GXPortrait_salvage.tga", "_won", name, sizeof( name ) ) && std::strcmp( name, "GXPortrait_salvage_won.tga" ) == 0 );
+		CHECK( !posed( "GXPortrait_nuke_lost.tga", "_lost", name, sizeof( name ) ) && name[ 0 ] == 0 );	// has its pose already
+		CHECK( !posed( "PAArmorGen_L.tga", "_lost", name, sizeof( name ) ) );															// not ours
+		CHECK( !posed( "GXPortrait_armor", "_lost", name, sizeof( name ) ) && !posed( nullptr, "_lost", name, sizeof( name ) ) );
+		CHECK( !posed( "GXPortrait_armor.tga", "_lost", name, 25 ) && posed( "GXPortrait_armor.tga", "_lost", name, 26 ) );	// room for the end mark
+	}
+
 	// ---- the part a window shows
 	CHECK( is( partFor( 300, 300, false ), 0, 0, 1, 1 ) );
 	CHECK( is( partFor( 1059, 877, false ), 0, 0, 1, 877.0f / 1059.0f ) );		// the versus screen at 2560 x 1600

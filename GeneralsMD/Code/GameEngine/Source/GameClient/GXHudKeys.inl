@@ -229,8 +229,8 @@ static void drawSelectKeys()
 		k.r.w = 0;
 	if (s_keysOn < 0)
 	{
-		s_keysOn = gxHudSetting( "SelectKeys", 1 ) != 0 ? 1 : 0;
-		s_alertOn = gxHudSetting( "AlertKey", 1 ) != 0 ? 1 : 0;
+		s_keysOn = 1;	// always on: the "SelectKeys" switch of GXHud.ini is retired (2026-12-31)
+		s_alertOn = 1;	// always on: the "AlertKey" switch of GXHud.ini is retired (2026-12-31)
 	}
 	const Rect cw = screenRect( barChild( BW_COMMAND ) ), up = screenRect( barChild( BW_UPGRADES ) );
 	const GXSelectKeys::Spot options = keySpot( BW_OPTIONS ), worker = keySpot( BW_WORKER );

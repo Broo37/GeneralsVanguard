@@ -53,6 +53,7 @@
 #include "GameClient/InGameUI.h"  // useful for printing quick debug strings when we need to
 
 #include "GameLogic/AI.h"
+#include "Common/GXAllFire.h"
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/GXPatrolRule.h"	// GeneralsX: patrol routes
 #include "GameLogic/GXPlaySoldier.h"	// GeneralsX: play a soldier
@@ -242,6 +243,12 @@ AIUpdateInterface::AIUpdateInterface( Thing *thing, const ModuleData* moduleData
 	m_gxBlockedBy = INVALID_ID;
 	m_gxBlockedByFrame = 0;
 	m_gxRotBlockedSince = 0;
+	m_gxStuckAt.zero();
+	m_gxStuckSince = 0;
+	m_gxStuckLast = 0;
+	m_gxStuckTimes = 0;
+	m_gxCrowdedTimes = 0;
+	m_gxFromOutside = FALSE;
 	m_gxRotBlockedLast = 0;
 	m_gxRotMinTurnRate = 0.0f;
 	m_curMaxBlockedSpeed = 0;
@@ -2221,6 +2228,74 @@ Bool AIUpdateInterface::computePath( PathfindServicesInterface *pathServices, Co
 }
 
 //-------------------------------------------------------------------------------------------------
+/// GeneralsX: counts how often and how long this vehicle is stuck on its way to a firing spot; TRUE = long enough.
+Bool AIUpdateInterface::gxStuckTooLong()
+{
+	const Coord3D *at = getObject()->getPosition();
+	const UnsignedInt now = TheGameLogic->getFrame();
+	if (m_gxStuckSince == 0 || sqr(at->x - m_gxStuckAt.x) + sqr(at->y - m_gxStuckAt.y) > sqr(PATHFIND_CELL_SIZE_F * 0.5f))
+	{
+		m_gxStuckAt = *at;
+		m_gxStuckSince = now;
+		m_gxStuckTimes = now - m_gxStuckLast < (UnsignedInt)(10 * LOGICFRAMES_PER_SECOND) ? m_gxStuckTimes + 1 : 1;
+	}
+	m_gxStuckLast = now;
+	return m_gxStuckTimes >= 3 || now - m_gxStuckSince > (UnsignedInt)(LOGICFRAMES_PER_SECOND + LOGICFRAMES_PER_SECOND / 2);
+}
+
+/// GeneralsX: a new order to attack: nothing is known yet about where this vehicle comes from.
+void AIUpdateInterface::gxNewAttack()
+{
+	m_gxFromOutside = FALSE;
+	m_gxCrowdedTimes = 0;
+}
+
+/// GeneralsX: did this vehicle come from out of the group's own fire (Common/GXAllFire.h)? Then it stays out of it. Not for a
+/// target that moves: it can come near by itself, and nobody runs from it.
+Bool AIUpdateInterface::gxKeepsOut( const Object *victim ) const
+{
+	return m_gxFromOutside && gxGroupsAllFire( getObject(), victim );
+}
+
+/// GeneralsX: does this vehicle stand in a bad place to fire from (a friend has it, or it is in the group's own fire), and may it
+/// still look for another one? Not while the target moves: then every spot is old at once, and it fires from where it is
+/// (one that kept looking stood in the way of an enemy Overlord and was driven over).
+Bool AIUpdateInterface::gxWantsRoom( const Weapon *weapon, const Object *victim, const Coord3D *victimPos )
+{
+	const Object *obj = getObject();
+	if (m_gxCrowdedTimes >= 5 || !isDoingGroundMovement() || !gxGroupsAllFire( obj, victim ))
+		return FALSE;
+	if (!gxFiringSpotFree( obj, obj->getPosition() ))
+		return TRUE;
+	const Coord3D *to = victim ? victim->getPosition() : victimPos;
+	return gxKeepsOut( victim ) && sqr( to->x - obj->getPosition()->x ) + sqr( to->y - obj->getPosition()->y )
+		< sqr( GXAllFire::NEAREST * weapon->getAttackDistance( obj, victim, victimPos ) - 0.5f * PATHFIND_CELL_SIZE_F );
+}
+
+/// GeneralsX: how near to its target (that goes in `fire`) may this vehicle step aside for a friend? 0 = anywhere.
+Real AIUpdateInterface::gxStepAsideLimit( Coord3D *fire ) const
+{
+	const Object *obj = getObject();
+	const Weapon *weapon = obj->getCurrentWeapon();
+	if (weapon == nullptr || weapon->isContactWeapon() || !isDoingGroundMovement() || !isAttacking())
+		return 0.0f;
+	const Object *victim = getCurrentVictim();
+	const Coord3D *to = victim ? victim->getPosition() : getCurrentVictimPos();
+	if (to == nullptr || !gxGroupsAllFire( obj, victim ))
+		return 0.0f;
+	*fire = *to;
+	const Real x = to->x - obj->getPosition()->x, y = to->y - obj->getPosition()->y;
+	return GXAllFire::nearest( sqrtf( x * x + y * y ), weapon->getAttackDistance( obj, victim, to ), m_gxFromOutside );
+}
+
+void AIUpdateInterface::gxSlipThroughFriends()
+{
+	setIgnoreCollisionTime( 2 * LOGICFRAMES_PER_SECOND );
+	m_gxStuckSince = 0;
+	m_gxStuckTimes = 0;
+}
+
+//-------------------------------------------------------------------------------------------------
 /**
  * Invoke the pathfinder to compute a path to attack the current victim.
  */
@@ -2268,11 +2343,26 @@ Bool AIUpdateInterface::computeAttackPath( PathfindServicesInterface *pathServic
 		return FALSE;
 	}
 
+	// GeneralsX: in range, but on top of a friend (it was pushed there, or it is passing through):
+	// look for a free spot a few times before it settles for this one.
+	Bool gxCrowded = FALSE;
+	const Coord3D *gxTo = victim ? victim->getPosition() : victimPos;
+	if (gxGroupsAllFire( source, victim ) && sqr( gxTo->x - source->getPosition()->x ) + sqr( gxTo->y - source->getPosition()->y ) > sqr( GXAllFire::NEAREST * weapon->getAttackDistance( source, victim, victimPos ) ))
+		m_gxFromOutside = TRUE;
+	if (landBound && (victim ? weapon->isWithinAttackRange(source, victim) : weapon->isWithinAttackRange(source, victimPos)))
+	{
+		gxCrowded = gxWantsRoom( weapon, victim, victimPos );
+		if (gxCrowded)
+			++m_gxCrowdedTimes;
+		else if (m_gxCrowdedTimes < 5)
+			m_gxCrowdedTimes = 0;	// it stands well; after five looks without luck it stays where it is until its next attack
+	}
+
 	// is our weapon within attack range?
 	// if so, just return TRUE with no path.
 	if (victim != nullptr)
 	{
-		if (weapon->isWithinAttackRange(source, victim))
+		if (!gxCrowded && weapon->isWithinAttackRange(source, victim))
 		{
 			Bool viewBlocked = FALSE;
 			if (isDoingGroundMovement() && !victim->isSignificantlyAboveTerrain())
@@ -2290,7 +2380,7 @@ Bool AIUpdateInterface::computeAttackPath( PathfindServicesInterface *pathServic
 	}
 	else if (victimPos != nullptr)
 	{
-		if (weapon->isWithinAttackRange(source, victimPos))
+		if (!gxCrowded && weapon->isWithinAttackRange(source, victimPos))
 		{
 			Bool viewBlocked = FALSE;
 			if (isDoingGroundMovement())
@@ -2407,6 +2497,28 @@ Bool AIUpdateInterface::computeAttackPath( PathfindServicesInterface *pathServic
 	}
 	else
 	{
+		// GeneralsX: a vehicle on its way to a free firing spot that stands wedged between its own side for a second and a half, or
+		// drives from one jam into the next (the third within ten seconds of each other), passes through them for two seconds,
+		// the way the game already lets a unit out that was told to move aside. When its spot is near it goes there, not to a
+		// new one: that could be on the other side of the group, and the next search would send it back.
+		const Bool gxSlip = m_isBlockedAndStuck && gxGroupsAllFire( getObject(), victim ) && gxStuckTooLong();
+		if (gxSlip && m_path && m_path->getLastNode())
+		{
+			const Coord3D *at = getObject()->getPosition();
+			const Coord3D goal = *m_path->getLastNode()->getPosition();
+			if (sqr(goal.x - at->x) + sqr(goal.y - at->y) < sqr(8 * PATHFIND_CELL_SIZE_F)
+				&& weapon->isGoalPosWithinAttackRange( getObject(), &goal, victim, &localVictimPos )
+				&& gxFiringSpotFree( getObject(), &goal ))
+			{
+				gxSlipThroughFriends();
+				m_pathTimestamp = TheGameLogic->getFrame();
+				m_blockedFrames = 0;
+				m_isBlocked = FALSE;
+				m_isBlockedAndStuck = FALSE;
+				return TRUE;
+			}
+		}
+
 		// destroy previous path
 		destroyPath();
 
@@ -2442,6 +2554,10 @@ Bool AIUpdateInterface::computeAttackPath( PathfindServicesInterface *pathServic
 			}
 		}
 		TheAI->pathfinder()->setIgnoreObstacleID( INVALID_ID );
+
+		if (gxSlip && m_path && weapon->isGoalPosWithinAttackRange( getObject(), m_path->getLastNode()->getPosition(), victim, &localVictimPos )
+			&& gxFiringSpotFree( getObject(), m_path->getLastNode()->getPosition() ))
+			gxSlipThroughFriends();
 	}
 
 	// timestamp when the path was created
@@ -3727,7 +3843,14 @@ void AIUpdateInterface::privateMoveAwayFromUnit( Object *unit, CommandSourceType
 		unitPath = unit->getAI()->getPath();
 	}
 	if (unitPath == nullptr) return;
-	Path *newPath = TheAI->pathfinder()->getMoveAwayFromPath(getObject(), unit, unitPath, obj2, path2);
+	Path *newPath = nullptr;
+	// GeneralsX: one that attacks steps aside, but not into the group's own fire; only when there is no other place, anywhere.
+	Coord3D gxFire;
+	const Real gxLimit = gxStepAsideLimit( &gxFire );
+	if (gxLimit > 0.0f)
+		newPath = TheAI->pathfinder()->getMoveAwayFromPath(getObject(), unit, unitPath, obj2, path2, &gxFire, gxLimit);
+	if (newPath == nullptr)
+		newPath = TheAI->pathfinder()->getMoveAwayFromPath(getObject(), unit, unitPath, obj2, path2);
 	if (newPath==nullptr && !canPathThroughUnits())	{
 		setCanPathThroughUnits(TRUE);
 		newPath = TheAI->pathfinder()->getMoveAwayFromPath(getObject(), unit, unitPath, obj2, path2);

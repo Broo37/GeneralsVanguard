@@ -35,6 +35,7 @@
 #include "GameLogic/LocomotorSet.h"
 
 class AIGroup;
+class Weapon;
 class AIStateMachine;
 class AttackPriorityInfo;
 class DamageInfo;
@@ -628,6 +629,12 @@ public:
 	Object* checkForCrateToPickup();
 
 	void setIgnoreCollisionTime(Int frames) { m_ignoreCollisionsUntil = TheGameLogic->getFrame() + frames; }
+	Bool gxStuckTooLong();													///< GeneralsX: see computeAttackPath
+	void gxNewAttack();															///< GeneralsX: see computeAttackPath
+	Bool gxKeepsOut( const Object *victim ) const;	///< GeneralsX: see computeAttackPath
+	Real gxStepAsideLimit( Coord3D *fire ) const;	///< GeneralsX: see privateMoveAwayFromUnit
+	Bool gxWantsRoom( const Weapon *weapon, const Object *victim, const Coord3D *victimPos );	///< GeneralsX: see computeAttackPath
+	void gxSlipThroughFriends();										///< GeneralsX: see computeAttackPath
 
 	void setQueueForPathTime(Int frames);
 	Int gxQuickRepathHold(Int retailFrames);	///< the hold for a path request made within 3 frames of the last path
@@ -787,6 +794,12 @@ private:
 	ObjectID		m_gxBlockedBy;							///< GeneralsX: last unit that blocked us; read only with a blocked count over 1 s
 	UnsignedInt	m_gxBlockedByFrame;					///< GeneralsX: frame of that record (a ring link must be current)
 	UnsignedInt	m_gxRotBlockedSince;				///< GeneralsX: first frame of the current unbroken run of blocked-and-turning frames
+	Coord3D				m_gxStuckAt;										///< GeneralsX: where this vehicle was stuck on its way to a firing spot (not saved)
+	UnsignedInt		m_gxStuckSince;									///< GeneralsX: frame it got stuck there, 0 = not stuck (not saved)
+	UnsignedInt		m_gxStuckLast;									///< GeneralsX: frame it was last found stuck, anywhere (not saved)
+	Int						m_gxStuckTimes;									///< GeneralsX: times in a row it was found stuck, anywhere (not saved)
+	Int						m_gxCrowdedTimes;								///< GeneralsX: times in a row it looked for room while in range (not saved)
+	Bool					m_gxFromOutside;								///< GeneralsX: in this attack it was out of the group's own fire (not saved)
 	UnsignedInt	m_gxRotBlockedLast;					///< GeneralsX: last frame of that run (gxRotationStalled)
 	Real				m_gxRotMinTurnRate;				///< GeneralsX: the slowest turn rate this unit had on any frame of that run (rads/frame)
 	Real				m_curMaxBlockedSpeed;				///< Max speed we can have and not run into blocking things.

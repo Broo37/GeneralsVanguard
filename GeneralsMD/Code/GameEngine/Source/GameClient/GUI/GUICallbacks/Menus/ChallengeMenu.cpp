@@ -222,7 +222,7 @@ void setGeneralBio( Int buttonIndex )
 
 	const GeneralPersona* generals = TheChallengeGenerals->getChallengeGenerals();
 	const Image *image = generals[buttonIndex].getBioPortraitSmall();
-	bioPortrait->winSetEnabledImage( 0, image );
+	bioPortrait->winSetEnabledImage( 0, gxPortraitFor( image, GX_PORTRAIT_MENU, bioPortrait, FALSE ) );	// GeneralsX: the user's portraits keep their shape
 	bioPortrait->winSetStatus( WIN_STATUS_IMAGE );
 
 	bioTextPosition = 0;

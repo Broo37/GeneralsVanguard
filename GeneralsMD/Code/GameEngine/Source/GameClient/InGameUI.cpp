@@ -138,6 +138,7 @@
 #include "GameClient/GXObjectives.h"		// the objective list: a mission's captions, kept
 #include "GameClient/GXPhotoMode.h"			// photo mode: the free camera without the interface
 #include "GameClient/GXCaptureBar.h"
+#include "Common/GXKeptWrecks.h"
 #include "GameClient/GXSceneSkip.h"			// Space skips a mission's scene
 #include "GameClient/GXHostCamera.h"
 #include "Common/GameEngine.h"
@@ -3421,6 +3422,7 @@ void InGameUI::reset()
 	m_inputEnabled = true;
 	gxSubtitleReset();	// GeneralsX: a line said in the match that is ending is not this one's
 	gxPhotoReset();		// GeneralsX: photo mode ends with the match
+	gxKeptWrecksReset();
 	gxSceneSkipReset();
 	gxPendingRallyReset();	// GeneralsX: a rally point sent in the match that is ending is not this one's (HintSpy.h)
 	// reset the command bar

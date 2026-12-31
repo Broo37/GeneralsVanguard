@@ -166,7 +166,8 @@ private:
 		SLOW_DEATH_ACTIVATED,
 		MIDPOINT_EXECUTED,
 		FLUNG_INTO_AIR,
-		BOUNCED
+		BOUNCED,
+		GX_WRECK_LET_GO		// GeneralsX: a wreck that stayed and has made room for a newer one (GXKeptWrecks.h)
 	};
 
 	UnsignedInt m_sinkFrame;							///< Frame to be sunken into the ground on

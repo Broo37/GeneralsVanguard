@@ -32,6 +32,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 #define DEFINE_SLOWDEATHPHASE_NAMES
 #include "Common/GameLOD.h"
+#include "Common/GXKeptWrecks.h"
 #include "Common/INI.h"
 #include "Common/RandomValue.h"
 #include "Common/Thing.h"
@@ -39,6 +40,7 @@
 #include "Common/Xfer.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/FXList.h"
+#include "GameClient/GXBattlefieldLooks.h"
 #include "GameClient/InGameUI.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Module/BodyModule.h"
@@ -48,6 +50,7 @@
 #include "GameLogic/Module/SlavedUpdate.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/ObjectCreationList.h"
+#include "GameLogic/TerrainLogic.h"
 #include "GameLogic/Weapon.h"
 
 
@@ -144,6 +147,54 @@ static void parseWeapon( INI* ini, void *instance, void * /*store*/, const void*
 	};
   p.add(dataFieldParse);
 	p.add(DieMuxData::getFieldParse(), offsetof( SlowDeathBehaviorModuleData, m_dieMuxData ));
+}
+
+// ------------------------------------------------------------------------------------------------
+// GeneralsX @feature Wrecks that stay (Common/GXKeptWrecks.h).
+// ------------------------------------------------------------------------------------------------
+static GXKeptWrecks::List s_gxWrecks;
+static Int s_gxWrecksWanted = -1;		// -1 = GXHud.ini is not read yet for this match
+
+void gxKeptWrecksReset()
+{
+	s_gxWrecks.clear();
+	s_gxWrecksWanted = -1;
+}
+
+bool gxWreckIsKept( const Object *obj )
+{
+	return obj != nullptr && !s_gxWrecks.empty() && GXKeptWrecks::has( s_gxWrecks, obj->getID() );
+}
+
+/// May this dead thing stay? On the ground only: what lies in water, hangs in the air or rests on a bridge goes as it always did.
+static Bool gxWreckMayStay( const Object *obj )
+{
+	if (!obj->isKindOf( KINDOF_HULK ))
+		return FALSE;
+	if (s_gxWrecksWanted < 0)
+	{
+		s_gxWrecksWanted = GXKeptWrecks::wanted( gxLooksSetting( "WrecksStay", GXKeptWrecks::USUAL ) );
+		fprintf( stderr, "[GXWRECKS] stay %d\n", s_gxWrecksWanted );
+	}
+	if (s_gxWrecksWanted == 0 || TheGameLogic->isInMultiplayerGame() || TheGameLogic->getHulkMaxLifetimeOverride() != -1)
+		return FALSE;
+	const Coord3D *at = obj->getPosition();
+	return obj->getLayer() == LAYER_GROUND && !obj->isSignificantlyAboveTerrain() && !TheTerrainLogic->isUnderwater( at->x, at->y );
+}
+
+/// It has burnt out. TRUE = it stays for now, FALSE = there are enough newer ones.
+static Bool gxKeepWreck( const Object *obj )
+{
+	GXKeptWrecks::add( s_gxWrecks, obj->getID() );
+	if (GXKeptWrecks::stays( s_gxWrecks, obj->getID(), s_gxWrecksWanted ))
+		return TRUE;
+	// those that a building cleared away do not count
+	s_gxWrecks.erase( std::remove_if( s_gxWrecks.begin(), s_gxWrecks.end(),
+		[]( UnsignedInt id ) { return TheGameLogic->findObjectByID( (ObjectID)id ) == nullptr; } ), s_gxWrecks.end() );
+	if (GXKeptWrecks::stays( s_gxWrecks, obj->getID(), s_gxWrecksWanted ))
+		return TRUE;
+	GXKeptWrecks::drop( s_gxWrecks, obj->getID() );
+	return FALSE;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -463,7 +514,13 @@ UpdateSleepTime SlowDeathBehavior::update()
 		}
 	}
 
-	if ( (now >= m_sinkFrame && d->m_sinkRate > 0.0f) )
+	// GeneralsX @feature a wreck that stays: held still where it would sink (Common/GXKeptWrecks.h)
+	const Bool gxStays = now >= m_sinkFrame && ( m_flags & (1<<GX_WRECK_LET_GO) ) == 0 && gxWreckMayStay( obj );
+	if ( gxStays )
+	{
+		obj->setDisabled( DISABLED_HELD );		// as below: no more physics, and a fallen aircraft's impact weapon is still
+	}
+	else if ( (now >= m_sinkFrame && d->m_sinkRate > 0.0f) )
 	{
 		// disable Physics (if any) so that we can control the sink...
 		obj->setDisabled( DISABLED_HELD );
@@ -476,6 +533,17 @@ UpdateSleepTime SlowDeathBehavior::update()
 	{
 		doPhaseStuff(SDPHASE_MIDPOINT);
 		m_flags |= (1<<MIDPOINT_EXECUTED);
+	}
+
+	if ( gxStays && now >= m_destructionFrame )
+	{
+		if ( gxKeepWreck( obj ) )
+			return UPDATE_SLEEP( 2 * LOGICFRAMES_PER_SECOND );
+		// its turn to go: it sinks from here for as long as any wreck does
+		m_flags |= (1<<GX_WRECK_LET_GO);
+		m_sinkFrame = now;
+		m_destructionFrame = now + ( d->m_destructionDelay > d->m_sinkDelay ? d->m_destructionDelay - d->m_sinkDelay : 0 ) + LOGICFRAMES_PER_SECOND;
+		return UPDATE_SLEEP_NONE;
 	}
 
 	if (now >= m_destructionFrame)
@@ -592,5 +660,10 @@ void SlowDeathBehavior::loadPostProcess()
 
 	// extend base class
 	UpdateModule::loadPostProcess();
+
+	// GeneralsX: a wreck that stayed in the saved match is one from the first frame on, or it would flare up again
+	if( isSlowDeathActivated() && ( m_flags & (1<<GX_WRECK_LET_GO) ) == 0 && getObject()->isKindOf( KINDOF_HULK )
+			&& TheGameLogic->getFrame() >= m_destructionFrame )
+		GXKeptWrecks::add( s_gxWrecks, getObject()->getID() );
 
 }

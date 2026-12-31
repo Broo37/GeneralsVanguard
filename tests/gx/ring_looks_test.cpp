@@ -15,18 +15,40 @@ static bool about( float a, float b )
 	return fabs( a - b ) < 0.001f;
 }
 
+// 599 lines of the look "a" and a last one of the look "z", more than are kept: the chosen look's line must be.
+static bool manyLinesKeepLast()
+{
+	static char text[600 * 64];
+	static GXRingMath::Layers out;
+	text[0] = 0;
+	char *end = text;
+	for( int i = 0; i < 599; ++i )
+		end += sprintf( end, "layer usa a ground pattern a.tga 0 10 10 0 0 0\n" );
+	sprintf( end, "layer usa z ground pattern z.tga 0 10 10 0 0 0\n" );
+	GXRingMath::layersIn( text, out, "z" );
+	return out.count >= 1 && GXRingMath::lookHasLayers( out, GXRingMath::SIDE_USA, "z" );
+}
+
 int main()
 {
 	using namespace GXRingMath;
 
 	// ---- GXRings.ini: the look, beside the older keys
 	{
-		CHECK( settingsIn( "" ).look == LOOK_CLASSIC );
-		CHECK( settingsIn( "Look = Lite\n" ).look == LOOK_LITE );
-		CHECK( settingsIn( "Rings = Off\r\nlook=BUSY\r\n" ).look == LOOK_BUSY );
+		CHECK( strcmp( settingsIn( "" ).look, "classic" ) == 0 );
+		CHECK( strcmp( settingsIn( "Look = Lite\n" ).look, "lite" ) == 0 );
+		CHECK( strcmp( settingsIn( "Rings = Off\r\nlook=BUSY\r\n" ).look, "busy" ) == 0 );
 		CHECK( !settingsIn( "Rings = Off\r\nlook=BUSY\r\n" ).on );
-		CHECK( settingsIn( "Look = Classic\nLook = Busy\n" ).look == LOOK_CLASSIC );		// the first line of a key counts
-		CHECK( settingsIn( "Look = Shiny\n" ).look == LOOK_CLASSIC );
+		CHECK( strcmp( settingsIn( "Look = Classic\nLook = Busy\n" ).look, "classic" ) == 0 );		// the first line of a key counts
+		// any name is taken, in small letters; a name no layer has is drawn classic (lookHasLayers, below)
+		CHECK( strcmp( settingsIn( "Look = Shiny\n" ).look, "shiny" ) == 0 );
+		CHECK( strcmp( settingsIn( "Look = Radar\n" ).look, "radar" ) == 0 );
+		CHECK( strcmp( settingsIn( "Rings = Off\n" ).look, "classic" ) == 0 );
+		CHECK( strcmp( settingsIn( "Look = \"Soft-Zone\" ; the filled one\r\n" ).look, "soft-zone" ) == 0 );
+		CHECK( strcmp( settingsIn( "Look =\nRings = Off\n" ).look, "classic" ) == 0 && !settingsIn( "Look =\nRings = Off\n" ).on );
+		CHECK( strcmp( settingsIn( "Look = ???\n" ).look, "classic" ) == 0 );
+		// a name longer than a look's is cut, and so names no look
+		CHECK( strlen( settingsIn( "Look = this-look-name-is-far-too-long\n" ).look ) == MAX_LOOK_NAME - 1 );
 		CHECK( settingsIn( "Look = Busy\n" ).on && !settingsIn( "Look = Busy\n" ).dashesInPieces );
 	}
 
@@ -42,13 +64,13 @@ int main()
 	{
 		Layer layer;
 		CHECK( layerIn( "layer usa busy ground pattern GXRing_usa_ruler.tga -4.5 26 60 8 90 0", layer ) );
-		CHECK( layer.side == SIDE_USA && layer.look == LOOK_BUSY && !layer.air && !layer.marks );
+		CHECK( layer.side == SIDE_USA && strcmp( layer.look, "busy" ) == 0 && !layer.air && layer.kind == KIND_PATTERN );
 		CHECK( strcmp( layer.picture, "GXRing_usa_ruler.tga" ) == 0 );
 		CHECK( about( layer.offset, -4.5f ) && about( layer.width, 26.0f ) && about( layer.length, 60.0f ) );
 		CHECK( layer.count == 8 && about( layer.turn, 90.0f ) && about( layer.spin, 0.0f ) );
 
 		CHECK( layerIn( "  LAYER  China  Lite  Air  Marks  star.tga  0  20  20  4  +45  1.5\r\n", layer ) );
-		CHECK( layer.side == SIDE_CHINA && layer.look == LOOK_LITE && layer.air && layer.marks );
+		CHECK( layer.side == SIDE_CHINA && strcmp( layer.look, "lite" ) == 0 && layer.air && layer.kind == KIND_MARKS );
 		CHECK( layer.count == 4 && about( layer.turn, 45.0f ) && about( layer.spin, 1.5f ) );
 
 		CHECK( !layerIn( "", layer ) );
@@ -100,6 +122,35 @@ int main()
 		CHECK( about( layer.spin, 0.3f ) );
 		CHECK( layerIn( "layer usa busy ground pattern a.tga 0 10 10 0 0 5", layer ) );
 		CHECK( about( layer.spin, 5.0f ) );
+
+		// a line as written before there were look names: it means what it meant
+		Layer L;
+		CHECK( layerIn( "layer usa lite ground pattern a.tga -4 8 40 8 0 0", L ) && strcmp( L.look, "lite" ) == 0
+			&& L.kind == KIND_PATTERN && L.breathe == 0.0f && !L.live );
+		// the new words: any look name, the filled area, breathing, live
+		CHECK( layerIn( "layer china Soft-Zone ground fill f.tga 0 250 16 0 0 0 0.55 live", L ) && strcmp( L.look, "soft-zone" ) == 0
+			&& L.kind == KIND_FILL && L.breathe == 0.55f && L.live );
+		CHECK( layerIn( "layer gla radar ground marks m.tga 0 40 40 4 0 7.5", L ) && L.kind == KIND_MARKS && L.spin == 7.5f );
+		CHECK( !layerIn( "layer usa a ground fill f.tga 0 250 16 0 0 0 1.5", L ) );					// breathe above 1
+		CHECK( !layerIn( "layer usa a ground fill f.tga 0 250 16 0 0 0 -0.1", L ) );
+		CHECK( !layerIn( "layer usa a ground fill f.tga 0 250 16 0 0 0 0.5 alive", L ) );		// unknown last word
+		CHECK( !layerIn( "layer usa a ground fill f.tga 0 250 16 0 0 0 0.5 live 1", L ) );	// live is the last word
+		CHECK( !layerIn( "layer usa a ground fill f.tga 0 250 16 0 0 0 live 0.5", L ) );
+		CHECK( !layerIn( "layer usa a ground fill f.tga 0 250 16 0 0 0 0.5 0.5", L ) );
+		CHECK( !layerIn( "layer usa this-look-name-is-far-too-long ground pattern a.tga 0 8 40 0 0 0", L ) );
+		CHECK( !layerIn( "layer usa aaaaaaaaaaaaaaaaaaaaaaaa ground pattern a.tga 0 8 40 0 0 0", L ) );		// 24 letters
+		CHECK( layerIn( "layer usa aaaaaaaaaaaaaaaaaaaaaaa ground pattern a.tga 0 8 40 0 0 0", L ) && strlen( L.look ) == MAX_LOOK_NAME - 1 );
+		CHECK( !layerIn( "layer usa so.so ground pattern a.tga 0 8 40 0 0 0", L ) );				// letters, digits, - and _ only
+		CHECK( layerIn( "layer usa Look_2-b ground pattern a.tga 0 8 40 0 0 0", L ) && strcmp( L.look, "look_2-b" ) == 0 );
+		// live without breathing, breathing without live
+		CHECK( layerIn( "layer usa radar ground pattern a.tga 0 8 40 0 0 30 LIVE\r\n", L ) && L.live && L.breathe == 0.0f );
+		CHECK( layerIn( "layer usa radar ground pattern a.tga 0 8 40 0 0 0 0.7\n", L ) && !L.live && about( L.breathe, 0.7f ) );
+		CHECK( layerIn( "layer usa radar ground pattern a.tga 0 8 40 0 0 0 1", L ) && L.breathe == 1.0f );
+		// the words of one line never come from the next
+		CHECK( layerIn( "layer usa radar ground pattern a.tga 0 8 40 0 0 0\nlive\n", L ) && !L.live );
+		// a fill needs no count, but sane sizes
+		CHECK( !layerIn( "layer usa a ground fill f.tga 0 0 16 0 0 0", L ) );
+		CHECK( !layerIn( "layer usa a ground fill f.tga 0 250 0 0 0 0", L ) );
 	}
 
 	// ---- the whole file: bad lines left out, the order kept, no more than there is room for
@@ -108,11 +159,12 @@ int main()
 		layersIn( "; ring looks\r\n\r\nlayer usa busy ground pattern a.tga 0 10 10 0 0 0\r\nnonsense\r\nlayer gla lite air marks b.tga 0 10 10 4 0 0", layers );
 		CHECK( layers.count == 2 );
 		CHECK( strcmp( layers.layers[0].picture, "a.tga" ) == 0 && strcmp( layers.layers[1].picture, "b.tga" ) == 0 );
-		CHECK( layerOf( layers.layers[0], SIDE_USA, LOOK_BUSY, false ) );
-		CHECK( !layerOf( layers.layers[0], SIDE_USA, LOOK_BUSY, true ) );
-		CHECK( !layerOf( layers.layers[0], SIDE_USA, LOOK_LITE, false ) );
-		CHECK( !layerOf( layers.layers[0], SIDE_GLA, LOOK_BUSY, false ) );
-		CHECK( layerOf( layers.layers[1], SIDE_GLA, LOOK_LITE, true ) );
+		CHECK( layerOf( layers.layers[0], SIDE_USA, "busy", false ) );
+		CHECK( !layerOf( layers.layers[0], SIDE_USA, "busy", true ) );
+		CHECK( !layerOf( layers.layers[0], SIDE_USA, "lite", false ) );
+		CHECK( !layerOf( layers.layers[0], SIDE_GLA, "busy", false ) );
+		CHECK( layerOf( layers.layers[1], SIDE_GLA, "lite", true ) );
+		CHECK( !layerOf( layers.layers[1], SIDE_GLA, nullptr, true ) );
 
 		static char many[MAX_LAYERS * 2 * 64];
 		many[0] = 0;
@@ -129,6 +181,35 @@ int main()
 		CHECK( layers.count == 0 );
 		layersIn( nullptr, layers );
 		CHECK( layers.count == 0 );
+
+		// an old line and a new one in one file: both read right
+		static Layers all;
+		layersIn( "layer usa lite ground pattern a.tga -4 8 40 8 0 0\nlayer usa radar ground fill f.tga 0 250 16 0 0 0 0.5 live\n", all );
+		CHECK( all.count == 2 && lookHasLayers( all, SIDE_USA, "radar" ) && !lookHasLayers( all, SIDE_USA, "raddar" ) );
+		CHECK( all.layers[0].kind == KIND_PATTERN && all.layers[0].breathe == 0.0f && !all.layers[0].live );
+		CHECK( all.layers[1].kind == KIND_FILL && all.layers[1].breathe == 0.5f && all.layers[1].live );
+		// a look name no layer has (a typo, an old file), or a look another side has: no layers, so the classic ring
+		CHECK( lookHasLayers( all, SIDE_USA, "lite" ) && !lookHasLayers( all, SIDE_GLA, "radar" ) );
+		CHECK( !lookHasLayers( all, SIDE_USA, "classic" ) && !lookHasLayers( all, SIDE_USA, nullptr ) && !lookHasLayers( all, SIDE_USA, "" ) );
+
+		// only the chosen look's lines are kept; the busy look also needs the lite one, for its faint rings
+		const char *three = "layer usa lite ground pattern a.tga 0 10 10 0 0 0\nlayer usa busy ground pattern b.tga 0 10 10 0 0 0\n"
+			"layer usa radar ground pattern c.tga 0 10 10 0 0 0\n";
+		layersIn( three, all, "radar" );
+		CHECK( all.count == 1 && strcmp( all.layers[0].picture, "c.tga" ) == 0 );
+		layersIn( three, all, "busy" );
+		CHECK( all.count == 2 && strcmp( all.layers[0].picture, "a.tga" ) == 0 && strcmp( all.layers[1].picture, "b.tga" ) == 0 );
+		layersIn( three, all, "lite" );
+		CHECK( all.count == 1 && strcmp( all.layers[0].picture, "a.tga" ) == 0 );
+		layersIn( three, all, "classic" );
+		CHECK( all.count == 0 );
+		layersIn( three, all, "raddar" );
+		CHECK( all.count == 0 );
+		layersIn( three, all );
+		CHECK( all.count == 3 );
+
+		// more lines than are kept: the chosen look's are not the ones dropped
+		CHECK( manyLinesKeepLast() );
 	}
 
 	// ---- sizes follow the ring, within limits
@@ -162,13 +243,18 @@ int main()
 
 	// ---- which look a ring wears
 	{
-		CHECK( lookFor( LOOK_BUSY, true, SIDE_USA, false ) == LOOK_BUSY );
-		CHECK( lookFor( LOOK_BUSY, true, SIDE_USA, true ) == LOOK_LITE );			// a crowd of rings stays readable
-		CHECK( lookFor( LOOK_LITE, true, SIDE_GLA, false ) == LOOK_LITE );
-		CHECK( lookFor( LOOK_LITE, true, SIDE_GLA, true ) == LOOK_LITE );
-		CHECK( lookFor( LOOK_CLASSIC, true, SIDE_CHINA, false ) == LOOK_CLASSIC );
-		CHECK( lookFor( LOOK_BUSY, false, SIDE_USA, false ) == LOOK_CLASSIC );		// an enemy's ring
-		CHECK( lookFor( LOOK_BUSY, true, SIDE_NONE, false ) == LOOK_CLASSIC );		// a side with no ring of its own
+		CHECK( strcmp( lookFor( "busy", true, SIDE_USA, false ), "busy" ) == 0 );
+		CHECK( strcmp( lookFor( "busy", true, SIDE_USA, true ), "lite" ) == 0 );			// a crowd of rings stays readable
+		CHECK( strcmp( lookFor( "lite", true, SIDE_GLA, false ), "lite" ) == 0 );
+		CHECK( strcmp( lookFor( "lite", true, SIDE_GLA, true ), "lite" ) == 0 );
+		CHECK( strcmp( lookFor( "radar", true, SIDE_USA, true ), "radar" ) == 0 );		// the new looks stay themselves
+		CHECK( strcmp( lookFor( "radar", true, SIDE_USA, false ), "radar" ) == 0 );
+		CHECK( isClassic( lookFor( "classic", true, SIDE_CHINA, false ) ) );
+		CHECK( isClassic( lookFor( "busy", false, SIDE_USA, false ) ) );		// an enemy's ring
+		CHECK( isClassic( lookFor( "radar", false, SIDE_USA, false ) ) );
+		CHECK( isClassic( lookFor( "busy", true, SIDE_NONE, false ) ) );		// a side with no ring of its own
+		CHECK( isClassic( lookFor( nullptr, true, SIDE_USA, false ) ) );
+		CHECK( isClassic( "classic" ) && isClassic( nullptr ) && isClassic( "" ) && !isClassic( "lite" ) && !isClassic( "classics" ) );
 	}
 
 	if( s_failed == 0 )

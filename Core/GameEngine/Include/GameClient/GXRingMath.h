@@ -153,20 +153,19 @@ inline bool dashLit( float v )
 	return v - floorf( v ) < (float)LIT_STEPS / (float)STEPS_PER_DASH;
 }
 
-/// How the local player's own rings are drawn. Anyone else's rings, and the strike rings, are always the classic.
-enum Look
+enum
 {
-	LOOK_CLASSIC = 0,		///< a plain line and plain dashes
-	LOOK_LITE,					///< the player's side has its own ring, with few parts
-	LOOK_BUSY,					///< the same with every part
-	LOOK_COUNT
+	MAX_LOOK_NAME = 24			///< a look's name with its closing zero: 23 letters at most
 };
 
+/// How the local player's own rings are drawn is a look, told by its name in small letters. "classic" is the plain
+/// line and plain dashes; any other name ("lite", "busy", "radar"...) is a ring made of the layers that carry it in
+/// GXRingLooks.txt (below). Anyone else's rings, and the strike rings, are always the classic.
 struct Settings
 {
 	bool on;								///< rings on selection and while placing (the hold key always works)
 	bool dashesInPieces;		///< draw every dash as its own line, the slower way that needs no dash picture
-	Look look;
+	char look[MAX_LOOK_NAME];		///< small letters; "classic" when no line names one
 };
 
 inline bool sameWord( const char *text, const char *word )
@@ -205,15 +204,66 @@ inline const char *valueOf( const char *line, const char *key )
 	return p;
 }
 
+/// May this letter stand in a look's name? Letters, digits, - and _.
+inline bool lookLetter( char c )
+{
+	return ( c >= 'a' && c <= 'z' ) || ( c >= 'A' && c <= 'Z' ) || ( c >= '0' && c <= '9' ) || c == '-' || c == '_';
+}
+
+/// Are two names the same, letter for letter? Null is no name, and the same as nothing.
+inline bool sameName( const char *a, const char *b )
+{
+	if( a == nullptr || b == nullptr )
+		return false;
+	for( ; *a != 0 && *a == *b; ++a, ++b )
+	{
+	}
+	return *a == *b;
+}
+
+/// The name of a look that starts at `text`, in small letters into `out` (MAX_LOOK_NAME chars), cut to fit. It ends at
+/// the first char no look name has. Returns how many letters the name had before any cut.
+inline int lookNameIn( const char *text, char *out )
+{
+	int letters = 0, n = 0;
+	for( ; lookLetter( text[letters] ); ++letters )
+	{
+		char c = text[letters];
+		if( c >= 'A' && c <= 'Z' )
+			c = (char)( c - 'A' + 'a' );
+		if( n < MAX_LOOK_NAME - 1 )
+			out[n++] = c;
+	}
+	out[n] = 0;
+	return letters;
+}
+
+inline void setClassic( char *look )
+{
+	const char *classic = "classic";
+	int i = 0;
+	for( ; classic[i] != 0; ++i )
+		look[i] = classic[i];
+	look[i] = 0;
+}
+
+/// Is this the classic look? No name at all is the classic too.
+inline bool isClassic( const char *look )
+{
+	return look == nullptr || *look == 0 || sameName( look, "classic" );
+}
+
 /// The text of GXRings.ini. "Rings = Off" (also No, False, 0) switches the rings off; "Dashes = Pieces" picks the
-/// slower dashes; "Look = Lite" or "Look = Busy" picks the side's own ring. Anything else, or no such line, leaves the
-/// usual: on, dashes as one line, the classic look. The first line of a key counts.
+/// slower dashes; "Look = Lite", "Look = Radar" or any other look's name picks the side's own ring (the value's first
+/// word, kept in small letters and cut to a look name's length). Anything else, or no such line, leaves the usual:
+/// on, dashes as one line, the classic look. The first line of a key counts. A name no layer carries is not found
+/// out here: see lookHasLayers.
 inline Settings settingsIn( const char *text )
 {
 	Settings settings;
 	settings.on = true;
 	settings.dashesInPieces = false;
-	settings.look = LOOK_CLASSIC;
+	setClassic( settings.look );
 	bool hadRings = false, hadDashes = false, hadLook = false;
 	for( const char *line = text; line != nullptr && *line != 0; )
 	{
@@ -233,7 +283,8 @@ inline Settings settingsIn( const char *text )
 		if( value != nullptr )
 		{
 			hadLook = true;
-			settings.look = sameWord( value, "lite" ) ? LOOK_LITE : sameWord( value, "busy" ) ? LOOK_BUSY : LOOK_CLASSIC;
+			if( lookNameIn( value, settings.look ) == 0 )
+				setClassic( settings.look );
 		}
 		while( *line != 0 && *line != '\n' )
 			++line;
@@ -281,30 +332,43 @@ inline bool firstOfKind( Kinds &kinds, const void *kind )
 
 // ---------------------------------------------------------------------------------------------------------------
 // The sides' own rings. A ring is made of layers, each a picture laid along the ring: a PATTERN repeats all the way
-// round, MARKS sit at a few places. The pictures are files in the user's Textures folder and the list of layers is
-// the text file GXRingLooks.txt beside GXRings.ini, so a look can be changed without a new game. One line a layer:
+// round, MARKS sit at a few places, a FILL covers the whole area inside the ring. The pictures are files in the
+// user's Textures folder and the list of layers is the text file GXRingLooks.txt beside GXRings.ini, so a look can be
+// changed without a new game. One line a layer:
 //
-//   layer <side> <lite|busy> <ground|air> <pattern|marks> <picture> <offset> <width> <length> <count> <turn> <spin>
+//   layer <side> <look> <ground|air> <pattern|marks|fill> <picture> <offset> <width> <length> <count> <turn> <spin> [breathe] [live]
 //
 //   side      usa, china or gla
-//   picture   the file's name. Across the picture (left to right) is from the ring's inside to its outside; down the
-//             picture is along the ring
-//   offset    how far outside the ring's own radius the layer's middle runs (less than 0 = inside)
-//   width     how wide the layer is, across the ring
-//   length    PATTERN: how much of the ring one repeat covers. MARKS: how long one mark is
-//   count     PATTERN: the repeats are made a multiple of this, so the pattern meets the marks (0 = any number)
-//             MARKS: how many, spread evenly round the ring (1 to 64)
+//   look      the look's name, the one "Look =" in GXRings.ini picks: 1 to 23 letters, digits, - or _, big or small
+//             letters alike. Any name but "classic", which is the ring without layers
+//   picture   the file's name. Across the picture (left to right) is from the ring's inside to its outside (FILL: from
+//             the ring's centre to its edge); down the picture is along the ring
+//   offset    how far outside the ring's own radius the layer's middle runs (less than 0 = inside).
+//             FILL: how far outside the ring's own radius the fill's outer edge lies
+//   width     how wide the layer is, across the ring. FILL: not used (it reaches from the centre to the edge), but
+//             it must be a sane number
+//   length    PATTERN and FILL: how much of the ring one repeat covers. MARKS: how long one mark is
+//   count     PATTERN and FILL: the repeats are made a multiple of this, so the pattern meets the marks (0 = any
+//             number). MARKS: how many, spread evenly round the ring (1 to 64)
 //   turn      where the first mark or repeat starts, in degrees from east, going over north
-//   spin      PATTERN: turns round the ring per minute, kept to tenths (0 = still)
+//   spin      turns round the ring per minute, kept to tenths (0 = still). Marks go round the ring with it too
+//   breathe   may be left out. How far the layer's strength drops and comes back, over and over: 0 = never (the
+//             same as leaving it out), 0.7 = down to three tenths, 1 = down to nothing. Kept to hundredths
+//   live      may be left out; the word "live", the last of the line. Such a layer is only on a moving ring
+//
+// A line written before there were breathe and live (eleven words after "layer") means what it always did.
 //
 // The layers of a ring are drawn in the order of their lines: a later one lies on an earlier one.
+//
+// A ring is MOVING when it belongs to something selected or being placed; the rings of a crowd (the hold key, the
+// neighbours while placing) stand still: no spin, no breathing, no fill and no live layer.
 //
 // Offset, width and length are in world units for a ring of radius SIZE_RADIUS; smaller and bigger rings shrink and
 // grow them, within limits.
 
 enum
 {
-	MAX_LAYERS = 96,				///< lines of GXRingLooks.txt that are kept
+	MAX_LAYERS = 512,				///< lines of GXRingLooks.txt that are kept (of the chosen look, when layersIn is told it)
 	MAX_PICTURE_NAME = 40,
 	MAX_MARK_POINTS = 9,		///< points along one mark
 	SIDE_NONE = -1,
@@ -318,12 +382,19 @@ const float SIZE_RADIUS = 250.0f;		///< the ring radius the layer sizes are writ
 const float SIZE_SMALLEST = 0.55f;				///< a small ring's parts shrink no further than this
 const float SIZE_BIGGEST = 1.25f;
 
+enum Kind
+{
+	KIND_PATTERN = 0,		///< the picture repeats all the way round the ring
+	KIND_MARKS,					///< the picture sits at a few places on the ring
+	KIND_FILL						///< the picture covers the area inside the ring, from the centre to the edge
+};
+
 struct Layer
 {
 	int side;
-	Look look;
+	char look[MAX_LOOK_NAME];		///< small letters
 	bool air;				///< the air ring's layer; else the ground ring's
-	bool marks;			///< marks at a few places; else a pattern all the way round
+	Kind kind;
 	char picture[MAX_PICTURE_NAME];
 	float offset;
 	float width;
@@ -331,6 +402,8 @@ struct Layer
 	int count;
 	float turn;
 	float spin;
+	float breathe;	///< 0 to 1: how far the strength drops and comes back (0 = never)
+	bool live;			///< only on a moving ring
 };
 
 struct Layers
@@ -440,11 +513,10 @@ inline bool layerIn( const char *line, Layer &layer )
 	p = wordIn( p, word, sizeof( word ) );
 	if( p == nullptr )
 		return false;
-	if( sameWord( word, "lite" ) && word[4] == 0 )
-		layer.look = LOOK_LITE;
-	else if( sameWord( word, "busy" ) && word[4] == 0 )
-		layer.look = LOOK_BUSY;
-	else
+	int letters = lookNameIn( word, layer.look );
+	if( letters < 1 || letters >= MAX_LOOK_NAME || word[letters] != 0 )		// too long a name is no layer: cut short it would name another look
+		return false;
+	if( isClassic( layer.look ) )		// the classic ring has no layers
 		return false;
 
 	p = wordIn( p, word, sizeof( word ) );
@@ -461,9 +533,11 @@ inline bool layerIn( const char *line, Layer &layer )
 	if( p == nullptr )
 		return false;
 	if( sameWord( word, "pattern" ) && word[7] == 0 )
-		layer.marks = false;
+		layer.kind = KIND_PATTERN;
 	else if( sameWord( word, "marks" ) && word[5] == 0 )
-		layer.marks = true;
+		layer.kind = KIND_MARKS;
+	else if( sameWord( word, "fill" ) && word[4] == 0 )
+		layer.kind = KIND_FILL;
 	else
 		return false;
 
@@ -471,7 +545,7 @@ inline bool layerIn( const char *line, Layer &layer )
 	p = wordIn( p, name, sizeof( name ) );
 	if( p == nullptr )
 		return false;
-	int letters = 0;
+	letters = 0;
 	for( const char *c = name; *c != 0; ++c, ++letters )		// a plain file name: no folders
 		if( *c == '/' || *c == '\\' || *c == ':' )
 			return false;
@@ -504,20 +578,50 @@ inline bool layerIn( const char *line, Layer &layer )
 		return false;
 	if( layer.offset < -400.0f || layer.offset > 400.0f )
 		return false;
-	if( layer.marks && layer.count < 1 )
+	if( layer.kind == KIND_MARKS && layer.count < 1 )
 		return false;
-	return true;
+
+	// the two words a line may end with: a number is the breathing, "live" is the last word
+	layer.breathe = 0.0f;
+	layer.live = false;
+	p = wordIn( p, word, sizeof( word ) );
+	if( p == nullptr )
+		return true;
+	float breathe = 0.0f;
+	if( numberIn( word, breathe ) )
+	{
+		if( breathe < 0.0f || breathe > 1.0f )
+			return false;
+		layer.breathe = floorf( breathe * 100.0f + 0.5f ) / 100.0f;
+		p = wordIn( p, word, sizeof( word ) );
+		if( p == nullptr )
+			return true;
+	}
+	if( !( sameWord( word, "live" ) && word[4] == 0 ) )
+		return false;
+	layer.live = true;
+	return wordIn( p, word, sizeof( word ) ) == nullptr;
+}
+
+/// Is a layer of `look` needed when the player chose the look `chosen`? Its own layers, and for the busy look the
+/// lite ones too: its faint rings are drawn lite (lookFor).
+inline bool lookNeeded( const char *look, const char *chosen )
+{
+	return sameName( look, chosen ) || ( sameName( chosen, "busy" ) && sameName( look, "lite" ) );
 }
 
 /// The text of GXRingLooks.txt: its sane layer lines, in the order written, which is the order they are drawn in.
-inline void layersIn( const char *text, Layers &out )
+/// With `chosen` (a look's name in small letters) only the lines that look needs are kept, so a file with many looks
+/// never fills the room with the lines of the others. More lines than there is room for: the later ones are left out.
+inline void layersIn( const char *text, Layers &out, const char *chosen = nullptr )
 {
 	out.count = 0;
 	if( text != nullptr && (unsigned char)text[0] == 0xEF && (unsigned char)text[1] == 0xBB && (unsigned char)text[2] == 0xBF )
 		text += 3;		// the mark some editors put at the start of a file
 	for( const char *line = text; line != nullptr && *line != 0; )
 	{
-		if( out.count < MAX_LAYERS && layerIn( line, out.layers[out.count] ) )
+		if( out.count < MAX_LAYERS && layerIn( line, out.layers[out.count] )
+			&& ( chosen == nullptr || lookNeeded( out.layers[out.count].look, chosen ) ) )
 			++out.count;
 		while( *line != 0 && *line != '\n' )
 			++line;
@@ -526,10 +630,20 @@ inline void layersIn( const char *text, Layers &out )
 	}
 }
 
-/// Does this layer belong to the ring of `side` in `look`, ground or air?
-inline bool layerOf( const Layer &layer, int side, Look look, bool air )
+/// Does this layer belong to the ring of `side` in `look` (small letters), ground or air?
+inline bool layerOf( const Layer &layer, int side, const char *look, bool air )
 {
-	return layer.side == side && layer.look == look && layer.air == air;
+	return layer.side == side && layer.air == air && sameName( layer.look, look );
+}
+
+/// Has `side` any layer of `look`, for its ground or its air ring? When not (a name with a typing mistake, a list file
+/// from before the look was made), the ring to draw is the classic one, not nothing.
+inline bool lookHasLayers( const Layers &layers, int side, const char *look )
+{
+	for( int i = 0; i < layers.count; ++i )
+		if( layers.layers[i].side == side && sameName( layers.layers[i].look, look ) )
+			return true;
+	return false;
 }
 
 /// How much a ring of this radius shrinks or grows its layers' sizes.
@@ -574,14 +688,16 @@ inline float markTurn( float radius, float length )
 	return turn > 1.5707963f ? 1.5707963f : turn;
 }
 
-/// Which look a ring is drawn in. Only the local player's own rings have another than the classic; a faint ring (a
-/// neighbour while placing, the hold key's crowd) of the busy look is drawn lite, so a full screen stays readable.
-inline Look lookFor( Look chosen, bool mine, int side, bool faint )
+/// Which look a ring is drawn in, by name. Only the local player's own rings have another than the classic; a faint
+/// ring (a neighbour while placing, the hold key's crowd) of the busy look is drawn lite, so a full screen stays
+/// readable. The other looks stay themselves when faint: what they leave out then is told by layerShown. The name
+/// returned is `chosen` itself or a fixed word, so it lives as long as `chosen` does.
+inline const char *lookFor( const char *chosen, bool mine, int side, bool faint )
 {
-	if( !mine || side == SIDE_NONE || chosen == LOOK_CLASSIC )
-		return LOOK_CLASSIC;
-	if( chosen == LOOK_BUSY && faint )
-		return LOOK_LITE;
+	if( !mine || side == SIDE_NONE || isClassic( chosen ) )
+		return "classic";
+	if( faint && sameName( chosen, "busy" ) )
+		return "lite";
 	return chosen;
 }
 

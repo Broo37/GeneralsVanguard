@@ -57,6 +57,7 @@ static UnicodeString getUnicodeSavePath( const AsciiString &filename )
 // Identity is the full commit (GitSHA1), plus '~' for a build with uncommitted changes.
 // It goes after SG_EOF, which every loader stops at, so older builds still load the save; a rewrite by one drops it.
 // A chunk registered with GameState would edit GameState.cpp and move the SimID digest.
+#include "GameClient/GXOwnGame.h"	// GeneralsX: our name in the boxes below
 static const char s_trailerMagic[8] = { 'G','X','B','U','I','L','D','1' };
 enum { TRAILER_FIXED = 2 + 8 };
 
@@ -672,7 +673,7 @@ Bool gateSaveLoad( const AsciiString &filename, GameWinMsgBoxFunc retry )
 		MessageBoxOk(
 			TheGameText->FETCH_OR_SUBSTITUTE( "GUI:SaveGameLoadFailedTitle", L"CANNOT LOAD SAVE" ),
 			TheGameText->FETCH_OR_SUBSTITUTE( "GUI:SaveGameRetail",
-				L"This save was made by the original game (or a much older Generals Vanguard). Saves from the original game cannot be loaded by Generals Vanguard." ),
+				L"This save was made by the original game (or a much older Generals Vanguard). Saves from the original game cannot be loaded by " GX_OWN_NAME_W L"." ),
 			nullptr );
 		return TRUE;
 	}
@@ -686,7 +687,7 @@ Bool gateSaveLoad( const AsciiString &filename, GameWinMsgBoxFunc retry )
 	made.translate( shortIdentity( scan.identity ) );
 	here.translate( shortIdentity( mine ) );
 	body.format( TheGameText->FETCH_OR_SUBSTITUTE( "GUI:SaveGameOtherBuild",
-		L"This save was made by a different Generals Vanguard build (%ls; this is %ls). It may not work.\n\nLoad it anyway?" ),
+		L"This save was made by a different " GX_OWN_NAME_W L" build (%ls; this is %ls). It may not work.\n\nLoad it anyway?" ),
 		made.str(), here.str() );
 
 	s_warnedFile = filename;

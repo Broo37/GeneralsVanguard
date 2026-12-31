@@ -23,6 +23,7 @@
 
 #pragma once
 
+#include "GameClient/GXOwnGame.h"
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
@@ -67,7 +68,7 @@ inline bool gxIniCrashText(char *out, size_t outSize, const char *reason, const 
 	const bool haveCrashFile = crashFile != nullptr && crashFile[0] != '\0';
 
 	snprintf(out, outSize,
-		"Generals Vanguard could not read one of its data files and has to close.\n"
+		GX_OWN_NAME " could not read one of its data files and has to close.\n"
 		"\n"
 		"    File:   %.*s\n"
 		"%s%.*s%s"

@@ -158,7 +158,7 @@ if(MSVC)
     )
     # GeneralsX: rc.exe reads app.manifest through RTS.RC's RT_MANIFEST line, which no dependency scan sees: without this
     # an incremental build keeps the OLD manifest. RTS.RC must rebuild when app.manifest changes. Same for Generals.ico (RTS.RC's ICON line).
-    set_source_files_properties(RTS.RC PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/app.manifest;${CMAKE_CURRENT_SOURCE_DIR}/Generals.ico")
+    set_source_files_properties(RTS.RC PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/app.manifest;${CMAKE_CURRENT_SOURCE_DIR}/Generals.ico;${CMAKE_SOURCE_DIR}/Core/GameEngine/Include/GameClient/GXOwnGame.h")
 endif()
 
 # Strip debug symbols to separate file for MinGW Release builds

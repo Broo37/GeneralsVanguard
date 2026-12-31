@@ -106,3 +106,20 @@ inline UnicodeString GXProductLabel( const UnicodeString &title )
 	label.concat( tail );
 	return label;
 }
+
+/// Our own game's line (GXOwnGame.h): "<name> 6d2ed3f - 31 Dec 2026 - based on <Vanguard's name and version>".
+inline UnicodeString GXOwnLabel( const char *name, const char *basedOn )
+{
+	AsciiString line;
+	line.format( "%s %s%s", name, GitUncommittedChanges ? "~" : "", GitShortSHA1 );
+	if( GitCommitTimeStamp != 0 )
+	{
+		line.concat( " \xC2\xB7 " );
+		line.concat( GXCommitDateLabel( GitCommitTimeStamp ) );
+	}
+	line.concat( " \xC2\xB7 based on " );
+	line.concat( basedOn );
+	UnicodeString label;
+	label.translate( line );
+	return label;
+}

@@ -92,6 +92,7 @@
 #include "Common/MiniDumper.h"
 #endif
 #include "W3DDevice/GameClient/GxNativeInstall.h"	// GeneralsX: FlushFinalStats (outside the crash-dump block)
+#include "GameClient/GXOwnGame.h"	// GeneralsX: the name on the window and in the boxes
 #include "GameClient/GXReplayDiag.h"	// GeneralsX: gxReplayTelAway - latch the replay telemetry's away flag on deactivation
 
 
@@ -818,7 +819,7 @@ static Bool initializeAppWindows( HINSTANCE hInstance, Int nCmdShow, Bool runWin
 	gInitializing = true;
 
   HWND hWnd = CreateWindow( windowClass,
-                            TEXT("Command and Conquer Generals"),
+                            TEXT(GX_OWN_NAME),
                             windowStyle,
 														(GetSystemMetrics( SM_CXSCREEN ) / 2) - (startWidth / 2), // original position X
 														(GetSystemMetrics( SM_CYSCREEN ) / 2) - (startHeight / 2),// original position Y
@@ -976,7 +977,7 @@ static void gxShowCrashBox(const char *reason)
 		return;
 	char text[640];
 	snprintf(text, sizeof(text),
-		"Generals Vanguard stopped because of %s.\n\n"
+		GX_OWN_NAME " stopped because of %s.\n\n"
 		"A crash log was written to the CrashLogs folder in %s. "
 		"Please send it, with generals-stderr.log from the same folder, when you report this.",
 		reason, s_gxCrashBoxUserData[0] != '\0' ? s_gxCrashBoxUserData
@@ -1254,7 +1255,7 @@ static Bool gxPickD3D()
 		gxvk::playerMessage(static_cast<gxvk::Verdict>(verdict), probe, text, sizeof(text));
 		GXStderrLog_Settle();
 		if (gxPlayerMayBeShownABox())
-			::MessageBoxA(nullptr, text, "Generals Vanguard", MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
+			::MessageBoxA(nullptr, text, GX_OWN_NAME, MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
 		return FALSE;
 	}
 #ifdef GX_COMPAT_D3D9

@@ -24,6 +24,8 @@
 #include "GameClient/GXScopedWipe.h"	// the sign-in's stack and stdio copies are wiped
 #include "GameClient/GXPrivateFile.h"	// the assertion is written owner-only
 #include "Common/GlobalData.h"
+#include "GameClient/GXOwnGame.h"		// GeneralsX: OnlinePlay
+#include "GameClient/GXSpectatorHud.h"	// GeneralsX: splitLine, the reader of GXHud.ini
 
 // Gate on SAGE_USE_SDL3, not SAGE_UPDATE_CHECK. SDL3 is what
 // supplies SDL_OpenURL; the update checker is an unrelated feature that merely happened to be on in
@@ -256,8 +258,51 @@ GXOnlineGate::Attempt attempt(void)
 
 }	// anonymous namespace
 
+extern std::string gxHudIniText();		// Image.cpp: the text of GXHud.ini in the user's folder
+
+bool gxOnlinePlayOn()
+{
+	static int s_on = -1;
+	if (s_on < 0 && TheGlobalData != nullptr)
+	{
+		const std::string text = gxHudIniText();
+		s_on = 0;
+		for (size_t pos = 0; pos < text.size(); )
+		{
+			size_t end = text.find('\n', pos);
+			if (end == std::string::npos)
+				end = text.size();
+			std::string key, value;
+			if (GXSpectatorHud::splitLine(text.substr(pos, end - pos), key, value) && GXSpectatorHud::equalsNoCase(key, "OnlinePlay"))
+				s_on = GXSpectatorHud::parseIntOr(value, 0) != 0 ? 1 : 0;
+			pos = end + 1;
+		}
+	}
+	return s_on > 0;
+}
+
+void gxOnlinePlayInit()
+{
+	const bool on = gxOnlinePlayOn();
+	fprintf(stderr, "[GXONLINE] online play is %s\n", on ? "on" : "off (no sign-in, no relay, no Discord)");
+#ifdef _WIN32
+	if (!on)
+		_putenv_s("GENERALSX_NO_RELAY", "1");		// OptionPreferences reads it before every relay address it gives out
+#else
+	if (!on)
+		setenv("GENERALSX_NO_RELAY", "1", 1);
+#endif
+}
+
 Bool GXLoginFlow::start(void)
 {
+	if (!gxOnlinePlayOn())
+	{
+		s_hasPending = FALSE;
+		queue("Online play is switched off in this game.", COLOR_REFUSE);
+		return FALSE;
+	}
+
 	// A bot never signs in to Discord: a browser login here would write a human's bearer token next to the bot's
 	// (GXPlayerIdentity.cpp botFileEnv).
 	const char *botFile = getenv("GX_IDENTITY_FILE");

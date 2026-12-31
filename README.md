@@ -1,3 +1,16 @@
+# Comrade and Conquest
+
+**This branch is a modified version of [Generals Vanguard](https://github.com/wh1ter0se69/GeneralsVanguard) 0.9.97, changed
+from 23 December 2026 on.** A private hobby build for playing Zero Hour missions and skirmishes with mods: its own HUD, warnings,
+graphics switches and engine fixes, no online play (`OnlinePlay = 1` in `GXHud.ini` brings Vanguard's back). It is not the
+original program, and it is not made or supported by the Generals Vanguard authors or by Electronic Arts. The licence is the
+same GPL-3.0 with EA's additional terms ([LICENSE.md](LICENSE.md)); all credit for the engine goes to the people named there
+and below. You need your own copy of the game.
+
+What follows is the text of Generals Vanguard.
+
+---
+
 # Generals Vanguard
 
 **Command & Conquer: Generals - Zero Hour on Windows, Linux, macOS and iPad. One online match, up to 32 players, a 60 Hz

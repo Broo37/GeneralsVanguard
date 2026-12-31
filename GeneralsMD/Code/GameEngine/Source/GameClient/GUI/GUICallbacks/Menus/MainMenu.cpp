@@ -45,6 +45,7 @@
 #include "GameClient/ExtendedMessageBox.h"
 #include "GameClient/MessageBox.h"
 #include "GameClient/GXLoginFlow.h"
+#include "GameClient/GXOwnGame.h"	// GeneralsX: our name and OnlinePlay
 #include "GameClient/GXOnlineGate.h"
 #include "GameClient/GXPlayerIdentity.h"
 #include "GameClient/Display.h"
@@ -529,7 +530,7 @@ static void initLabelVersion()
 {
 	NameKeyType versionID = TheNameKeyGenerator->nameToKey( "MainMenu.wnd:LabelVersion" );
 	GameWindow *labelVersion = TheWindowManager->winGetWindowFromId( nullptr, versionID );
-	UnicodeString creditText = GXProductLabel( TheVersion ? TheVersion->getUnicodeProductTitle() : UnicodeString( L"Generals Vanguard" ) );
+	UnicodeString creditText = GXOwnLabel( GX_OWN_NAME, GX_OWN_BASED_ON );
 
 	if (labelVersion)
 	{
@@ -651,6 +652,8 @@ void MainMenuInit( WindowLayout *layout, void *userData )
 	buttonMultiPlayer = TheWindowManager->winGetWindowFromId( parentMainMenu, buttonMultiPlayerID );
 	buttonSkirmish = TheWindowManager->winGetWindowFromId( parentMainMenu, skirmishID );
 	buttonOnline = TheWindowManager->winGetWindowFromId( parentMainMenu, onlineID );
+	if (buttonOnline != nullptr && !gxOnlinePlayOn())
+		buttonOnline->winEnable( FALSE );	// GeneralsX: grey while OnlinePlay is off (GXOwnGame.h)
 	buttonNetwork = TheWindowManager->winGetWindowFromId( parentMainMenu, networkID );
 	buttonOptions = TheWindowManager->winGetWindowFromId( parentMainMenu, optionsID );
 	buttonExit = TheWindowManager->winGetWindowFromId( parentMainMenu, exitID );
@@ -1722,7 +1725,7 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 			}
 			else if( controlID == onlineID )
 			{
-				if(dontAllowTransitions)
+				if(dontAllowTransitions || !gxOnlinePlayOn())
 					break;
 
 				if( gxNetworkPlayNeedsBaseAssets() )

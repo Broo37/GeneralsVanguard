@@ -38,6 +38,7 @@
 
 #pragma once
 
+#include "GameClient/GXOwnGame.h"	// GeneralsX: our name in the box
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -140,17 +141,17 @@ inline void playerMessage(Verdict v, const Probe &p, char *out, size_t n)
 {
 	char detail[400];
 	if (v == VULKAN_DEVICE_TOO_OLD)
-		snprintf(detail, sizeof(detail), "Your graphics card (%s) offers Vulkan %u.%u; Generals Vanguard needs Vulkan 1.3.",
+		snprintf(detail, sizeof(detail), "Your graphics card (%s) offers Vulkan %u.%u; " GX_OWN_NAME " needs Vulkan 1.3.",
 			p.bestName, apiMajor(p.bestApi), apiMinor(p.bestApi));
 	else if (v == VULKAN_NO_DEVICE)
 		snprintf(detail, sizeof(detail), "Vulkan is installed, but no graphics card offers it.");
 	else
-		snprintf(detail, sizeof(detail), "Your graphics driver does not support Vulkan, which Generals Vanguard needs on Windows.");
+		snprintf(detail, sizeof(detail), "Your graphics driver does not support Vulkan, which " GX_OWN_NAME " needs on Windows.");
 	snprintf(out, n,
 		"%s\n\n"
-		"Install the latest graphics driver from NVIDIA, AMD or Intel, then start Generals Vanguard again.\n\n"
+		"Install the latest graphics driver from NVIDIA, AMD or Intel, then start " GX_OWN_NAME " again.\n\n"
 		"Graphics cards and processor graphics older than about 2016 may not support Vulkan 1.3 at all; "
-		"on those, Generals Vanguard cannot run.",
+		"on those, " GX_OWN_NAME " cannot run.",
 		detail);
 }
 

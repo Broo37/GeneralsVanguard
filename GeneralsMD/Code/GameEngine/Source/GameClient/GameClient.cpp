@@ -109,6 +109,7 @@
 // GeneralsX: Discord Rich Presence. Outside the SimID digest, like
 // everything else under GameClient - see GXDiscord.h.
 #include "GameClient/GXDiscord.h"
+#include "GameClient/GXOwnGame.h"	// GeneralsX: OnlinePlay
 #include "GameClient/GXLoginFlow.h"
 #include "GameClient/GUICallbacks.h"	// GXBuddyOverlayPump
 #include "GameClient/GXMatchChat.h"
@@ -603,7 +604,9 @@ void GameClient::init()
 	// and GameClient::init runs after GameEngine::init's verifyNameKeyID(2265) checkpoint, so the two
 	// name keys minted here cannot shift any CRC-relevant ordinal. Do not hoist it earlier.
 	DebugFloatButtonCreate();
-	GXDiscordCreate();
+	gxOnlinePlayInit();	// before the first menu, which is the first to look for a relay
+	if (gxOnlinePlayOn())
+		GXDiscordCreate();	// the presence is told to Vanguard's own Discord application
 
 #ifdef PERF_TIMERS
 	TheGraphDraw = new GraphDraw;

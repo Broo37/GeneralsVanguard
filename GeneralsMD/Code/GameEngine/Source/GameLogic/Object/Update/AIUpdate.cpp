@@ -2261,11 +2261,14 @@ Bool AIUpdateInterface::gxKeepsOut( const Object *victim ) const
 }
 
 /// GeneralsX: does this vehicle stand in a bad place to fire from (a friend has it, or it is in the group's own fire), and may it
-/// still look for another one?
+/// still look for another one? Not while the target moves: then every spot is old at once, and it fires from where it is
+/// (one that kept looking stood in the way of an enemy Overlord and was driven over).
 Bool AIUpdateInterface::gxWantsRoom( const Weapon *weapon, const Object *victim, const Coord3D *victimPos )
 {
 	const Object *obj = getObject();
 	if (m_gxCrowdedTimes >= 5 || !isDoingGroundMovement() || !gxGroupsAllFire( obj ))
+		return FALSE;
+	if (victim && victim->getAI() && victim->getAI()->isMoving())
 		return FALSE;
 	if (!gxFiringSpotFree( obj, obj->getPosition() ))
 		return TRUE;

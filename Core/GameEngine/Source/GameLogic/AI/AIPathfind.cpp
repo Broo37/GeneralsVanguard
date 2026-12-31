@@ -12749,7 +12749,7 @@ static Int gxCellsAcross( const Object *obj )
 static void gxTakenSpots( const Object *obj, const Coord3D *around, Real range, std::vector<GXTakenSpot> &taken )
 {
 	taken.clear();
-	const Real MORE = 400.0f;	// a friend further away than this from the point does not reach it before the next look
+	const Real MORE = 1000.0f;	// a friend that has its place already may still be a long way off (the back of a big group)
 	SimpleObjectIterator *iter = ThePartitionManager->iterateObjectsInRange( around, range + MORE, FROM_CENTER_2D );
 	MemoryPoolObjectHolder hold( iter );
 	for (Object *other = iter->first(); other; other = iter->next())

@@ -31,6 +31,7 @@
 
 // USER INCLUDES //////////////////////////////////////////////////////////////////////////////////
 #include "Common/Xfer.h"
+#include <vector>
 
 // FORWARD REFERENCES /////////////////////////////////////////////////////////////////////////////
 class XferBlockData;
@@ -70,5 +71,11 @@ protected:
 
 	FILE * m_fileFP;																			///< pointer to file
 	XferBlockData *m_blockStack;													///< stack of block data
+
+	// GeneralsX: The save is put together here and written in one go at close() or commitAndReplace(). Written straight to
+	// the file, every block jumped back to fill in its size, and each jump emptied the file's buffer to the disk: most of
+	// the quarter of a second an 8 MB save took.
+	Bool writeOut();
+	std::vector<char> m_data;
 
 };

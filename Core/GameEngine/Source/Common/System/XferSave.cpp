@@ -47,6 +47,8 @@ public:
 };
 EMPTY_DTOR(XferBlockData)
 
+#include <chrono>
+static std::chrono::steady_clock::time_point s_probeOpened;
 static const size_t MOST_SAVES_FIT = 16 * 1024 * 1024;		///< a late mission's save is 8 to 10 MB; more grows by itself
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -200,6 +202,7 @@ Bool XferSave::openNew( AsciiString identifier )
 	Xfer::open( identifier );
 	m_data.clear();
 	m_data.reserve( MOST_SAVES_FIT );
+	s_probeOpened = std::chrono::steady_clock::now();
 	return TRUE;
 
 }
@@ -222,7 +225,10 @@ Bool XferSave::commitAndReplace( AsciiString finalPath )
 
 	}
 
+	const auto t0 = std::chrono::steady_clock::now();
+	const size_t bytes = m_data.size();
 	const Bool written = writeOut();
+	const auto t1 = std::chrono::steady_clock::now();
 	FILE *fp = m_fileFP;
 	m_fileFP = nullptr;
 	Bool ok = FALSE;
@@ -233,6 +239,10 @@ Bool XferSave::commitAndReplace( AsciiString finalPath )
 		fclose( fp );
 		remove( m_identifier.str() );
 	}
+
+	const auto t2 = std::chrono::steady_clock::now();
+	typedef std::chrono::duration<double, std::milli> Ms;
+	fprintf( stderr, "[PROBE] save %u bytes: collect %.1f write %.1f flush+swap %.1f ms\n", (unsigned)bytes, Ms( t0 - s_probeOpened ).count(), Ms( t1 - t0 ).count(), Ms( t2 - t1 ).count() );
 
 	// erase the filename
 	m_identifier.clear();

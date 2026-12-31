@@ -2473,6 +2473,38 @@ static void play(const std::string &line)
 		o->setPosition(&w);
 		s_made.push_back(o->getID());
 	}
+	else if (cmd == "census")		// every player's buildings by name, the way PLAYER_HAS_N_OR_FEWER_BUILDINGS counts them
+		for (Int i = 0; i < ThePlayerList->getPlayerCount(); ++i)
+		{
+			Player *p = ThePlayerList->getNthPlayer(i);
+			std::vector<std::pair<std::string, Int> > kinds;
+			for (Object *o = TheGameLogic->getFirstObject(); o; o = o->getNextObject())
+			{
+				if (o->getControllingPlayer() != p || !o->isKindOf(KINDOF_STRUCTURE)) continue;
+				const std::string name = o->getTemplate()->getName().str();
+				size_t k = 0;
+				while (k < kinds.size() && kinds[k].first != name) ++k;
+				if (k == kinds.size()) kinds.push_back(std::make_pair(name, 0));
+				++kinds[k].second;
+			}
+			std::string all;
+			for (size_t k = 0; k < kinds.size(); ++k) all += " " + kinds[k].first + "=" + std::to_string(kinds[k].second);
+			fprintf(stderr, "[STEPS] census frame %u player %d %s buildings %d:%s\n", TheGameLogic->getFrame(), i,
+				TheNameKeyGenerator->keyToName(p->getPlayerNameKey()).str(), p->countBuildings(), all.c_str());
+		}
+	else if (cmd == "wreck")		// wreck 4 GLADemoTrap: destroy every building of player 4 but the ones of that name
+	{
+		s[0] = 0;
+		sscanf(rest, "%d %127s", &n, s);
+		std::vector<ObjectID> ids;
+		for (Object *o = TheGameLogic->getFirstObject(); o; o = o->getNextObject())
+			if (o->getControllingPlayer() == ThePlayerList->getNthPlayer(n) && o->isKindOf(KINDOF_STRUCTURE)
+				&& strcmp(o->getTemplate()->getName().str(), s) != 0)
+				ids.push_back(o->getID());
+		for (size_t k = 0; k < ids.size(); ++k)
+			if (Object *o = TheGameLogic->findObjectByID(ids[k])) o->kill();
+		fprintf(stderr, "[STEPS] wreck player %d: %d buildings destroyed, %s kept\n", n, (Int)ids.size(), s);
+	}
 	else if (cmd == "players")
 		for (Int i = 0; i < ThePlayerList->getPlayerCount(); ++i)
 		{

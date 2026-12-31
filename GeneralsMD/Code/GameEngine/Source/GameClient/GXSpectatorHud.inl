@@ -3645,7 +3645,7 @@ static Int s_powersOn = -1;		///< GXHud.ini "PowersGrid", -1 = not read yet for 
 static void placePowers( Bool skin )
 {
 	if (s_powersOn < 0)
-		s_powersOn = gxHudSetting( "PowersGrid", 1 ) != 0 ? 1 : 0;
+		s_powersOn = 1;	// always on: the "PowersGrid" switch of GXHud.ini is retired (2026-12-31)
 	const Rect hud = screenRect( barChild( BW_RIGHTHUD ) );
 	if (!skin || s_powersOn == 0 || hud.h <= 0)
 	{
@@ -4187,7 +4187,7 @@ static void drawIcon( Int i, Int x, Int y, Int size )
 static Bool rankRingOn()
 {
 	if (s_ringOn < 0)
-		s_ringOn = gxHudSetting( "RankRing", 1 ) != 0 ? 1 : 0;
+		s_ringOn = 1;	// always on: the "RankRing" switch of GXHud.ini is retired (2026-12-31)
 	return s_ringOn == 1 && ownIconsOn();
 }
 
@@ -5937,7 +5937,7 @@ static Bool objOn()
 {
 	if (s_objOn < 0)
 	{
-		s_objOn = gxHudSetting( "Objectives", 1 ) != 0 ? 1 : 0;
+		s_objOn = 1;	// always on: the "Objectives" switch of GXHud.ini is retired (2026-12-31)
 		fprintf( stderr, "[GXOBJ] objective list %d\n", s_objOn );
 	}
 	return s_objOn == 1;

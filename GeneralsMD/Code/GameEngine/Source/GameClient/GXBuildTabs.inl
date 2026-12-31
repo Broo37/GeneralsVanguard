@@ -272,7 +272,7 @@ static void drawBuildTabs()
 	if (!tabPlacing())
 		s_tabPlace = nullptr;
 	if (s_tabsOn < 0)
-		s_tabsOn = gxHudSetting( "BuildTabs", 1 ) != 0 ? 1 : 0;
+		s_tabsOn = 1;	// always on: the "BuildTabs" switch of GXHud.ini is retired (2026-12-31)
 	Player *local = ThePlayerList != nullptr ? ThePlayerList->getLocalPlayer() : nullptr;
 	const Rect cw = screenRect( barChild( BW_COMMAND ) );
 	const GXSelectKeys::Spot options = keySpot( BW_OPTIONS );

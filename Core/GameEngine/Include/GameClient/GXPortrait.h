@@ -103,4 +103,48 @@ inline Part partFor( int width, int height, bool turned )
 	return p;
 }
 
+/// Two portraits beside each other on the Challenge win and loss screen (GXHud.ini PlayerBothGenerals).
+struct Pair { int left, right, top, width, height; };
+
+/// Both as large as the one portrait of the game's layout, around its middle. Smaller when the two would take more than nine
+/// tenths of the screen's width, the part inside the screen's own frame.
+inline Pair pairFor( int x, int y, int width, int height, int screenWidth )
+{
+	Pair p = { x, x, y, width, height };
+	const int room = screenWidth * 9 / 10;
+	int gap = width / 16;
+	if( width > 0 && 2 * width + gap > room )
+	{
+		p.width = room * 16 / 33;		// two and a sixteenth between them
+		p.height = (int)( (float)height * (float)p.width / (float)width );
+		p.top = y + ( height - p.height ) / 2;
+		gap = p.width / 16;
+	}
+	p.left = x + width / 2 - gap / 2 - p.width;
+	p.right = p.left + p.width + gap;
+	return p;
+}
+
+/// Which way the general looks or points in his picture for a loss or a win: -1 to the left, 1 to the right, 0 at the viewer.
+/// By the name of the game's image (ChallengeMode.ini of Shockwave Chaos); our remakes keep the poses.
+inline int facing( const char *image, bool lost )
+{
+	static const struct { const char *general; signed char lost, won; } GENERALS[] =
+	{
+		{ "PAAirGen_", 1, -1 }, { "PALaserGen_", 1, 0 }, { "PNTankGen_", -1, -1 }, { "PNInfantryGen_", 0, -1 }, { "PNNukeGen_", -1, 0 },
+		{ "PNBossGen_", -1, 0 }, { "PUThraxGen_", -1, 0 }, { "PUDemolGen_", -1, -1 }, { "PUStealth_", -1, -1 }, { "PUSalvageGen_", -1, 0 },
+	};
+	if( image != nullptr )
+		for( size_t i = 0; i < sizeof( GENERALS ) / sizeof( GENERALS[ 0 ] ); ++i )
+			if( std::strncmp( image, GENERALS[ i ].general, std::strlen( GENERALS[ i ].general ) ) == 0 )
+				return lost ? GENERALS[ i ].lost : GENERALS[ i ].won;
+	return 0;
+}
+
+/// Turn the picture around, so the general looks at the other one and not out of the screen?
+inline bool turnedFor( int faces, bool standsLeft )
+{
+	return faces == ( standsLeft ? -1 : 1 );
+}
+
 } // namespace GXPortrait

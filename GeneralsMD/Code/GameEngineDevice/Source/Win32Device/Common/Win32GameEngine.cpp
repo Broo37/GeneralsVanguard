@@ -39,6 +39,7 @@
 #include "GameClient/GXLobbyPresence.h"	// TheGXLobbyPresence::update
 #include "Common/GlobalData.h"	// TheGlobalData->m_lanRole - which launches skip the lobby
 #include "GameClient/GXOwnGame.h"	// GeneralsX: OnlinePlay
+#include "GameClient/GXPerfReport.h"	// gxPerfOpenSocket
 #include "GameClient/GXIdentityPush.h"	// gxDeclareIdentityIfChanged - the headless peer's GXIDN
 #include "GameClient/GXReplayDiag.h"	// gxReplayTelSuspend / gxReplayTelAway - the replay telemetry's gap and away flag
 #include "W3DDevice/GameClient/GxNativeInstall.h"	// GeneralsX: NoteWindowsMessage (PCL ping, Reflex flash)
@@ -100,6 +101,7 @@ void Win32GameEngine::init()
 	if (TheGXLobbyPresence != NULL && gxOnlinePlayOn())
 	{
 		const Bool have = TheGXLobbyPresence->acquireRelayAddr();
+		gxPerfOpenSocket();		// after acquireRelayAddr, which starts winsock; still before the main loop (GameClient::init says why)
 		fprintf(stderr, "[GXONLINE] relay address %s\n", have ? "acquired" : "not there");
 	}
 

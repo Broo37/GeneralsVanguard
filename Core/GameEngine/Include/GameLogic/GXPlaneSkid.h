@@ -1,7 +1,8 @@
 /*
 **	GeneralsX: a plane that is shot down skids over the ground before it breaks up. One line in <user data>/GXHud.ini:
 **
-**	  PlaneSkid = 1     0, or no line, is the game as it was: the wreck is made where the plane came down.
+**	  PlaneSkid = 1     the same as no line; 0 is the game as it was: a burnt wreck takes the place of the plane 0.2 s after
+**	                    it came down, and stops soon.
 **
 **	Only how the crash looks: nothing is hurt or pushed by a sliding plane. It is switched off in network matches, because
 **	the wreck ends up at another spot and that file is not part of what players compare.
@@ -22,9 +23,9 @@ const float PI_F = 3.14159265f;
 const float SLOWEST = 30.0f;				///< slower than this over the ground there is nothing to slide with
 const float FASTEST = 150.0f;				///< the fastest jets would slide right across the screen
 const float KEPT = 0.85f;						///< the part of its speed a plane keeps when it hits the ground
-const float SLOWS_BY = 75.0f;				///< speed lost every second
+const float SLOWS_BY = 50.0f;				///< speed lost every second
 const float SHORTEST = 0.6f;				///< seconds
-const float LONGEST = 2.0f;
+const float LONGEST = 2.6f;
 const float LEAST_TURN = 0.26f;			///< how far it swings round on its belly, 15 to 50 degrees
 const float MOST_TURN = 0.87f;
 const float WING_DRAGS = 0.07f;			///< it ends up leaning on one wing, 4 degrees

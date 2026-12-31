@@ -1027,9 +1027,8 @@ Bool CodeGuiMapFilters::saveFavourites( void ) const
 // After every resize of the list: a resize computes the column widths anew.
 void CodeGuiMapFilters::setUpStars( void )
 {
-	static const Bool s_on = gxLooksSetting( "FavouriteMaps", 0 ) != 0;
 	ListboxData *list = m_listbox != nullptr ? (ListboxData *)m_listbox->winGetUserData() : nullptr;
-	if( !s_on || list == nullptr || list->columnWidth == nullptr || list->columns < 1 || m_listbox->winGetFont() == nullptr
+	if( list == nullptr || list->columnWidth == nullptr || list->columns < 1 || m_listbox->winGetFont() == nullptr
 			|| TheDisplay == nullptr || TheMouse == nullptr )
 		return;
 	const Int size = CodeGuiAtLeast( TheWindowManager->winFontHeight( m_listbox->winGetFont() ), 11 );

@@ -3,9 +3,11 @@
 #include "W3DDevice/GameClient/W3DRemasterWrecksMath.h"
 
 #include <stdio.h>
+#include <algorithm>
 #include <vector>
 
 #include "Common/GlobalData.h"
+#include "Common/GXKeptWrecks.h"
 #include "Common/KindOf.h"
 #include "Common/DrawModule.h"
 #include "Common/NameKeyGenerator.h"
@@ -52,6 +54,7 @@ struct Wreck
 };
 
 std::vector<Wreck> s_wrecks;
+std::vector<DrawableID> s_cold;	// GeneralsX: burnt out and staying (GXKeptWrecks.h), sorted: black, no embers, no smoke
 UnsignedInt s_scanFrame = 0xFFFFFFFFu;
 int s_on = -1;
 bool s_logAll = false;
@@ -332,9 +335,14 @@ Bool W3DRemasterWrecks_On()
 
 Bool W3DRemasterWrecks_LightFor(const Drawable* drawable, float mul[3], float add[3])
 {
-	if (s_on <= 0 || drawable == nullptr || s_wrecks.empty())
+	if (s_on <= 0 || drawable == nullptr)
 		return FALSE;
 	const DrawableID id = drawable->getID();
+	if (std::binary_search(s_cold.begin(), s_cold.end(), id))
+	{
+		W3DRemasterWrecks_Light(1.0f, kStrength, mul, add);
+		return TRUE;
+	}
 	for (const Wreck& w : s_wrecks)
 	{
 		if (w.id != id)
@@ -366,6 +374,7 @@ void W3DRemasterWrecks_Update()
 
 	for (Wreck& w : s_wrecks)
 		w.seen = false;
+	s_cold.clear();
 
 	// read-only scan of the client's drawables for wrecks (a flag test per drawable)
 	for (Drawable* d = TheGameClient->firstDrawable(); d != nullptr; d = d->getNextDrawable())
@@ -375,6 +384,11 @@ void W3DRemasterWrecks_Update()
 		const Object* obj = d->getObject();
 		if (obj == nullptr)
 			continue;
+		if (gxWreckIsKept(obj))
+		{
+			s_cold.push_back(d->getID());	// no longer watched: the list is for wrecks that change
+			continue;
+		}
 		Wreck* w = nullptr;
 		for (Wreck& k : s_wrecks)
 			if (k.id == d->getID() && k.goneFrame == 0)
@@ -422,6 +436,8 @@ void W3DRemasterWrecks_Update()
 			leaveScorch(*w, frame, "sinking");
 	}
 
+	std::sort(s_cold.begin(), s_cold.end());
+
 	const UnsignedInt lingerFrames = (UnsignedInt)(LINGER_SECONDS * LOGICFRAMES_PER_SECOND);
 	for (int i = (int)s_wrecks.size() - 1; i >= 0; --i)
 	{
@@ -448,6 +464,7 @@ void W3DRemasterWrecks_Reset()
 {
 	// particle systems: the particle manager resets itself with the map; just forget the ids
 	s_wrecks.clear();
+	s_cold.clear();
 	s_fxCount = 0;
 	s_scanFrame = 0xFFFFFFFFu;
 }

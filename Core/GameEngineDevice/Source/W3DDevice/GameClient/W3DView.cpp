@@ -2572,6 +2572,21 @@ static void play(const std::string &line)
 		hit.in.m_amount = HUGE_DAMAGE_AMOUNT;
 		victim->attemptDamage(&hit);
 	}
+	else if (cmd == "fly")		// fly AmericaJetRaptor 1000 900 2000 900 100: in the air at the first spot, on its way to the second, 100 high
+	{
+		Real x2 = 0.0f, y2 = 0.0f, high = 100.0f;
+		if (sscanf(rest, "%127s %f %f %f %f %f", s, &a, &b, &x2, &y2, &high) < 5) { fprintf(stderr, "[STEPS] FAILED: fly Template x y x y height\n"); return; }
+		const ThingTemplate *t = TheThingFactory->findTemplate(s);
+		if (t == nullptr) { fprintf(stderr, "[STEPS] FAILED: cannot make %s\n", s); return; }
+		Object *o = TheThingFactory->newObject(t, ThePlayerList->getLocalPlayer()->getDefaultTeam());
+		Coord3D w = onGround(a, b);
+		const Coord3D goal = onGround(x2, y2);
+		w.z += high;
+		o->setPosition(&w);
+		o->setOrientation(atan2f(y2 - b, x2 - a));
+		s_made.push_back(o->getID());
+		if (o->getAIUpdateInterface()) o->getAIUpdateInterface()->aiMoveToPosition(&goal, CMD_FROM_PLAYER);
+	}
 	else if (cmd == "hide")		// hide 1: made thing 1 cannot be seen, as a GLA building no detector sees
 	{
 		sscanf(rest, "%f", &a);

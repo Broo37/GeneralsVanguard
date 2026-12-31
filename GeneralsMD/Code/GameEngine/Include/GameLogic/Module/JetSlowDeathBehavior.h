@@ -33,6 +33,7 @@
 #include "Common/AudioEventRTS.h"
 #include "GameLogic/Module/BehaviorModule.h"
 #include "GameLogic/Module/SlowDeathBehavior.h"
+#include "GameLogic/GXPlaneSkid.h"
 
 // FORWARD REFERENCES /////////////////////////////////////////////////////////////////////////////
 class FXList;
@@ -100,5 +101,17 @@ protected:
 	Real m_rollRate;												///< our roll rate
 
 	AudioEventRTS m_deathLoopSound;					///< death loop sound
+
+	// GeneralsX: skidding planes (GXPlaneSkid.h). Not saved: a game saved during the second or two of a slide is loaded
+	// with the plane breaking up at once, and a save needs no new version for it.
+	Bool gxStartSkid();											///< the plane has just come down; FALSE = it does not slide
+	Bool gxSkid();													///< one step of the slide; FALSE = it is over
+
+	GXPlaneSkid::Slide m_gxSlide;
+	Coord3D m_gxSkidFrom;										///< where it came down
+	Coord3D m_gxSkidNormal;									///< the slope it lies on, followed smoothly
+	Real m_gxSkidHeading;										///< the way it slides
+	Real m_gxSkidYaw;												///< the way its nose pointed
+	Real m_gxSkidMarked;										///< how far the burnt streak goes
 
 };

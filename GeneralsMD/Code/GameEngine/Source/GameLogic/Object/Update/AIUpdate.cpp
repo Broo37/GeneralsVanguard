@@ -53,6 +53,7 @@
 #include "GameClient/InGameUI.h"  // useful for printing quick debug strings when we need to
 
 #include "GameLogic/AI.h"
+#include "Common/GXAllFire.h"
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/GXPatrolRule.h"	// GeneralsX: patrol routes
 #include "GameLogic/GXPlaySoldier.h"	// GeneralsX: play a soldier
@@ -247,6 +248,7 @@ AIUpdateInterface::AIUpdateInterface( Thing *thing, const ModuleData* moduleData
 	m_gxStuckLast = 0;
 	m_gxStuckTimes = 0;
 	m_gxCrowdedTimes = 0;
+	m_gxFromOutside = FALSE;
 	m_gxRotBlockedLast = 0;
 	m_gxRotMinTurnRate = 0.0f;
 	m_curMaxBlockedSpeed = 0;
@@ -2241,11 +2243,32 @@ Bool AIUpdateInterface::gxStuckTooLong()
 	return m_gxStuckTimes >= 3 || now - m_gxStuckSince > (UnsignedInt)(LOGICFRAMES_PER_SECOND + LOGICFRAMES_PER_SECOND / 2);
 }
 
-/// GeneralsX: does this vehicle stand on a spot that a friend has, and may it still look for another one?
-Bool AIUpdateInterface::gxWantsRoom()
+/// GeneralsX: a new order to attack: nothing is known yet about where this vehicle comes from.
+void AIUpdateInterface::gxNewAttack()
 {
-	return m_gxCrowdedTimes < 5 && isDoingGroundMovement() && gxGroupsAllFire( getObject() )
-		&& !gxFiringSpotFree( getObject(), getObject()->getPosition() );
+	m_gxFromOutside = FALSE;
+	m_gxCrowdedTimes = 0;
+}
+
+/// GeneralsX: did this vehicle come from out of the group's own fire (Common/GXAllFire.h)? Then it stays out of it. Not for a
+/// target that moves: it can come near by itself, and nobody runs from it.
+Bool AIUpdateInterface::gxKeepsOut( const Object *victim ) const
+{
+	return m_gxFromOutside && !(victim && victim->getAI() && victim->getAI()->isMoving());
+}
+
+/// GeneralsX: does this vehicle stand in a bad place to fire from (a friend has it, or it is in the group's own fire), and may it
+/// still look for another one?
+Bool AIUpdateInterface::gxWantsRoom( const Weapon *weapon, const Object *victim, const Coord3D *victimPos )
+{
+	const Object *obj = getObject();
+	if (m_gxCrowdedTimes >= 5 || !isDoingGroundMovement() || !gxGroupsAllFire( obj ))
+		return FALSE;
+	if (!gxFiringSpotFree( obj, obj->getPosition() ))
+		return TRUE;
+	const Coord3D *to = victim ? victim->getPosition() : victimPos;
+	return gxKeepsOut( victim ) && sqr( to->x - obj->getPosition()->x ) + sqr( to->y - obj->getPosition()->y )
+		< sqr( GXAllFire::NEAREST * weapon->getAttackDistance( obj, victim, victimPos ) - 0.5f * PATHFIND_CELL_SIZE_F );
 }
 
 void AIUpdateInterface::gxSlipThroughFriends()
@@ -2306,13 +2329,16 @@ Bool AIUpdateInterface::computeAttackPath( PathfindServicesInterface *pathServic
 	// GeneralsX: in range, but on top of a friend (it was pushed there, or it is passing through):
 	// look for a free spot a few times before it settles for this one.
 	Bool gxCrowded = FALSE;
+	const Coord3D *gxTo = victim ? victim->getPosition() : victimPos;
+	if (sqr( gxTo->x - source->getPosition()->x ) + sqr( gxTo->y - source->getPosition()->y ) > sqr( GXAllFire::NEAREST * weapon->getAttackDistance( source, victim, victimPos ) ))
+		m_gxFromOutside = TRUE;
 	if (landBound && (victim ? weapon->isWithinAttackRange(source, victim) : weapon->isWithinAttackRange(source, victimPos)))
 	{
-		gxCrowded = gxWantsRoom();
+		gxCrowded = gxWantsRoom( weapon, victim, victimPos );
 		if (gxCrowded)
 			++m_gxCrowdedTimes;
-		else if (m_gxCrowdedTimes < 5 || gxFiringSpotFree( source, source->getPosition() ))
-			m_gxCrowdedTimes = 0;	// it stands free; after five looks without luck it stays where it is
+		else if (m_gxCrowdedTimes < 5)
+			m_gxCrowdedTimes = 0;	// it stands well; after five looks without luck it stays where it is until its next attack
 	}
 
 	// is our weapon within attack range?

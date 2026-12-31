@@ -12837,9 +12837,11 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 
 			if (gxAllFire)
 			{
-				const Real range = weapon->getAttackDistance( obj, victim, victimPos );
+				const Real fromX = curPos.x - goalPos.x, fromY = curPos.y - goalPos.y;
+				const Real limit = GXAllFire::nearest( sqrtf( fromX * fromX + fromY * fromY ), weapon->getAttackDistance( obj, victim, victimPos ),
+					obj->getAIUpdateInterface() && obj->getAIUpdateInterface()->gxKeepsOut( victim ) );
 				if (!gxHasRoom( gxTaken, gxCells, &testPos )
-					|| GXAllFire::inTheFire( testPos.x - goalPos.x, testPos.y - goalPos.y, curPos.x - goalPos.x, curPos.y - goalPos.y, range ))
+					|| GXAllFire::inTheFire( testPos.x - goalPos.x, testPos.y - goalPos.y, fromX, fromY, limit ))
 					continue;
 			}
 
@@ -13010,7 +13012,10 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 	const Coord3D gxTarget = victim ? *victim->getPosition() : *victimPos;
 	const Real gxFromX = objPos.x - gxTarget.x;
 	const Real gxFromY = objPos.y - gxTarget.y;
-	const Real gxRange = weapon->getAttackDistance( obj, victim, victimPos );
+	const Real gxFrom = sqrtf( gxFromX * gxFromX + gxFromY * gxFromY );
+	const Real gxLimit = GXAllFire::nearest( gxFrom, weapon->getAttackDistance( obj, victim, victimPos ), obj->getAIUpdateInterface()->gxKeepsOut( victim ) );
+	const Real gxWayLimit = gxFrom - PATHFIND_CELL_SIZE_F < gxLimit ? gxFrom - PATHFIND_CELL_SIZE_F : gxLimit;	// one that was pushed in must be able to drive out
+	Bool gxRing = FALSE;	// was there a place out of the fire that sees the target?
 	// The outermost firing spot on the way to this cell that is free and out of the fire; null when there is none.
 	auto gxSpotOnTheWay = [&]( PathfindCell *end ) -> PathfindCell *
 	{
@@ -13022,7 +13027,7 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 			if (!weapon->isGoalPosWithinAttackRange( obj, &pos, victim, victimPos ))
 				break;
 			if (sqr( pos.x - objPos.x ) + sqr( pos.y - objPos.y ) >= sqr( PATHFIND_CELL_SIZE_F * 0.5f )
-				&& !GXAllFire::inTheFire( pos.x - gxTarget.x, pos.y - gxTarget.y, gxFromX, gxFromY, gxRange )
+				&& !GXAllFire::inTheFire( pos.x - gxTarget.x, pos.y - gxTarget.y, gxFromX, gxFromY, gxLimit )
 				&& gxHasRoom( gxTaken, gxCells, &pos )
 				&& checkDestination( obj, cur->getXIndex(), cur->getYIndex(), cur->getLayer(), radius, centerInCell )
 				&& !(checkLOS && isAttackViewBlockedByObstacle( obj, pos, victim, *victimPos )))
@@ -13041,11 +13046,16 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 		Coord3D cellCenter;
 		adjustCoordToCell(parentCell->getXIndex(), parentCell->getYIndex(), centerInCell, cellCenter, parentCell->getLayer());
 
-		if (gxAllFire && gxFirstSpot && GXAllFire::inTheFire( cellCenter.x - gxTarget.x, cellCenter.y - gxTarget.y, gxFromX, gxFromY, gxRange ))
+		if (gxAllFire && gxFirstSpot && GXAllFire::inTheFire( cellCenter.x - gxTarget.x, cellCenter.y - gxTarget.y, gxFromX, gxFromY, gxWayLimit ))
 		{
 			parentCell->putOnClosedList( m_closedList );	// neither a spot nor a way to one
 			continue;
 		}
+
+		if (gxAllFire && !gxRing && weapon->isGoalPosWithinAttackRange( obj, &cellCenter, victim, victimPos )
+			&& !GXAllFire::inTheFire( cellCenter.x - gxTarget.x, cellCenter.y - gxTarget.y, gxFromX, gxFromY, gxLimit )
+			&& !(checkLOS && isAttackViewBlockedByObstacle( obj, cellCenter, victim, *victimPos )))
+			gxRing = TRUE;
 
 		///@todo - Adjust cost intersecting path - closer to front is more expensive. jba.
 		if (weapon->isGoalPosWithinAttackRange(obj, &cellCenter, victim, victimPos) &&
@@ -13178,15 +13188,15 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 	if (gxFirstSpot)
 	{
 		// GeneralsX: no firing spot with a free way to it. Go to a free one behind the others; is there none, wait behind them as
-		// before, but out of the fire.
+		// before, but out of the fire. When no place out of the fire sees the target (a building is in the way), the near one it is.
 		PathfindCell *end = gxThrough;
 		if (!end)
 		{
-			for (end = stripBlockedEnd( gxFirstSpot ); end->getParentCell(); end = end->getParentCell())
+			for (end = stripBlockedEnd( gxFirstSpot ); gxRing && end->getParentCell(); end = end->getParentCell())
 			{
 				Coord3D pos;
 				adjustCoordToCell( end->getXIndex(), end->getYIndex(), centerInCell, pos, end->getLayer() );
-				if (!GXAllFire::inTheFire( pos.x - gxTarget.x, pos.y - gxTarget.y, gxFromX, gxFromY, gxRange ))
+				if (!GXAllFire::inTheFire( pos.x - gxTarget.x, pos.y - gxTarget.y, gxFromX, gxFromY, gxLimit ))
 					break;
 			}
 		}

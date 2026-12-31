@@ -558,7 +558,7 @@ static void initLabelVersion()
 		// Below the frame: y 581-598 of 600 (EA's LabelVersion rect was 560-578, inside the frame's bottom bar), wider for a
 		// display face; mapped from 800x600 as the parser maps it.
 		Int x, y, width, height;
-		CodeGuiMapAuthoredRect(120, 581, 680, 598, &x, &y, &width, &height);
+		CodeGuiMapAuthoredRect(85, 581, 715, 598, &x, &y, &width, &height);	// GeneralsX: from the MODS button on, for our longer line
 
 		GameFont *font = CodeGuiTemplateFont("Button");
 		if (font == nullptr)

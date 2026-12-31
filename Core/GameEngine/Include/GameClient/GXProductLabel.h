@@ -107,14 +107,15 @@ inline UnicodeString GXProductLabel( const UnicodeString &title )
 	return label;
 }
 
-/// Our own game's line (GXOwnGame.h): "<name> 6d2ed3f - 31 Dec 2026 - based on <Vanguard's name and version>".
+/// Our own game's line (GXOwnGame.h): "<name> - 31 Dec 2026 - based on <Vanguard's name and version>", the hyphens as
+/// middle dots; "~" before the date marks a build from changed files. The commit stands in BUILD.txt beside the exe: with it
+/// here the line would not fit in one row.
 inline UnicodeString GXOwnLabel( const char *name, const char *basedOn )
 {
-	AsciiString line;
-	line.format( "%s %s%s", name, GitUncommittedChanges ? "~" : "", GitShortSHA1 );
+	AsciiString line( name );
 	if( GitCommitTimeStamp != 0 )
 	{
-		line.concat( " \xC2\xB7 " );
+		line.concat( GitUncommittedChanges ? " \xC2\xB7 ~" : " \xC2\xB7 " );
 		line.concat( GXCommitDateLabel( GitCommitTimeStamp ) );
 	}
 	line.concat( " \xC2\xB7 based on " );

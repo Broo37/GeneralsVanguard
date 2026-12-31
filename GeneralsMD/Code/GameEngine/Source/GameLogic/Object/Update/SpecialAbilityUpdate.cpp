@@ -281,7 +281,8 @@ UpdateSleepTime SpecialAbilityUpdate::update()
           // GeneralsX @bugfix A capture that has begun goes on when the building hides again (a GLA building whose detector
           // walked off): the soldier stands at its door. Retail broke it off. The idea is Zero Hour Reforged's.
           const SpecialPowerType power = data->m_specialPowerTemplate->getSpecialPowerType();
-          if ( power == SPECIAL_INFANTRY_CAPTURE_BUILDING || power == SPECIAL_BLACKLOTUS_CAPTURE_BUILDING )
+          static const Bool xxOld = getenv( "XX_OLD" ) != nullptr;		// PROBE: as it was before
+          if ( !xxOld ) if ( power == SPECIAL_INFANTRY_CAPTURE_BUILDING || power == SPECIAL_BLACKLOTUS_CAPTURE_BUILDING )
             break;
           if ( target->testStatus( OBJECT_STATUS_STEALTHED ) && (target->testStatus( OBJECT_STATUS_DETECTED ) == FALSE ) )
           {

@@ -177,6 +177,8 @@ ActiveBody::ActiveBody( Thing *thing, const ModuleData* moduleData ) :
 	m_backCrushed(false),
 	m_lastDamageTimestamp(InvalidBodyTimestamp),// So we don't think we just got damaged on the first frame
 	m_lastHealingTimestamp(InvalidBodyTimestamp),// So we don't think we just got healed on the first frame
+	m_gxLastHitter(INVALID_ID),
+	m_gxLastHitFrame(InvalidBodyTimestamp),
 	m_curDamageState(BODY_PRISTINE),
 	m_nextDamageFXTime(0),
 	m_lastDamageFXDone((DamageType)-1),
@@ -623,6 +625,12 @@ void ActiveBody::attemptDamage( DamageInfo *damageInfo )
 			}	else {
 				// no change.
 			}
+		}
+
+		if (damageInfo->in.m_sourceID != INVALID_ID && damageInfo->in.m_sourceID != obj->getID())
+		{
+			m_gxLastHitter = damageInfo->in.m_sourceID;	// GeneralsX: see gxGetLastHitter
+			m_gxLastHitFrame = TheGameLogic->getFrame();
 		}
 
 		// Notify the player that they have been attacked by this player

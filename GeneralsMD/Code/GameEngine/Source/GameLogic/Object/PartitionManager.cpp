@@ -6952,10 +6952,9 @@ Bool PartitionFilterGXSeen::allow( Object *other )
 	if (!seen)
 	{
 		const BodyModuleInterface *body = m_me->getBodyModule();
-		const DamageInfo *hit = body != nullptr ? body->getLastDamageInfo() : nullptr;
-		const UnsignedInt *when = body != nullptr ? body->getLastDamageTimestamp() : nullptr;
-		hitMe = hit != nullptr && when != nullptr && hit->in.m_sourceID == other->getID()
-			&& GXFairEyes::remembersHit( *when, TheGameLogic->getFrame(), LOGICFRAMES_PER_SECOND );
+		UnsignedInt when = GXFairEyes::NEVER;
+		hitMe = body != nullptr && body->gxGetLastHitter( when ) == other->getID()
+			&& GXFairEyes::remembersHit( when, TheGameLogic->getFrame(), LOGICFRAMES_PER_SECOND );
 	}
 	const Bool pick = GXFairEyes::mayPick( seen, hitMe );
 	if (!pick)

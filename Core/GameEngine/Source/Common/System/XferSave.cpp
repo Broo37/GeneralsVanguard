@@ -47,6 +47,8 @@ public:
 };
 EMPTY_DTOR(XferBlockData)
 
+static const size_t MOST_SAVES_FIT = 16 * 1024 * 1024;		///< a late mission's save is 8 to 10 MB; more grows by itself
+
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 // PUBLIC METHDOS /////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -129,6 +131,20 @@ void XferSave::open( AsciiString identifier )
 		throw XFER_FILE_NOT_FOUND;
 
 	}
+	m_data.clear();
+	m_data.reserve( MOST_SAVES_FIT );
+
+}
+
+//-------------------------------------------------------------------------------------------------
+/** GeneralsX: everything put together so far goes to the file, once. FALSE = it did not all fit */
+//-------------------------------------------------------------------------------------------------
+Bool XferSave::writeOut()
+{
+
+	const Bool ok = m_data.empty() || fwrite( m_data.data(), 1, m_data.size(), m_fileFP ) == m_data.size();
+	std::vector<char>().swap( m_data );
+	return ok;
 
 }
 
@@ -148,6 +164,7 @@ void XferSave::close()
 	}
 
 	// close the file
+	writeOut();
 	fclose( m_fileFP );
 	m_fileFP = nullptr;
 
@@ -181,6 +198,8 @@ Bool XferSave::openNew( AsciiString identifier )
 
 	// call base class
 	Xfer::open( identifier );
+	m_data.clear();
+	m_data.reserve( MOST_SAVES_FIT );
 	return TRUE;
 
 }
@@ -203,9 +222,17 @@ Bool XferSave::commitAndReplace( AsciiString finalPath )
 
 	}
 
+	const Bool written = writeOut();
 	FILE *fp = m_fileFP;
 	m_fileFP = nullptr;
-	Bool ok = gxCommitAndReplace( fp, m_identifier.str(), finalPath.str() );
+	Bool ok = FALSE;
+	if( written )
+		ok = gxCommitAndReplace( fp, m_identifier.str(), finalPath.str() );
+	else
+	{
+		fclose( fp );
+		remove( m_identifier.str() );
+	}
 
 	// erase the filename
 	m_identifier.clear();
@@ -229,18 +256,10 @@ Int XferSave::beginBlock()
 										 m_identifier.str()) );
 
 	// get the current file position so we can back up here for the next end block call
-	XferFilePos filePos = ftell( m_fileFP );
+	XferFilePos filePos = (XferFilePos)m_data.size();
 
 	// write a placeholder
-	XferBlockSize blockSize = 0;
-	if( fwrite( &blockSize, sizeof( XferBlockSize ), 1, m_fileFP ) != 1 )
-	{
-
-		DEBUG_CRASH(( "XferSave::beginBlock - Error writing block size in '%s'",
-									m_identifier.str() ));
-		return XFER_WRITE_ERROR;
-
-	}
+	m_data.resize( m_data.size() + sizeof( XferBlockSize ) );
 
 	// save this block position on the top of the "stack"
 	XferBlockData *top = newInstance(XferBlockData);
@@ -283,27 +302,15 @@ void XferSave::endBlock()
 	}
 
 	// save our current file position
-	XferFilePos currentFilePos = ftell( m_fileFP );
+	XferFilePos currentFilePos = (XferFilePos)m_data.size();
 
 	// pop the block descriptor off the top of the block stack
 	XferBlockData *top = m_blockStack;
 	m_blockStack = m_blockStack->next;
 
-	// rewind the file to the block position
-	fseek( m_fileFP, top->filePos, SEEK_SET );
-
 	// write the size in bytes between the block position and what is our current file position
 	XferBlockSize blockSize = currentFilePos - top->filePos - sizeof( XferBlockSize );
-	if( fwrite( &blockSize, sizeof( XferBlockSize ), 1, m_fileFP ) != 1 )
-	{
-
-		DEBUG_CRASH(( "Error writing block size to file '%s'", m_identifier.str() ));
-		throw XFER_WRITE_ERROR;
-
-	}
-
-	// place the file pointer back to the current position
-	fseek( m_fileFP, currentFilePos, SEEK_SET );
+	memcpy( &m_data[ top->filePos ], &blockSize, sizeof( XferBlockSize ) );
 
 	// delete the block data as it's all used up now
 	deleteInstance(top);
@@ -322,7 +329,7 @@ void XferSave::skip( Int dataSize )
 
 
 	// skip forward dataSize bytes
-	fseek( m_fileFP, dataSize, SEEK_CUR );
+	m_data.resize( m_data.size() + dataSize );
 
 }
 
@@ -433,13 +440,8 @@ void XferSave::xferImplementation( void *data, Int dataSize )
 	DEBUG_ASSERTCRASH( m_fileFP != nullptr, ("XferSave - file pointer for '%s' is null",
 										 m_identifier.str()) );
 
-	// write data to file
-	if( fwrite( data, dataSize, 1, m_fileFP ) != 1 )
-	{
-
-		DEBUG_CRASH(( "XferSave - Error writing to file '%s'", m_identifier.str() ));
-		throw XFER_WRITE_ERROR;
-
-	}
+	// add it to what is written at the end
+	const char *bytes = (const char *)data;
+	m_data.insert( m_data.end(), bytes, bytes + dataSize );
 
 }

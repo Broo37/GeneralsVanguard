@@ -1,5 +1,5 @@
 // Host test for the favourite maps rules. No engine needed:
-//   cl /std:c++17 /EHsc /nologo /W4 /I GeneralsMD\Code\GameEngine\Include tests\gx\favourite_maps_test.cpp && favourite_maps_test.exe
+//   cl /std:c++17 /EHsc /nologo /W4 /I Core\GameEngine\Include tests\gx\favourite_maps_test.cpp && favourite_maps_test.exe
 // Exit code 0 = all checks passed; each failed check prints its line. "favourite_maps_test.exe show" draws the star.
 
 #include "GameClient/GXFavouriteMaps.h"

@@ -1339,6 +1339,11 @@ static Int populateMapListboxRows( GameWindow *listbox, Bool useSystemMaps, Bool
 	else if (sort == MAPLIST_SORT_NEWEST)
 		std::stable_sort(rows.begin(), rows.end(), mapRowByNewest);
 
+	// GeneralsX: the favourite maps (MapListFilter::first) on top, whatever the order.
+	if (extra != nullptr && extra->first != nullptr)
+		std::stable_partition(rows.begin(), rows.end(), [extra](const MapCache::iterator& row) {
+			return extra->first(row->first, row->second, extra->ctx) != FALSE; });
+
 	for (MapRowList::const_iterator rowIt = rows.begin(); rowIt != rows.end(); ++rowIt)
 	{
 		if (!addMapToMapListbox(lbData, mapDir, (*rowIt)->first, (*rowIt)->second))

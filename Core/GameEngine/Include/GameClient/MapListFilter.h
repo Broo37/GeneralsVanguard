@@ -48,10 +48,11 @@ enum MapListSort
 
 struct MapListFilter
 {
-	MapListFilter() : accept( nullptr ), ctx( nullptr ), sort( MAPLIST_SORT_PLAYERS ), bothKinds( FALSE ) {}
+	MapListFilter() : accept( nullptr ), first( nullptr ), ctx( nullptr ), sort( MAPLIST_SORT_PLAYERS ), bothKinds( FALSE ) {}
 
 	UnicodeString			search;		///< display-name substring, case-insensitive; empty matches everything
 	MapListAcceptFunc	accept;		///< nullptr keeps every map
+	MapListAcceptFunc	first;		///< maps listed ahead of all others, in the same order among themselves; nullptr = none
 	void						 *ctx;
 	MapListSort				sort;
 	AsciiString				prefer;		///< selected when listed, ahead of mapToSelect (the row the player had picked)

@@ -1150,7 +1150,7 @@ void initSinglePlayer()
 	s_blankLayout->getFirstWindow()->winClearStatus(WIN_STATUS_IMAGE);
 }
 
-void displayChallengeWinLoss( const Image *imageGeneral, const UnicodeString strHeader, const UnicodeString strRemarks )
+void displayChallengeWinLoss( const Image *imageGeneral, GxPortraitPlace place, const UnicodeString strHeader, const UnicodeString strRemarks )
 {
 	// format the display for challenge mode win/loss
 	backdrop->winHide(TRUE);
@@ -1162,7 +1162,7 @@ void displayChallengeWinLoss( const Image *imageGeneral, const UnicodeString str
 		parent->winSetEnabledImage(0, TheMappedImageCollection->findImageByName("GeneralsChallengeWinLoss"));
 
 	// display the defeated enemy general
-	challengePortrait->winSetEnabledImage(0, gxPortraitFor( imageGeneral, GX_PORTRAIT_SCORE, challengePortrait, FALSE ));	// GeneralsX: the user's portraits keep their shape
+	challengePortrait->winSetEnabledImage(0, gxPortraitFor( imageGeneral, place, challengePortrait, FALSE ));	// GeneralsX: the user's portraits keep their shape and have a pose for each
 	GadgetStaticTextSetText(challengeWinLossText, strHeader);
 	GadgetStaticTextSetText(challengeRemarks, strRemarks);
 }
@@ -1181,7 +1181,7 @@ void finishSinglePlayerInit()
 			const UnicodeString strGeneralDefeated = TheGameText->fetch(general->getStringDefeated());
 			UnicodeString strHeader;
 			strHeader.format( TheGameText->fetchGameOnly("GUI:ChallengeWinText"), TheGameText->fetch(name).str() ) ;
-			displayChallengeWinLoss(imageGeneralDefeated, strHeader, strGeneralDefeated);
+			displayChallengeWinLoss(imageGeneralDefeated, GX_PORTRAIT_LOST, strHeader, strGeneralDefeated);
 
 			AudioEventRTS event( general->getWinSound() );
 			TheAudio->addAudioEvent( &event );
@@ -1290,7 +1290,7 @@ void finishSinglePlayerInit()
 			const UnicodeString strGeneralVictorious = TheGameText->fetch(general->getStringVictorious());
 			UnicodeString strHeader;
 			strHeader.format( TheGameText->fetchGameOnly("GUI:ChallengeLossText"), TheGameText->fetch(name).str() ) ;
-			displayChallengeWinLoss(imageGeneralVictorious, strHeader, strGeneralVictorious);
+			displayChallengeWinLoss(imageGeneralVictorious, GX_PORTRAIT_WON, strHeader, strGeneralVictorious);
 
 			AudioEventRTS event( general->getLossSound() );
 			TheAudio->addAudioEvent( &event );

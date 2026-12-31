@@ -214,13 +214,15 @@ enum GxPortraitPlace CPP_11(: Int)
 	GX_PORTRAIT_LEFT,				///< the Challenge versus screen, the player's general
 	GX_PORTRAIT_RIGHT,			///< and the other general
 	GX_PORTRAIT_MENU,				///< the Challenge menu
-	GX_PORTRAIT_SCORE,			///< the Challenge win and loss screen
+	GX_PORTRAIT_LOST,				///< the Challenge score screen, a general the player has beaten
+	GX_PORTRAIT_WON,				///< and one who has beaten the player
 	GX_PORTRAIT_PLACES
 };
 /// GeneralsX: is this a portrait from the user's Textures folder (GXHud.ini PlayerPortraitLook)?
 extern Bool gxIsUserPortrait( const Image *image );
 /// GeneralsX: the image to put in the window for a general's portrait. One from the user's folder keeps its shape in any
-/// window (GXPortrait.h); the game's own comes back as it is and fills the window as ever.
+/// window (GXPortrait.h), and shows the general's own pose for a loss or a win if there is a picture of it, also where the mod
+/// has the front picture there; the game's own comes back as it is and fills the window as ever.
 extern const Image *gxPortraitFor( const Image *image, GxPortraitPlace place, GameWindow *win, Bool turned );
 /// GeneralsX: the "VS" between two of the user's portraits (GXPortrait_versus.tga, 512 square), or nullptr: the game's own is
 /// a movie, and a build without a movie player shows nothing there.

@@ -232,6 +232,12 @@ void JetSlowDeathBehavior::beginSlowDeath( const DamageInfo *damageInfo )
 // ------------------------------------------------------------------------------------------------
 // GeneralsX: skidding planes. The rules are in GXPlaneSkid.h; here is what they need of the engine.
 // ------------------------------------------------------------------------------------------------
+static Bool gxSkidOn()
+{
+	static const Bool s_on = gxLooksSetting( "PlaneSkid", 1 ) != 0;
+	return s_on && !TheGameLogic->isInMultiplayerGame();
+}
+
 static Bool gxSkidBlocked( const Coord3D &spot )
 {
 	const PathfindCell *cell = TheAI->pathfinder()->getCell( LAYER_GROUND, &spot );
@@ -255,13 +261,12 @@ static void gxSkidEffect( const char *name, const Object *plane, UnsignedInt fra
 // ------------------------------------------------------------------------------------------------
 Bool JetSlowDeathBehavior::gxStartSkid()
 {
-	static const Bool s_on = gxLooksSetting( "PlaneSkid", 0 ) != 0;
 	Object *us = getObject();
 	PhysicsBehavior *physics = us->getPhysics();
 
 	// a flying bomb has no time on the ground: it goes off where it hits
-	if( !s_on || physics == nullptr || getJetSlowDeathBehaviorModuleData()->m_delayFinalBlowUpFromHitGround == 0
-			|| us->isKindOf( KINDOF_PROJECTILE ) || us->getLayer() != LAYER_GROUND || TheGameLogic->isInMultiplayerGame() )
+	if( !gxSkidOn() || physics == nullptr || getJetSlowDeathBehaviorModuleData()->m_delayFinalBlowUpFromHitGround == 0
+			|| us->isKindOf( KINDOF_PROJECTILE ) || us->getLayer() != LAYER_GROUND )
 		return FALSE;
 
 	const Coord3D velocity = *physics->getVelocity();
@@ -286,7 +291,7 @@ Bool JetSlowDeathBehavior::gxStartSkid()
 	physics->resetDynamicPhysics();		// the wreck takes over the speed of the plane: it has none when it stops
 
 	const UnsignedInt frames = REAL_TO_UNSIGNEDINT( slide.seconds * LOGICFRAMES_PER_SECOND );
-	gxSkidEffect( "TrackDebrisDirtLeft", us, frames, 2.0f );
+	gxSkidEffect( "TrackDebrisDirtLeft", us, frames, 4.0f );
 	gxSkidEffect( "SparksMedium", us, frames * 2 / 3, 1.0f );
 
 	gxLooksLog( "plane skid: %s comes down at %.0f a second, slides %.0f in %.1f s", us->getTemplate()->getName().str(), speed,
@@ -417,7 +422,17 @@ UpdateSleepTime JetSlowDeathBehavior::update()
 			TheAudio->removeAudioEvent( m_deathLoopSound.getPlayingHandle() );
 
 			// do some effects
-			FXList::doFXObj( modData->m_fxHitGround, us );
+			// GeneralsX: a plane on its back had its fire below the ground, because the effect is turned as the plane is
+			if( height <= 0.0f && gxSkidOn() )
+			{
+				Matrix3D level;
+				Coord3D up;
+				up.set( 0.0f, 0.0f, 1.0f );
+				makeAlignToNormalMatrix( us->getOrientation(), *us->getPosition(), up, level );
+				FXList::doFXPos( modData->m_fxHitGround, us->getPosition(), &level );
+			}
+			else
+				FXList::doFXObj( modData->m_fxHitGround, us );
 			ObjectCreationList::create( modData->m_oclHitGround, us, nullptr );
 
 			// we are now on the ground

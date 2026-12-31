@@ -42,6 +42,8 @@
 #include "Common/AsciiString.h"
 #include "Common/UnicodeString.h"
 #include "GameClient/MapListFilter.h"
+#include "GameClient/GXFavouriteMaps.h"
+#include "GameClient/GameWindow.h"
 
 // FORWARD REFERENCES /////////////////////////////////////////////////////////
 class GameWindow;
@@ -160,6 +162,10 @@ public:
 	Int populate( GameWindow *listbox, Bool useSystemMaps, Bool isMultiplayer, const AsciiString &mapToSelect,
 								Bool bothKinds = FALSE );
 
+	/** GeneralsX: favourite maps (GXFavouriteMaps.h, GXHud.ini FavouriteMaps). For a list's own tooltip func: says what a
+		* click on the star does and returns TRUE when the mouse is on one; else FALSE and nothing is said. */
+	static Bool starTooltip( GameWindow *listbox, UnsignedInt mouse );
+
 private:
 
 	enum Source { SOURCE_ANY = 0, SOURCE_VANGUARD, SOURCE_DOWNLOADED, SOURCE_MINE, SOURCE_CATEGORY };
@@ -179,6 +185,19 @@ private:
 	void updateEmptyState( GameWindow *listbox );
 	void keepSelection( void );
 
+	// The star at the right end of each row: drawn and clicked through the list's own draw and input funcs.
+	static Bool isFavouriteRow( const AsciiString &mapPath, const MapMetaData &md, void *ctx );
+	static void starTooltipOnly( GameWindow *listbox, WinInstanceData *instData, UnsignedInt mouse );
+	static void drawWithStars( GameWindow *listbox, WinInstanceData *instData );
+	static WindowMsgHandledType inputWithStars( GameWindow *listbox, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+	std::string favouriteName( const AsciiString &lowerPath ) const;
+	void setUpStars( void );
+	void loadFavourites( void );
+	Bool saveFavourites( void ) const;
+	Int starUnder( Int mouseX, Int mouseY, Bool wholeRow ) const;
+	void toggleFavourite( Int row );
+	void drawStars( void );
+
 	CodeGuiSearchField							 m_search;
 	const char											*m_prefsKey;
 	CodeGuiSearchFieldChangedFunc		 m_onChanged;
@@ -197,5 +216,11 @@ private:
 	MapListSort											 m_sortOrder;
 	GXMapSources										*m_sources;			///< loaded at create()
 	AsciiString											 m_userMapDir;		///< lowercased, as populateMapListbox builds it
+	GXFavouriteMaps::Names					 m_favourites;		///< the starred maps, read at create()
+	std::vector<GXFavouriteMaps::Run> m_starFull;		///< the star's pieces at this list's text size
+	std::vector<GXFavouriteMaps::Run> m_starLine;
+	Int															 m_starSize;			///< 0 = favourite maps are off
+	Bool														 m_opening;				///< until the first populate(): it shows the favourites, not the game's map far below them
+	Int															 m_starDown;			///< the row whose star the button went down on, else -1
 
 };

@@ -73,6 +73,8 @@
 #if RTS_ZEROHOUR
 #include "GameClient/GXPhotoMode.h"
 #include "GameClient/GXSceneSkip.h"
+#include "Common/GXKeptWrecks.h"
+#include "Common/GameState.h"
 #include "Common/SpecialPower.h"
 #include "GameClient/GXPhotoRule.h"
 #include "GameClient/GXEyesRule.h"
@@ -2595,6 +2597,34 @@ static void play(const std::string &line)
 	else if (cmd == "scene")
 		fprintf(stderr, "[STEPS] scene f=%u controls=%d bars=%d skipping=%d frozen=%d\n", TheGameLogic->getFrame(), TheInGameUI->getInputEnabled() ? 1 : 0,
 			TheDisplay->isLetterBoxed() ? 1 : 0, gxSceneSkipOn() ? 1 : 0, TheFramePacer->isTimeFrozen() ? 1 : 0);
+	else if (cmd == "wrecks")		// how many wrecks are there, how many of them stay
+	{
+		Int all = 0, kept = 0;
+		for (Object *o = TheGameLogic->getFirstObject(); o; o = o->getNextObject())
+			if (o->isKindOf(KINDOF_HULK)) { ++all; if (gxWreckIsKept(o)) ++kept; }
+		fprintf(stderr, "[STEPS] wrecks f=%u all=%d stay=%d fps=%.0f\n", TheGameLogic->getFrame(), all, kept, TheDisplay->getAverageFPS());
+	}
+	else if (cmd == "field")		// field Crusader 1000 500 20 40: 20 of the player's, 40 apart, in rows of 10, each destroyed at once
+	{
+		float gap = 40.0f; Int many = 1;
+		sscanf(rest, "%127s %f %f %d %f", s, &a, &b, &many, &gap);
+		const ThingTemplate *t = TheThingFactory->findTemplate(s);
+		if (t == nullptr) { fprintf(stderr, "[STEPS] FAILED: cannot make %s\n", s); return; }
+		for (Int i = 0; i < many; ++i)
+		{
+			Object *o = TheThingFactory->newObject(t, ThePlayerList->getLocalPlayer()->getDefaultTeam());
+			const Coord3D w = onGround(a + gap * (i % 10), b + gap * (i / 10));
+			o->setPosition(&w);
+			o->kill();
+		}
+	}
+	else if (cmd == "save")		// save 00000099: into this run's Save folder
+	{
+		sscanf(rest, "%127s", s);
+		AsciiString file = s; file.concat(".sav");
+		UnicodeString about; about.translate(AsciiString("test"));
+		fprintf(stderr, "[STEPS] saved %d\n", (Int)TheGameState->saveGame(file, about, SAVE_FILE_TYPE_NORMAL));
+	}
 	else if (cmd == "points")		// your general's points and rank
 	{
 		const Player *p = ThePlayerList->getLocalPlayer();

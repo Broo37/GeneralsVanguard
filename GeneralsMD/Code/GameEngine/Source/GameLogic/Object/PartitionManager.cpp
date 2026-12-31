@@ -56,6 +56,7 @@
 #include "Common/GameEngine.h"
 #include "Common/GameState.h"
 #include "Common/GameUtility.h"
+#include "Common/GXFairEyes.h"
 #include "Common/MessageStream.h"
 #include "Common/NameKeyGenerator.h"
 #include "Common/PerfTimer.h"
@@ -6933,6 +6934,43 @@ Bool PartitionFilterRejectBuildings::allow( Object *other )
 Bool PartitionFilterFreeOfFog::allow( Object *other )
 {
 	return other->getShroudedStatus(m_comparisonIndex) == OBJECTSHROUD_CLEAR;
+}
+
+//-----------------------------------------------------------------------------
+//-----------------------------------------------------------------------------
+PartitionFilterGXSeen::PartitionFilterGXSeen( const Object *me ) :
+	m_me( me ),
+	m_playerIndex( me->getControllingPlayer() != nullptr ? me->getControllingPlayer()->getPlayerIndex() : 0 )
+{
+}
+
+Bool PartitionFilterGXSeen::allow( Object *other )
+{
+	const PartitionData *cells = other->friend_getConstPartitionData();
+	const Bool seen = other->isKindOf( KINDOF_ALWAYS_VISIBLE ) || cells == nullptr || cells->isAnyCellClearForPlayer( m_playerIndex );
+	Bool hitMe = FALSE;
+	if (!seen)
+	{
+		const BodyModuleInterface *body = m_me->getBodyModule();
+		const DamageInfo *hit = body != nullptr ? body->getLastDamageInfo() : nullptr;
+		const UnsignedInt *when = body != nullptr ? body->getLastDamageTimestamp() : nullptr;
+		hitMe = hit != nullptr && when != nullptr && hit->in.m_sourceID == other->getID()
+			&& GXFairEyes::remembersHit( *when, TheGameLogic->getFrame(), LOGICFRAMES_PER_SECOND );
+	}
+	const Bool pick = GXFairEyes::mayPick( seen, hitMe );
+	if (!pick)
+	{
+		// one line a minute for the match diary
+		static UnsignedInt s_left = 0, s_minute = 0;
+		const UnsignedInt minute = TheGameLogic->getFrame() / (60 * LOGICFRAMES_PER_SECOND);
+		++s_left;
+		if (minute != s_minute)
+		{
+			s_minute = minute;
+			fprintf( stderr, "[GXFAIR] minute %u: %u targets left alone so far, not seen by that side\n", minute, s_left );
+		}
+	}
+	return pick;
 }
 
 //-----------------------------------------------------------------------------

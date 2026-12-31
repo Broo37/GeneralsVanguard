@@ -13,8 +13,8 @@
 //   Wind=1            trees sway, smoke drifts     WindStrength=50  0 .. 100
 //   BlowingSand=1     sand or snow on the ground   SmokeShadows=1   soft shadows under smoke
 //   CameraShake=1     smooth shake from blasts     CameraShakeStrength=100  0 (none) .. 200
-//   Ragdolls=1        killed infantry fall limp
-// Rain is off unless set: mission copies' names do not tell a desert from a green map. All of them only draw, except BusierEnemyAI, which changes the simulation (AISkirmishPlayer.cpp).
+//   Ragdolls=1        killed infantry fall limp    FairEyes=0       enemy units only pick targets their side sees
+// Rain is off unless set: mission copies' names do not tell a desert from a green map. All of them only draw, except BusierEnemyAI (AISkirmishPlayer.cpp) and FairEyes (Common/GXFairEyes.h), which change the simulation.
 #pragma once
 
 #include "Lib/BaseType.h"

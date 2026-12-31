@@ -1106,6 +1106,26 @@ protected:
 
 //=====================================
 /**
+ * GeneralsX: accept what the unit's own side can see (any part of it), and what hit the unit a moment ago: Common/GXFairEyes.h.
+ * Read only: PartitionFilterFreeOfFog's getShroudedStatus keeps a cache and takes fog pictures, which are the local player's
+ * alone, so a computer player must not ask it.
+ */
+class PartitionFilterGXSeen : public PartitionFilter
+{
+private:
+	const Object *m_me;
+	Int m_playerIndex;
+public:
+	PartitionFilterGXSeen( const Object *me );
+protected:
+	virtual Bool allow( Object *other ) override;
+#if defined(RTS_DEBUG)
+	virtual const char* debugGetName() override { return "PartitionFilterGXSeen"; }
+#endif
+};
+
+//=====================================
+/**
  * Accept repulsor (enemies, or flagged as repulsor).
  */
 class PartitionFilterRepulsor : public PartitionFilter

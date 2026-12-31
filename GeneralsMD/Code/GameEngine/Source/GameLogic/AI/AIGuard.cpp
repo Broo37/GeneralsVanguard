@@ -279,6 +279,7 @@ Bool AIGuardMachine::lookForInnerTarget()
 	PartitionFilterRelationship					f5(owner, PartitionFilterRelationship::ALLOW_NEUTRAL);
 	PartitionFilterPossibleToEnter			f6(owner, CMD_FROM_AI);
 	PartitionFilterPossibleToHijack			f7(owner, CMD_FROM_AI);
+	PartitionFilterGXSeen								fSeen(owner);	// GeneralsX: read only (Common/GXFairEyes.h)
 
 	PartitionFilter *filters[16];
 	Int count = 0;
@@ -350,6 +351,9 @@ Bool AIGuardMachine::lookForInnerTarget()
 		// only consider flying targets
 		filters[count++] = &f4;
 	}
+
+	if (!owner->getTemplate()->isEnterGuard() && AI::gxFairEyes( owner ))
+		filters[count++] = &fSeen;
 
 	if (gxCheapFiltersFirst)
 		filters[count++] = &f2;	// GeneralsX A2-G3: last, see gxCheapFiltersFirst

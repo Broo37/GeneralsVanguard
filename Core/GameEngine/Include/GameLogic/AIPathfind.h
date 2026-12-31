@@ -777,6 +777,11 @@ public:
  * The Pathfinding engine itself.
  */
 // GeneralsX: The pathfind queue's save block, CHUNK_GXPathfindQueue (AIPathfind.cpp; GameState::init).
+/// GeneralsX: does every vehicle of an attacking group look for its own firing spot (GXHud.ini "GroupsAllFire")?
+Bool gxGroupsAllFire( const Object *obj, const Object *victim = nullptr );
+/// GeneralsX: may this vehicle stop there: no friendly vehicle stands there and none is on its way there (Common/GXAllFire.h)?
+Bool gxFiringSpotFree( const Object *obj, const Coord3D *spot );
+
 extern Snapshot *TheGXPathfindQueueState;
 
 class Pathfinder : PathfindServicesInterface, public Snapshot
@@ -856,7 +861,9 @@ public:
 	void createAWallFromMyFootprint( Object *obj ) {internal_classifyObjectFootprint(obj, true);}  // Temporarily treat this object as an obstacle.
 	void removeWallFromMyFootprint( Object *obj ){internal_classifyObjectFootprint(obj, false);}   // Undo createAWallFromMyFootprint.
 
-	Path *getMoveAwayFromPath(Object *obj, Object *otherObj, Path *pathToAvoid, Object *otherObj2, Path *pathToAvoid2);
+	/// GeneralsX: with gxFire the place to step aside to is at least gxLimit away from it (0 = anywhere, as before).
+	Path *getMoveAwayFromPath(Object *obj, Object *otherObj, Path *pathToAvoid, Object *otherObj2, Path *pathToAvoid2,
+		const Coord3D *gxFire = nullptr, Real gxLimit = 0.0f);
 
 	void changeBridgeState( PathfindLayerEnum layer, Bool repaired );
 
@@ -962,7 +969,9 @@ protected:
 																Int iRadius, Bool center,Coord3D *dest) ;
 	Bool checkForPossible(Bool isCrusher, Int fromZone,  Bool center, const LocomotorSet& locomotorSet,
 		Int cellX, Int cellY, PathfindLayerEnum layer, Coord3D *dest, Bool startingInObstacle) ;
-	void getRadiusAndCenter(const Object *obj, Int &iRadius, Bool &center);
+public:
+	void getRadiusAndCenter(const Object *obj, Int &iRadius, Bool &center);	///< GeneralsX: public for gxFiringSpotFree
+protected:
 	void adjustCoordToCell(Int cellX, Int cellY, Bool centerInCell, Coord3D &pos, PathfindLayerEnum layer);
 	Bool checkDestination(const Object *obj, Int cellX, Int cellY, PathfindLayerEnum layer, Int iRadius, Bool centerInCell);
 	Bool checkForMovement(const Object *obj, TCheckMovementInfo &info);

@@ -190,7 +190,7 @@ static void drawQueueStrip()
 {
 	s_queueTray.w = 0;
 	if (s_queueOn < 0)
-		s_queueOn = gxHudSetting( "QueueStrip", 1 ) != 0 ? 1 : 0;
+		s_queueOn = 1;	// always on: the "QueueStrip" switch of GXHud.ini is retired (2026-12-31)
 	Player *local = ThePlayerList != nullptr ? ThePlayerList->getLocalPlayer() : nullptr;
 	const Rect radar = screenRect( barChild( BW_RADAR ) );
 	if (s_queueOn == 0 || local == nullptr || radar.w <= S( 60 ))
@@ -548,7 +548,7 @@ static Bool drawWeapons( const std::vector<GxSwTime> &times, const std::vector<G
 {
 	s_weapons.clear();
 	if (s_weaponsOn < 0)
-		s_weaponsOn = gxHudSetting( "WeaponPictures", 1 ) != 0 ? 1 : 0;
+		s_weaponsOn = 1;	// always on: the "WeaponPictures" switch of GXHud.ini is retired (2026-12-31)
 	GameWindow *bar = barWindow();
 	if (s_weaponsOn == 0 || s_mode != MODE_PLAYER || bar == nullptr)
 		return FALSE;

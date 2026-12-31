@@ -2850,7 +2850,8 @@ StateReturnType AIAttackApproachTargetState::updateInternal()
 			{
 				viewBlocked = TheAI->pathfinder()->isAttackViewBlockedByObstacle(source, *source->getPosition(), victim, *victim->getPosition());
 			}
-			if (!viewBlocked)
+			// GeneralsX: a vehicle that is in range but on a friend's spot drives on to its own (AIUpdateInterface::gxWantsRoom).
+			if (!viewBlocked && !ai->gxWantsRoom( weapon, victim, nullptr ))
 			{
 				return STATE_SUCCESS;
 			}
@@ -2880,13 +2881,30 @@ StateReturnType AIAttackApproachTargetState::updateInternal()
 			{
 				viewBlocked = TheAI->pathfinder()->isAttackViewBlockedByObstacle(source, *source->getPosition(), nullptr, m_goalPosition);
 			}
-			if (!viewBlocked)
+			// GeneralsX: a vehicle that is in range but on a friend's spot drives on to its own (AIUpdateInterface::gxWantsRoom).
+			if (!viewBlocked && !ai->gxWantsRoom( weapon, nullptr, &m_goalPosition ))
 			{
 				return STATE_SUCCESS;
 			}
 		}
 		if (computePath() == false)
 			return STATE_FAILURE;
+		// GeneralsX: a vehicle that had to step aside comes back without its path. That is no reason to forget the order to fire
+		// at this spot (an order to fire at a unit survives it): look for a way again, ten times at most.
+		if (m_waitingForPath && !ai->isWaitingForPath() && ai->getPath() == nullptr && m_gxNewWays < 10
+			&& ai->isDoingGroundMovement() && gxGroupsAllFire( source ))
+		{
+			// No path is also the answer when the vehicle was pushed into range while it waited for one: then it can fire.
+			if (weapon && weapon->isWithinAttackRange( source, &m_goalPosition )
+				&& !TheAI->pathfinder()->isAttackViewBlockedByObstacle( source, *source->getPosition(), nullptr, m_goalPosition ))
+			{
+				m_waitingForPath = false;
+				return STATE_SUCCESS;
+			}
+			++m_gxNewWays;
+			m_waitingForPath = false;
+			return STATE_CONTINUE;
+		}
 		code = AIInternalMoveToState::update();
 	}
 	return code;
@@ -5721,6 +5739,7 @@ StateReturnType AIAttackState::onEnter()
 
 	// create new state machine for attack behavior
 	//CRCDEBUG_LOG(("AIAttackState::onEnter() - constructing state machine for object %d", getMachineOwner()->getID()));
+	ai->gxNewAttack();
 	m_attackMachine = newInstance(AttackStateMachine)(source, this, "AIAttackMachine", m_follow, m_isAttackingObject, m_isForceAttacking  );
 
 #ifdef STATE_MACHINE_DEBUG

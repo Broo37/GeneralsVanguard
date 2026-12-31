@@ -35,20 +35,26 @@
 #include "GameClient/GadgetTextEntry.h"
 #include "GameClient/DisplayString.h"
 #include "GameClient/DisplayStringManager.h"
+#include "Common/AudioEventRTS.h"
+#include "Common/GameAudio.h"
 #include "Common/GlobalData.h"
 #include "Common/UserPreferences.h"
+#include "GameClient/Display.h"
 #include "GameClient/Gadget.h"
 #include "GameClient/GadgetComboBox.h"
 #include "GameClient/GadgetListBox.h"
 #include "GameClient/GadgetStaticText.h"
+#include "GameClient/GXBattlefieldLooks.h"		// gxLooksSetting: GXHud.ini
 #include "GameClient/GXMapSources.h"
 #include "GameClient/GXMatchChat.h"			// gxMatchWideFromUtf8: the catalogue's titles are UTF-8
 #include "GameClient/GXUserDataDir.h"
 #include "GameClient/MapUtil.h"
+#include "GameClient/Mouse.h"
 #include "GameNetwork/NetworkDefs.h"			// MAX_SLOTS: the most players a listed map has
 #include "WWLib/gxproductdir.h"				// GeneralsVanguard or GeneralsX, the launcher's own rule
 
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <set>
@@ -324,13 +330,25 @@ CodeGuiMapFilters::CodeGuiMapFilters( const char *prefsKey )
 		m_wantPlayers( 0 ),
 		m_wantSource( SOURCE_ANY ),
 		m_sortOrder( MAPLIST_SORT_PLAYERS ),
-		m_sources( nullptr )
+		m_sources( nullptr ),
+		m_starSize( 0 ),
+		m_opening( FALSE ),
+		m_starDown( -1 )
 {
 }
 
 //-------------------------------------------------------------------------------------------------
+// The picker whose list shows stars, and that list's own funcs. One picker is open at a time; the funcs outlive reset(),
+// because the list is drawn until the window manager really destroys it.
+static CodeGuiMapFilters *s_starOwner = nullptr;
+static GameWinDrawFunc s_starListDraw = nullptr;
+static GameWinInputFunc s_starListInput = nullptr;
+
+//-------------------------------------------------------------------------------------------------
 CodeGuiMapFilters::~CodeGuiMapFilters()
 {
+	if( s_starOwner == this )
+		s_starOwner = nullptr;
 	delete m_sources;
 }
 
@@ -342,6 +360,12 @@ void CodeGuiMapFilters::reset( void )
 	m_emptyLabel = m_emptyClear = nullptr;
 	m_listbox = nullptr;
 	m_keep.clear();
+	if( s_starOwner == this )
+		s_starOwner = nullptr;
+	m_favourites.clear();
+	m_starSize = 0;
+	m_opening = FALSE;
+	m_starDown = -1;
 	m_quiet = FALSE;
 	delete m_sources;
 	m_sources = nullptr;
@@ -483,6 +507,7 @@ Bool CodeGuiMapFilters::create( GameWindow *listbox, GameWindow *comboTemplate, 
 	if( TheMapCache != nullptr )
 		m_userMapDir.concat( TheMapCache->getMapDir() );
 	m_userMapDir.toLower();
+	setUpStars();
 
 	if( rowH > 0 )
 	{
@@ -920,12 +945,284 @@ Int CodeGuiMapFilters::populate( GameWindow *listbox, Bool useSystemMaps, Bool i
 	MapListFilter filter;
 	filter.search = m_search.getFilter();
 	filter.accept = acceptRow;
+	filter.first = ( m_starSize > 0 && !m_favourites.empty() ) ? isFavouriteRow : nullptr;
 	filter.ctx = this;
 	filter.sort = m_sortOrder;
 	filter.prefer = m_keep;
 	filter.bothKinds = bothKinds;
 	m_keep.clear();
 	const Int selected = populateMapListboxFiltered( listbox, useSystemMaps, isMultiplayer, mapToSelect, filter, TRUE );
+	if( m_opening )
+	{
+		const char *top = GadgetListBoxGetNumEntries( listbox ) > 0 ? (const char *)GadgetListBoxGetItemData( listbox, 0 ) : nullptr;
+		if( top != nullptr && m_favourites.count( favouriteName( top ) ) != 0 )
+			GadgetListBoxSetTopVisibleEntry( listbox, 0 );
+		m_opening = FALSE;
+	}
 	updateEmptyState( listbox );
 	return selected;
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////
+// GeneralsX: favourite maps (GXFavouriteMaps.h)
+///////////////////////////////////////////////////////////////////////////////////////////////////
+
+static const char *const FAVOURITE_MAPS_FILE = "FavouriteMaps.txt";
+static const Int LISTBOX_TEXT_TOP = 4;			///< W3DListBox draws the rows from 4 px below the box's top
+
+//-------------------------------------------------------------------------------------------------
+std::string CodeGuiMapFilters::favouriteName( const AsciiString &lowerPath ) const
+{
+	return GXFavouriteMaps::nameOf( lowerPath.str(), gxMapSourcesFolderOf( lowerPath.str(), m_userMapDir.str() ) );
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool CodeGuiMapFilters::isFavouriteRow( const AsciiString &mapPath, const MapMetaData &md, void *ctx )
+{
+	const CodeGuiMapFilters *self = static_cast<const CodeGuiMapFilters *>( ctx );
+	return self->m_favourites.count( self->favouriteName( mapPath ) ) != 0;
+}
+
+//-------------------------------------------------------------------------------------------------
+void CodeGuiMapFilters::loadFavourites( void )
+{
+	m_favourites.clear();
+	AsciiString path = TheGlobalData->getPath_UserData();
+	path.concat( FAVOURITE_MAPS_FILE );
+	FILE *file = fopen( path.str(), "rb" );
+	if( file == nullptr )
+		return;
+	std::string text;
+	char piece[ 1024 ];
+	for( size_t got = fread( piece, 1, sizeof( piece ), file ); got > 0; got = fread( piece, 1, sizeof( piece ), file ) )
+		text.append( piece, got );
+	fclose( file );
+	m_favourites = GXFavouriteMaps::parse( text );
+}
+
+//-------------------------------------------------------------------------------------------------
+// Written beside the old file and then put in its place, so a full disk never costs the player the list.
+Bool CodeGuiMapFilters::saveFavourites( void ) const
+{
+	AsciiString path = TheGlobalData->getPath_UserData();
+	path.concat( FAVOURITE_MAPS_FILE );
+	AsciiString fresh = path;
+	fresh.concat( ".new" );
+	FILE *file = fopen( fresh.str(), "wb" );
+	if( file == nullptr )
+		return FALSE;
+	const std::string text = GXFavouriteMaps::format( m_favourites );
+	const Bool written = fwrite( text.data(), 1, text.size(), file ) == text.size();
+	const Bool closed = fclose( file ) == 0;
+	std::error_code ec;
+	if( written && closed )
+		std::filesystem::rename( fresh.str(), path.str(), ec );
+	if( written && closed && !ec )
+		return TRUE;
+	remove( fresh.str() );
+	return FALSE;
+}
+
+//-------------------------------------------------------------------------------------------------
+// After every resize of the list: a resize computes the column widths anew.
+void CodeGuiMapFilters::setUpStars( void )
+{
+	ListboxData *list = m_listbox != nullptr ? (ListboxData *)m_listbox->winGetUserData() : nullptr;
+	if( list == nullptr || list->columnWidth == nullptr || list->columns < 1 || m_listbox->winGetFont() == nullptr
+			|| TheDisplay == nullptr || TheMouse == nullptr )
+		return;
+	const Int size = CodeGuiAtLeast( TheWindowManager->winFontHeight( m_listbox->winGetFont() ), 11 );
+	Int &nameWidth = list->columnWidth[ list->columns - 1 ];
+	if( nameWidth < size * 5 )
+		return;
+
+	loadFavourites();
+	m_starSize = size;
+	m_opening = TRUE;
+	m_starDown = -1;
+	m_starFull = GXFavouriteMaps::starRuns( size, 0.0 );
+	m_starLine = GXFavouriteMaps::starRuns( size, size > 22 ? 2.0 : 1.5 );
+	nameWidth -= size + 6;		// a long name wraps before the star
+
+	s_starOwner = this;
+	if( m_listbox->winGetDrawFunc() != drawWithStars )
+	{
+		s_starListDraw = m_listbox->winGetDrawFunc();
+		m_listbox->winSetDrawFunc( drawWithStars );
+	}
+	if( m_listbox->winGetInputFunc() != inputWithStars )
+	{
+		s_starListInput = m_listbox->winGetInputFunc();
+		m_listbox->winSetInputFunc( inputWithStars );
+	}
+	if( m_listbox->winGetTooltipFunc() == nullptr )
+		m_listbox->winSetTooltipFunc( starTooltipOnly );		// Skirmish sets its own, which asks starTooltip first
+}
+
+//-------------------------------------------------------------------------------------------------
+/// The right edge of the rows, on the screen: the slider's strip is not part of them.
+static Int starRowsRight( GameWindow *listbox, const ListboxData *list )
+{
+	Int x = 0, y = 0, w = 0, h = 0;
+	listbox->winGetScreenPosition( &x, &y );
+	listbox->winGetSize( &w, &h );
+	if( list->slider != nullptr )
+	{
+		Int sliderW = 0, sliderH = 0;
+		list->slider->winGetSize( &sliderW, &sliderH );
+		w -= sliderW;
+	}
+	return x + w;
+}
+
+//-------------------------------------------------------------------------------------------------
+/// The row whose star (or, `wholeRow`, any part) is at this spot of the screen, else -1.
+Int CodeGuiMapFilters::starUnder( Int mouseX, Int mouseY, Bool wholeRow ) const
+{
+	if( m_starSize <= 0 || m_listbox == nullptr )
+		return -1;
+	const ListboxData *list = (const ListboxData *)m_listbox->winGetUserData();
+	Int x = 0, y = 0, w = 0, h = 0;
+	m_listbox->winGetScreenPosition( &x, &y );
+	m_listbox->winGetSize( &w, &h );
+	const Int right = starRowsRight( m_listbox, list );
+	if( mouseX < ( wholeRow ? x : right - m_starSize - 8 ) || mouseX >= right || mouseY < y || mouseY >= y + h )
+		return -1;
+	Int row = -1, column = -1;
+	GadgetListBoxGetEntryBasedOnXY( m_listbox, mouseX, mouseY, row, column );
+	return ( row >= 0 && row < list->endPos ) ? row : -1;
+}
+
+//-------------------------------------------------------------------------------------------------
+// The row stays where it is, so the player sees its star turn and can take a wrong click back; the next time the list is
+// filled (opened, searched, sorted) the favourites stand on top.
+void CodeGuiMapFilters::toggleFavourite( Int row )
+{
+	const char *map = (const char *)GadgetListBoxGetItemData( m_listbox, row );
+	if( map == nullptr )
+		return;
+	loadFavourites();		// another game of this player may have written it
+	const std::string name = favouriteName( map );
+	GXFavouriteMaps::toggle( m_favourites, name );
+	const Bool saved = saveFavourites();
+	gxLooksLog( "favourite maps: %s %s%s", m_favourites.count( name ) ? "star on" : "star off", name.c_str(), saved ? "" : " (NOT SAVED)" );
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool CodeGuiMapFilters::starTooltip( GameWindow *listbox, UnsignedInt mouse )
+{
+	const CodeGuiMapFilters *self = s_starOwner;
+	if( self == nullptr || self->m_listbox != listbox )
+		return FALSE;
+	const Int row = self->starUnder( (Short)( mouse & 0xFFFF ), (Short)( mouse >> 16 ), FALSE );
+	const char *map = row >= 0 ? (const char *)GadgetListBoxGetItemData( listbox, row ) : nullptr;
+	if( map == nullptr )
+		return FALSE;
+	TheMouse->setCursorTooltip( UnicodeString( self->m_favourites.count( self->favouriteName( map ) )
+		? L"One of your favourite maps. Click the star to take it off."
+		: L"Click the star to make this a favourite map: favourites come first in the list." ) );
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+void CodeGuiMapFilters::starTooltipOnly( GameWindow *listbox, WinInstanceData *instData, UnsignedInt mouse )
+{
+	if( !starTooltip( listbox, mouse ) )
+		TheMouse->setCursorTooltip( UnicodeString::TheEmptyString );
+}
+
+//-------------------------------------------------------------------------------------------------
+WindowMsgHandledType CodeGuiMapFilters::inputWithStars( GameWindow *listbox, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
+{
+	CodeGuiMapFilters *self = s_starOwner;
+	if( self != nullptr && self->m_listbox == listbox && ( msg == GWM_LEFT_DOWN || msg == GWM_LEFT_UP ) )
+	{
+		const UnsignedInt mouse = (UnsignedInt)mData1;
+		const Int row = self->starUnder( (Short)( mouse & 0xFFFF ), (Short)( mouse >> 16 ), FALSE );
+		if( msg == GWM_LEFT_DOWN )
+		{
+			self->m_starDown = row;
+			if( row >= 0 )
+			{
+				AudioEventRTS click( "GUIComboBoxClick" );
+				if( TheAudio != nullptr )
+					TheAudio->addAudioEvent( &click );
+				return MSG_HANDLED;		// eaten, so that the up comes here too
+			}
+		}
+		else
+		{
+			const Int down = self->m_starDown;
+			self->m_starDown = -1;
+			if( down >= 0 )
+			{
+				if( down == row )
+					self->toggleFavourite( row );
+				return MSG_HANDLED;		// a press that began on a star never picks a map
+			}
+		}
+	}
+	return s_starListInput != nullptr ? s_starListInput( listbox, msg, mData1, mData2 ) : MSG_IGNORED;
+}
+
+//-------------------------------------------------------------------------------------------------
+void CodeGuiMapFilters::drawWithStars( GameWindow *listbox, WinInstanceData *instData )
+{
+	if( s_starListDraw != nullptr )
+		s_starListDraw( listbox, instData );
+	if( s_starOwner != nullptr && s_starOwner->m_listbox == listbox )
+		s_starOwner->drawStars();
+}
+
+//-------------------------------------------------------------------------------------------------
+// A full gold star on every favourite; a faint outline on the row under the mouse and on the picked row.
+void CodeGuiMapFilters::drawStars( void )
+{
+	const ListboxData *list = (const ListboxData *)m_listbox->winGetUserData();
+	if( m_starSize <= 0 || list == nullptr || list->listData == nullptr )
+		return;
+	Int x = 0, y = 0, w = 0, h = 0;
+	m_listbox->winGetScreenPosition( &x, &y );
+	m_listbox->winGetSize( &w, &h );
+	const Int left = starRowsRight( m_listbox, list ) - m_starSize - 4;
+	const Int clipTop = y + 1, clipBottom = y + h - 1;
+
+	const ICoord2D mouse = TheMouse->getMouseStatus()->pos;
+	const Int mouseRow = starUnder( mouse.x, mouse.y, TRUE );
+	const Int mouseStar = starUnder( mouse.x, mouse.y, FALSE );
+
+	const Bool batched = TheDisplay->isBatching();
+	if( !batched )
+		TheDisplay->beginBatch();
+	for( Int row = 0; row < list->endPos; ++row )
+	{
+		const Int rowTop = y + LISTBOX_TEXT_TOP - list->displayPos + ( row > 0 ? list->listData[ row - 1 ].listHeight : 0 );
+		if( rowTop >= clipBottom )
+			break;
+		if( rowTop + list->listData[ row ].height <= clipTop )
+			continue;
+		const char *map = (const char *)GadgetListBoxGetItemData( m_listbox, row );
+		if( map == nullptr )
+			continue;
+		const Bool favourite = m_favourites.count( favouriteName( map ) ) != 0;
+		if( !favourite && row != mouseRow && row != list->selectPos )
+			continue;
+
+		Int red = 255, green = 204, blue = 64, strength = 255;
+		if( !favourite && row != mouseStar )
+		{
+			red = 190; green = 200; blue = 225; strength = 170;
+		}
+		const Int top = rowTop + ( list->listData[ row ].height - m_starSize ) / 2;
+		const std::vector<GXFavouriteMaps::Run> &pieces = favourite ? m_starFull : m_starLine;
+		for( size_t i = 0; i < pieces.size(); ++i )
+		{
+			const GXFavouriteMaps::Run &piece = pieces[ i ];
+			const Int at = top + piece.y;
+			if( at >= clipTop && at < clipBottom )
+				TheDisplay->drawFillRect( left + piece.x, at, piece.w, 1, GameMakeColor( red, green, blue, piece.alpha * strength / 255 ) );
+		}
+	}
+	if( !batched )
+		TheDisplay->endBatch();
 }

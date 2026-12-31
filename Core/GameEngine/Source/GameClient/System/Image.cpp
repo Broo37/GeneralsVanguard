@@ -41,9 +41,12 @@
 #include "GameClient/Image.h"
 #include "Common/NameKeyGenerator.h"
 #include "Common/FileSystem.h"
+#include "GameClient/GameWindow.h"
+#include "GameClient/GXPortrait.h"
 #include "GameClient/GXSpectatorHud.h"
 
 #include <string>
+#include <utility>
 
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
 const FieldParse Image::m_imageFieldParseTable[] =
@@ -407,13 +410,14 @@ std::string gxHudIniText()
 	return text;
 }
 
-/** GeneralsX: other faction logos (GXHud.ini PlayerLogoLook, not 0), other generals' icons (PlayerGeneralLook, not 0) and
-	* other generals' medals (PlayerMedalLook, not 0). A launcher puts them in the user's Textures folder; here the images
+/** GeneralsX: other faction logos (GXHud.ini PlayerLogoLook, not 0), other generals' icons (PlayerGeneralLook, not 0),
+	* medals (PlayerMedalLook, not 0) and portraits (PlayerPortraitLook, not 0). A launcher puts them in the user's Textures folder; here the images
 	* that show them point at those files.
 	* Logos: the big one in the bar's right box, 512 square and stretched over the box, and the crest beside the general's
 	* name, the corner badge and the versus screen, 96 pixels in the middle of a 128 square.
 	* Generals: the lobby's little side icon, also the badge beside the general's name and the score screen's, 96 in 128 too.
 	* Medals: the round buttons of the Generals Challenge menu, three pictures each: plain, under the mouse, picked.
+	* Portraits: 1024 square, the Challenge menu's small one 512; see gxPortraitFor for the windows that show them.
 	* One whose file or whose image is missing stays the game's own. */
 void ImageCollection::gxLogoLook()
 {
@@ -476,6 +480,33 @@ void ImageCollection::gxLogoLook()
 			}
 		fprintf( stderr, "[GXLOOK] generals' medals: %d of 36 from the user's folder\n", changed );
 	}
+	if( set.playerPortraitLook != 0 )
+	{
+		static const struct { const char *image; const char *file; } PORTRAITS[] =
+		{
+			{ "PAAirGen", "airforce" }, { "PALaserGen", "laser" }, { "PASuperwpnGen", "superweapon" }, { "PNTankGen", "tank" },
+			{ "PNInfantryGen", "infantry" }, { "PNNukeGen", "nuke" }, { "PNBossGen", "special" }, { "PUThraxGen", "toxin" },
+			{ "PUDemolGen", "demolition" }, { "PUStealth", "stealth" },
+		};
+		static const struct { const char *image; const char *file; Int side; } POSES[] =
+			{ { "", "", 1024 }, { "_S", "_small", 512 }, { "_L", "_lost", 1024 }, { "_W", "_won", 1024 } };
+		static const GxUserImage ONE_POSE[] =		// two generals of Shockwave Chaos have one picture for everything; gxPortraitFor finds their other poses
+		{
+			{ "PAArmorGen_L", "GXPortrait_armor.tga", 1024, 0 }, { "PAArmorGen_S", "GXPortrait_armor_small.tga", 512, 0 },
+			{ "PUSalvageGen_L", "GXPortrait_salvage.tga", 1024, 0 }, { "PUSalvageGen_S", "GXPortrait_salvage_small.tga", 512, 0 },
+		};
+		Int changed = gxUserImages( ONE_POSE, ARRAY_SIZE( ONE_POSE ) );
+		for( size_t i = 0; i < ARRAY_SIZE( PORTRAITS ); ++i )
+			for( size_t k = 0; k < ARRAY_SIZE( POSES ); ++k )
+			{
+				AsciiString image, file;
+				image.format( "%s%s", PORTRAITS[ i ].image, POSES[ k ].image );
+				file.format( "GXPortrait_%s%s.tga", PORTRAITS[ i ].file, POSES[ k ].file );
+				const GxUserImage one = { image.str(), file.str(), POSES[ k ].side, 0 };
+				changed += gxUserImages( &one, 1 );
+			}
+		fprintf( stderr, "[GXLOOK] generals' portraits: %d of 44 from the user's folder\n", changed );
+	}
 	fflush( stderr );
 }
 
@@ -501,6 +532,84 @@ Int ImageCollection::gxUserImages( const GxUserImage *list, size_t count )
 		++changed;
 	}
 	return changed;
+}
+
+Bool gxIsUserPortrait( const Image *image )
+{
+	return image != nullptr && GXPortrait::isOurs( image->getFilename().str() );
+}
+
+const Image *gxPortraitFor( const Image *image, GxPortraitPlace place, GameWindow *win, Bool turned )
+{
+	const Bool score = place == GX_PORTRAIT_LOST || place == GX_PORTRAIT_WON;
+	const Bool ours = gxIsUserPortrait( image );
+	if( win == nullptr || image == nullptr )
+		return image;
+	if( !ours && !( score && turned && !BitIsSet( image->getStatus(), IMAGE_STATUS_ROTATED_90_CLOCKWISE )
+			&& !BitIsSet( image->getStatus(), IMAGE_STATUS_RAW_TEXTURE ) ) )
+		return image;
+	Int width = 0, height = 0;
+	win->winGetSize( &width, &height );
+	// one image for each place, made once and filled again each time: the window keeps the pointer while it is shown
+	static Image *s_shown[ GX_PORTRAIT_PLACES ] = { nullptr };
+	Image *&shown = s_shown[ place ];
+	if( shown == nullptr )
+		shown = newInstance( Image );
+	const GXPortrait::Part part = GXPortrait::partFor( width, height, turned != FALSE );
+	Region2D uv;
+	uv.lo.x = part.left;
+	uv.lo.y = part.top;
+	uv.hi.x = part.right;
+	uv.hi.y = part.bottom;
+	if( !ours )		// the game's own, the whole picture as ever, turned around
+	{
+		uv = *image->getUV();
+		std::swap( uv.lo.x, uv.hi.x );
+	}
+	ICoord2D size = *image->getImageSize();
+	AsciiString file = image->getFilename();
+	if( ours && score )
+	{
+		char pose[ 64 ];
+		if( GXPortrait::posed( file.str(), place == GX_PORTRAIT_LOST ? "_lost" : "_won", pose, sizeof( pose ) ) )
+		{
+			AsciiString path;
+			path.format( USER_TGA_DIR_PATH, TheGlobalData->getPath_UserData().str() );
+			path.concat( pose );
+			if( TheFileSystem->doesFileExist( path.str() ) )
+				file = pose;
+		}
+	}
+	shown->setFilename( file );
+	shown->setTextureWidth( image->getTextureSize()->x );
+	shown->setTextureHeight( image->getTextureSize()->y );
+	shown->setImageSize( &size );
+	shown->setUV( &uv );
+	return shown;
+}
+
+const Image *gxPortraitVersus()
+{
+	static const char FILE_NAME[] = "GXPortrait_versus.tga";
+	static const Int SIDE = 512;
+	AsciiString path;
+	path.format( USER_TGA_DIR_PATH, TheGlobalData->getPath_UserData().str() );
+	path.concat( FILE_NAME );
+	if( !TheFileSystem->doesFileExist( path.str() ) )
+		return nullptr;
+	static Image *s_image = nullptr;
+	if( s_image == nullptr )
+	{
+		s_image = newInstance( Image );
+		Region2D uv = { { 0.0f, 0.0f }, { 1.0f, 1.0f } };
+		ICoord2D size = { SIDE, SIDE };
+		s_image->setFilename( FILE_NAME );
+		s_image->setTextureWidth( SIDE );
+		s_image->setTextureHeight( SIDE );
+		s_image->setImageSize( &size );
+		s_image->setUV( &uv );
+	}
+	return s_image;
 }
 
 /** An image swapped only while it still holds the definition this collection last gave it. A map's map.ini may redefine any

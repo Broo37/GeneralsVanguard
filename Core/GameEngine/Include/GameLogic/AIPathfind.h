@@ -778,7 +778,7 @@ public:
  */
 // GeneralsX: The pathfind queue's save block, CHUNK_GXPathfindQueue (AIPathfind.cpp; GameState::init).
 /// GeneralsX: does every vehicle of an attacking group look for its own firing spot (GXHud.ini "GroupsAllFire")?
-Bool gxGroupsAllFire( const Object *obj );
+Bool gxGroupsAllFire( const Object *obj, const Object *victim = nullptr );
 /// GeneralsX: may this vehicle stop there: no friendly vehicle stands there and none is on its way there (Common/GXAllFire.h)?
 Bool gxFiringSpotFree( const Object *obj, const Coord3D *spot );
 

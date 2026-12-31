@@ -1855,7 +1855,7 @@ static Int s_gxBuildBarOn = -1;	// GeneralsX: GXHud.ini BuildBar; -1 = not read 
 Bool GXBuildBarOn( void )
 {
 	if (s_gxBuildBarOn < 0)
-		s_gxBuildBarOn = gxHudSetting( "BuildBar", 1 ) != 0 ? 1 : 0;
+		s_gxBuildBarOn = 1;	// always on: the "BuildBar" switch of GXHud.ini is retired (2026-12-31)
 	return s_gxBuildBarOn == 1;
 }
 // GeneralsX @feature The net stats panel, GXNetStatsHud.inl, included at the end of this file.

@@ -84,6 +84,7 @@
 #include "GameClient/GXConstructPercentKey.h"
 #include "GameClient/GXWorldLabelScale.h"
 #include "GameClient/GXBuildClock.h"
+#include "GameClient/GXCaptureBar.h"
 #include "GameClient/GXFactoryPicture.h"
 #include "GameClient/GXFactoryPictureShow.h"
 #include "GameClient/GXImageVariant.h"
@@ -3680,26 +3681,21 @@ Int GXBuildFramesLeft( const Object *obj, Bool *still )
 	return GXBuildClock::framesLeft( obj->getConstructionPercent(), obj->getTemplate()->calcTimeToBuild( owner ) );
 }
 
-static void gxDrawBuildBar( const Object *obj, Int centreX, Int centreY )
+/// A bar round a spot: `edge` round it, `t` in it up to `done` of its width, the time left in the middle
+static void gxDrawClockBar( Int centreX, Int centreY, Real done, Int frames, Bool still, Color edge, const GXBuildClock::Tint &t )
 {
-	Bool still = FALSE;
-	const Int frames = GXBuildFramesLeft( obj, &still );
-	const Real done = GXBuildClock::done( obj->getConstructionPercent() );
 	const GXBuildClock::Bar b = GXBuildClock::bar( centreX, centreY,
 		GXBuildClock::barHeight( TheDisplay->getHeight(), gxWorldLabelScale( gxOverlayIconShrinkRaw() ) ) );
-	const Player *owner = obj->getControllingPlayer();
-	UnsignedByte r = 200, g = 200, bl = 200, a = 255;
-	if( owner != nullptr )
-		GameGetColorComponents( owner->getPlayerColor(), &r, &g, &bl, &a );
+	UnsignedByte r, g, bl, a;
+	GameGetColorComponents( edge, &r, &g, &bl, &a );
 
-	// a dark edge, the owner's colour round it, the trough
+	// a dark edge, the colour round it, the trough
 	TheDisplay->drawFillRect( b.x - 1, b.y - 1, b.w + 2, b.h + 2, GameMakeColor( 0, 0, 0, 190 ) );
 	TheDisplay->drawOpenRect( b.x, b.y, b.w, b.h, 1.0f, GameMakeColor( r, g, bl, 255 ) );
 	TheDisplay->drawFillRect( b.fillX, b.fillY, b.fillW, b.fillH, GameMakeColor( 22, 27, 36, 235 ) );
 	const Int fill = GXFactoryPicture::filled( b.fillW, done );
 	if( fill > 0 )
 	{
-		const GXBuildClock::Tint t = GXBuildClock::tint( done, still );
 		const Int top = b.fillH / 2;
 		TheDisplay->drawFillRect( b.fillX, b.fillY, fill, b.fillH, GameMakeColor( t.r * 3 / 4, t.g * 3 / 4, t.b * 3 / 4, 255 ) );
 		TheDisplay->drawFillRect( b.fillX, b.fillY, fill, top, GameMakeColor( t.r, t.g, t.b, 255 ) );
@@ -3739,6 +3735,43 @@ static void gxDrawBuildBar( const Object *obj, Int centreX, Int centreY )
 			glyph->draw( x, y, GameMakeColor( 255, 255, 255, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
 			x += glyph->getWidth();
 		}
+}
+
+static void gxDrawBuildBar( const Object *obj, Int centreX, Int centreY )
+{
+	Bool still = FALSE;
+	const Int frames = GXBuildFramesLeft( obj, &still );
+	const Real done = GXBuildClock::done( obj->getConstructionPercent() );
+	const Player *owner = obj->getControllingPlayer();
+	gxDrawClockBar( centreX, centreY, done, frames, still, owner != nullptr ? owner->getPlayerColor() : GameMakeColor( 200, 200, 200, 255 ),
+		GXBuildClock::tint( done, still ) );
+}
+
+// ------------------------------------------------------------------------------------------------
+// GeneralsX: THE CLOCK ON A BUILDING THAT IS BEING CAPTURED (GameClient/GXCaptureBar.h): the same bar, filled with the
+// capturer's colour. Somebody else's hand on your building: its edge blinks red.
+// ------------------------------------------------------------------------------------------------
+GXCaptureBar::Board &gxCaptureBoard()
+{
+	static GXCaptureBar::Board s_board = {};
+	return s_board;
+}
+
+static void gxDrawCaptureBar( const Object *obj, Int centreX, Int centreY )
+{
+	const GXCaptureBar::Note *note = GXCaptureBar::find( gxCaptureBoard(), obj->getID(), TheGameLogic->getFrame() );
+	const Object *by = note != nullptr ? TheGameLogic->findObjectByID( (ObjectID)note->by ) : nullptr;
+	const Player *capturer = by != nullptr ? by->getControllingPlayer() : nullptr;
+	if( capturer == nullptr || !GXCaptureBar::shows( gxCaptureBarOn(), by->isLocallyControlled(), obj->isLocallyControlled() ) )
+		return;
+	UnsignedByte r, g, b, a;
+	GameGetColorComponents( capturer->getPlayerColor(), &r, &g, &b, &a );
+	// a dark house colour still has to be seen in the trough, and white figures on a bright one
+	const GXBuildClock::Tint t = { 40 + r * 3 / 5, 40 + g * 3 / 5, 40 + b * 3 / 5 };
+	Color edge = GameMakeColor( r, g, b, 255 );
+	if( !by->isLocallyControlled() && ( timeGetTime() / 300 ) % 2 == 0 )
+		edge = GameMakeColor( 255, 60, 40, 255 );
+	gxDrawClockBar( centreX, centreY, GXCaptureBar::done( *note ), (Int)note->left, FALSE, edge, t );
 }
 
 static void gxDrawFactoryPicture( Int centreX, Int footY, Int pictureH, const Image *picture, Real done, const char *text, Color house )
@@ -3880,6 +3913,16 @@ void Drawable::drawIconUI()
 		drawHealing( healthBarRegion );//call so dead things can kill their healing icons
 		drawBombed( healthBarRegion );
 		gxDrawFactoryPictures( obj, healthBarRegion );
+		if( GXCaptureBar::find( gxCaptureBoard(), obj->getID(), TheGameLogic->getFrame() ) != nullptr )
+		{
+			Coord3D middle;
+			getDrawableGeometryInfo().getCenterPosition( *getPosition(), middle );
+			middle.add( getInterpolationOffset() );
+			ICoord2D at;
+			TheTacticalView->worldToScreen( &middle, &at );
+			if( at.x >= 1 )
+				gxDrawCaptureBar( obj, at.x, at.y );
+		}
 
 
 		//Disabled for multiplay!

@@ -42,6 +42,7 @@
 #include "Common/Xfer.h"
 
 #include "GameClient/Drawable.h"
+#include "GameClient/GXCaptureBar.h"
 #include "GameClient/FXList.h"
 #include "GameClient/Eva.h"
 #include "GameClient/InGameUI.h"
@@ -1218,6 +1219,9 @@ Bool SpecialAbilityUpdate::continuePreparation()
         //It's been captured by a colleague, so cancel!
         return false;
       }
+
+      // GeneralsX @feature the bar on the building (GameClient/GXCaptureBar.h); display only
+      GXCaptureBar::tell( gxCaptureBoard(), m_targetID, getObject()->getID(), m_prepFrames, data->m_preparationFrames, TheGameLogic->getFrame() );
 
       if (data->m_doCaptureFX)
       {

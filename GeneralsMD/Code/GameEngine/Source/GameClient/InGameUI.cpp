@@ -137,6 +137,7 @@
 #include "GameClient/GXAimCircle.h"	// the moving circle while a guard spot, a power or an area weapon is aimed
 #include "GameClient/GXObjectives.h"		// the objective list: a mission's captions, kept
 #include "GameClient/GXPhotoMode.h"			// photo mode: the free camera without the interface
+#include "GameClient/GXCaptureBar.h"
 #include "GameClient/GXSceneSkip.h"			// Space skips a mission's scene
 #include "GameClient/GXHostCamera.h"
 #include "Common/GameEngine.h"
@@ -1852,6 +1853,14 @@ Bool GXFactoryPicturesOn( void )
 	}
 	return s_gxFactoryPicturesOn == 1;
 }
+static Int s_gxCaptureBarOn = -1;	// GeneralsX: GXHud.ini CaptureBar; -1 = not read yet for this match
+bool gxCaptureBarOn()
+{
+	if (s_gxCaptureBarOn < 0)
+		s_gxCaptureBarOn = gxHudSetting( "CaptureBar", 1 ) != 0 ? 1 : 0;
+	return s_gxCaptureBarOn == 1;
+}
+
 static Int s_gxBuildBarOn = -1;	// GeneralsX: GXHud.ini BuildBar; -1 = not read yet for this match
 Bool GXBuildBarOn( void )
 {
@@ -3539,6 +3548,8 @@ void InGameUI::reset()
 	s_gxSwSettingsRead = FALSE;	// GeneralsX: the next match reads the timer setting again
 	s_gxFactoryPicturesOn = -1;
 	s_gxBuildBarOn = -1;
+	s_gxCaptureBarOn = -1;
+	GXCaptureBar::clear( gxCaptureBoard() );
 	s_gxAimCirclesOn = -1;	// and the aim circles' switch, with nothing left on the ground
 	GXAimCircle::clear( GXAimCircle::state() );
 	gxNetStatsFreeStrings();	// GeneralsX: and the net stats panel's; its settings are read again for the next match

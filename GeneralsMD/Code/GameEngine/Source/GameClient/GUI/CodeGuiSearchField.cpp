@@ -332,6 +332,7 @@ CodeGuiMapFilters::CodeGuiMapFilters( const char *prefsKey )
 		m_sortOrder( MAPLIST_SORT_PLAYERS ),
 		m_sources( nullptr ),
 		m_starSize( 0 ),
+		m_opening( FALSE ),
 		m_starDown( -1 )
 {
 }
@@ -363,6 +364,7 @@ void CodeGuiMapFilters::reset( void )
 		s_starOwner = nullptr;
 	m_favourites.clear();
 	m_starSize = 0;
+	m_opening = FALSE;
 	m_starDown = -1;
 	m_quiet = FALSE;
 	delete m_sources;
@@ -950,6 +952,13 @@ Int CodeGuiMapFilters::populate( GameWindow *listbox, Bool useSystemMaps, Bool i
 	filter.bothKinds = bothKinds;
 	m_keep.clear();
 	const Int selected = populateMapListboxFiltered( listbox, useSystemMaps, isMultiplayer, mapToSelect, filter, TRUE );
+	if( m_opening )
+	{
+		const char *top = GadgetListBoxGetNumEntries( listbox ) > 0 ? (const char *)GadgetListBoxGetItemData( listbox, 0 ) : nullptr;
+		if( top != nullptr && m_favourites.count( favouriteName( top ) ) != 0 )
+			GadgetListBoxSetTopVisibleEntry( listbox, 0 );
+		m_opening = FALSE;
+	}
 	updateEmptyState( listbox );
 	return selected;
 }
@@ -1030,6 +1039,7 @@ void CodeGuiMapFilters::setUpStars( void )
 
 	loadFavourites();
 	m_starSize = size;
+	m_opening = TRUE;
 	m_starDown = -1;
 	m_starFull = GXFavouriteMaps::starRuns( size, 0.0 );
 	m_starLine = GXFavouriteMaps::starRuns( size, size > 22 ? 2.0 : 1.5 );

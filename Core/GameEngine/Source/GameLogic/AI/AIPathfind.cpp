@@ -12290,7 +12290,7 @@ if (g_UT_startTiming) return false;
  * Uses A* algorithm.
  */
 Path *Pathfinder::getMoveAwayFromPath(Object* obj, Object *otherObj,
-											Path *pathToAvoid, Object *otherObj2, Path *pathToAvoid2)
+											Path *pathToAvoid, Object *otherObj2, Path *pathToAvoid2, const Coord3D *gxFire, Real gxLimit)
 {
 	if (!m_isMapReady)
 		return nullptr; // Should always be ok.
@@ -12434,6 +12434,9 @@ Path *Pathfinder::getMoveAwayFromPath(Object* obj, Object *otherObj,
 				overlap = true;
 			}
 		}
+		// GeneralsX: a vehicle that fires does not step aside into the group's own fire (Common/GXAllFire.h).
+		if (gxFire && sqr( cellCenter.x - gxFire->x ) + sqr( cellCenter.y - gxFire->y ) < sqr( gxLimit ))
+			overlap = true;
 		///@todo - Adjust cost intersecting path - closer to front is more expensive. jba.
 		if (!overlap && checkDestination(obj, parentCell->getXIndex(), parentCell->getYIndex(),
 				parentCell->getLayer(), radius, centerInCell)) {
@@ -13196,8 +13199,8 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 			{
 				Coord3D pos;
 				adjustCoordToCell( end->getXIndex(), end->getYIndex(), centerInCell, pos, end->getLayer() );
-				if (!GXAllFire::inTheFire( pos.x - gxTarget.x, pos.y - gxTarget.y, gxFromX, gxFromY, gxLimit ))
-					break;
+				if (!GXAllFire::inTheFire( pos.x - gxTarget.x, pos.y - gxTarget.y, gxFromX, gxFromY, gxLimit ) && gxHasRoom( gxTaken, gxCells, &pos ))
+					break;	// and not on a place that a friend is still driving to
 			}
 		}
 		Path *path = buildActualPath( obj, locomotorSet.getValidSurfaces(), obj->getPosition(), end, centerInCell, false);

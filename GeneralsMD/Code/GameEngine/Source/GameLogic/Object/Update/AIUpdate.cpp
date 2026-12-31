@@ -2274,6 +2274,22 @@ Bool AIUpdateInterface::gxWantsRoom( const Weapon *weapon, const Object *victim,
 		< sqr( GXAllFire::NEAREST * weapon->getAttackDistance( obj, victim, victimPos ) - 0.5f * PATHFIND_CELL_SIZE_F );
 }
 
+/// GeneralsX: how near to its target (that goes in `fire`) may this vehicle step aside for a friend? 0 = anywhere.
+Real AIUpdateInterface::gxStepAsideLimit( Coord3D *fire ) const
+{
+	const Object *obj = getObject();
+	const Weapon *weapon = obj->getCurrentWeapon();
+	if (weapon == nullptr || weapon->isContactWeapon() || !isDoingGroundMovement() || !isAttacking() || !gxGroupsAllFire( obj ))
+		return 0.0f;
+	const Object *victim = getCurrentVictim();
+	const Coord3D *to = victim ? victim->getPosition() : getCurrentVictimPos();
+	if (to == nullptr || (victim && victim->getAI() && victim->getAI()->isMoving()))
+		return 0.0f;
+	*fire = *to;
+	const Real x = to->x - obj->getPosition()->x, y = to->y - obj->getPosition()->y;
+	return GXAllFire::nearest( sqrtf( x * x + y * y ), weapon->getAttackDistance( obj, victim, to ), m_gxFromOutside );
+}
+
 void AIUpdateInterface::gxSlipThroughFriends()
 {
 	fprintf( stderr, "[AFD] f %u id %d SLIPS at %.0f %.0f\n", TheGameLogic->getFrame(), (Int)getObject()->getID(), getObject()->getPosition()->x, getObject()->getPosition()->y );
@@ -3840,7 +3856,14 @@ void AIUpdateInterface::privateMoveAwayFromUnit( Object *unit, CommandSourceType
 		unitPath = unit->getAI()->getPath();
 	}
 	if (unitPath == nullptr) return;
-	Path *newPath = TheAI->pathfinder()->getMoveAwayFromPath(getObject(), unit, unitPath, obj2, path2);
+	Path *newPath = nullptr;
+	// GeneralsX: one that attacks steps aside, but not into the group's own fire; only when there is no other place, anywhere.
+	Coord3D gxFire;
+	const Real gxLimit = gxStepAsideLimit( &gxFire );
+	if (gxLimit > 0.0f)
+		newPath = TheAI->pathfinder()->getMoveAwayFromPath(getObject(), unit, unitPath, obj2, path2, &gxFire, gxLimit);
+	if (newPath == nullptr)
+		newPath = TheAI->pathfinder()->getMoveAwayFromPath(getObject(), unit, unitPath, obj2, path2);
 	if (newPath==nullptr && !canPathThroughUnits())	{
 		setCanPathThroughUnits(TRUE);
 		newPath = TheAI->pathfinder()->getMoveAwayFromPath(getObject(), unit, unitPath, obj2, path2);

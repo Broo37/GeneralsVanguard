@@ -2623,7 +2623,7 @@ static void play(const std::string &line)
 		sscanf(rest, "%127s", s);
 		AsciiString file = s; file.concat(".sav");
 		UnicodeString about; about.translate(AsciiString("test"));
-		fprintf(stderr, "[STEPS] saved %d\n", (Int)TheGameState->saveGame(file, about, SAVE_FILE_TYPE_NORMAL));
+		TheGameState->saveGame(file, about, SAVE_FILE_TYPE_NORMAL); fprintf(stderr, "[STEPS] saved %s\n", file.str());
 	}
 	else if (cmd == "points")		// your general's points and rank
 	{

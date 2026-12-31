@@ -22,6 +22,9 @@
 #include "GameClient/GameWindow.h"	// GameWinMsgBoxFunc
 
 void presentSaveResult( const SaveResult &result );
+// The build's name at the end of a save just written, which presentSaveResult() adds by itself. Whoever calls saveGame()
+// without it must call this: a save that does not say which build made it is refused on load. FALSE = it could not be added.
+Bool appendBuildTrailer( const AsciiString &filename );
 void presentLoadResult( SaveCode result, const AsciiString &filename );
 
 // Call before ANY load route tears anything down. TRUE means the caller must stop now: the save was

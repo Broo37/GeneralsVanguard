@@ -102,7 +102,7 @@ static AsciiString shortIdentity( const AsciiString &id )
 
 // Returns whether the trailer is on disk: a save without one is now refused on load
 // (it reads as a retail save), so a failed append must not be reported as "saved".
-static Bool appendBuildTrailer( const AsciiString &filename )
+Bool appendBuildTrailer( const AsciiString &filename )
 {
 	const AsciiString path = TheGameState->getFilePathInSaveDirectory( filename );
 	const AsciiString id = thisBuildIdentity();

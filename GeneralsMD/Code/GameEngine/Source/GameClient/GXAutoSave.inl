@@ -4,6 +4,7 @@
 
 #include "Common/GameState.h"
 #include "GameClient/CampaignManager.h"
+#include "GameClient/SaveLoadFeedback.h"
 
 #include <sys/types.h>
 #include <sys/stat.h>
@@ -80,9 +81,10 @@ static void save()
 
 	const UnsignedInt from = timeGetTime();
 	const SaveResult result = TheGameState->saveGame( file, words, SAVE_FILE_TYPE_NORMAL );
+	const Bool ok = result.saveCode == SC_OK && appendBuildTrailer( file );		// without it the save is refused on load
 	fprintf( stderr, "[GXAUTOSAVE] %s f=%u code=%d in %u ms\n", file.str(), frame, (Int)result.saveCode, (UnsignedInt)timeGetTime() - from );
 
-	if (result.saveCode == SC_OK)
+	if (ok)
 		words.format( L"Auto-save %ls", clock.str() );
 	else
 		words = L"The auto-save failed. Is the disk full?";

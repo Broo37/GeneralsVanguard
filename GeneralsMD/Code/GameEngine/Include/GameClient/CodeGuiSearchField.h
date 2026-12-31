@@ -162,7 +162,7 @@ public:
 	Int populate( GameWindow *listbox, Bool useSystemMaps, Bool isMultiplayer, const AsciiString &mapToSelect,
 								Bool bothKinds = FALSE );
 
-	/** GeneralsX: favourite maps (GXFavouriteMaps.h, GXHud.ini FavouriteMaps). For a list's own tooltip func: says what a
+	/** GeneralsX: favourite maps (GXFavouriteMaps.h). For a list's own tooltip func: says what a
 		* click on the star does and returns TRUE when the mouse is on one; else FALSE and nothing is said. */
 	static Bool starTooltip( GameWindow *listbox, UnsignedInt mouse );
 
@@ -219,7 +219,7 @@ private:
 	GXFavouriteMaps::Names					 m_favourites;		///< the starred maps, read at create()
 	std::vector<GXFavouriteMaps::Run> m_starFull;		///< the star's pieces at this list's text size
 	std::vector<GXFavouriteMaps::Run> m_starLine;
-	Int															 m_starSize;			///< 0 = favourite maps are off
+	Int															 m_starSize;			///< 0 = this list shows no stars
 	Bool														 m_opening;				///< until the first populate(): it shows the favourites, not the game's map far below them
 	Int															 m_starDown;			///< the row whose star the button went down on, else -1
 

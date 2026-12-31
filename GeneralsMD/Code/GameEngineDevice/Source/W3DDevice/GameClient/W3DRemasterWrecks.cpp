@@ -54,7 +54,21 @@ struct Wreck
 };
 
 std::vector<Wreck> s_wrecks;
-std::vector<DrawableID> s_cold;	// GeneralsX: burnt out and staying (GXKeptWrecks.h), sorted: black, no embers, no smoke
+// GeneralsX: burnt out and staying (GXKeptWrecks.h), sorted by id: no embers, no smoke, black that turns to ash grey
+struct Cold
+{
+	DrawableID id;
+	UnsignedInt since;	// the frame it burnt out; 0 = long ago (from a save)
+	bool operator<(const Cold& other) const { return id < other.id; }
+};
+std::vector<Cold> s_cold, s_coldBefore;
+
+const Cold* findCold(const std::vector<Cold>& list, DrawableID id)
+{
+	const Cold key = { id, 0 };
+	const std::vector<Cold>::const_iterator it = std::lower_bound(list.begin(), list.end(), key);
+	return it != list.end() && it->id == id ? &*it : nullptr;
+}
 UnsignedInt s_scanFrame = 0xFFFFFFFFu;
 int s_on = -1;
 bool s_logAll = false;
@@ -338,9 +352,11 @@ Bool W3DRemasterWrecks_LightFor(const Drawable* drawable, float mul[3], float ad
 	if (s_on <= 0 || drawable == nullptr)
 		return FALSE;
 	const DrawableID id = drawable->getID();
-	if (std::binary_search(s_cold.begin(), s_cold.end(), id))
+	if (const Cold* cold = findCold(s_cold, id))
 	{
-		W3DRemasterWrecks_Light(1.0f, kStrength, mul, add);
+		const float seconds = cold->since == 0 || s_scanFrame < cold->since ? W3DRemasterWrecks_CoolSeconds
+			: (float)(s_scanFrame - cold->since) / (float)LOGICFRAMES_PER_SECOND;
+		W3DRemasterWrecks_ColdLight(seconds, kStrength, mul, add);
 		return TRUE;
 	}
 	for (const Wreck& w : s_wrecks)
@@ -374,6 +390,7 @@ void W3DRemasterWrecks_Update()
 
 	for (Wreck& w : s_wrecks)
 		w.seen = false;
+	s_coldBefore.swap(s_cold);
 	s_cold.clear();
 
 	// read-only scan of the client's drawables for wrecks (a flag test per drawable)
@@ -384,15 +401,17 @@ void W3DRemasterWrecks_Update()
 		const Object* obj = d->getObject();
 		if (obj == nullptr)
 			continue;
-		if (gxWreckIsKept(obj))
-		{
-			s_cold.push_back(d->getID());	// no longer watched: the list is for wrecks that change
-			continue;
-		}
 		Wreck* w = nullptr;
 		for (Wreck& k : s_wrecks)
 			if (k.id == d->getID() && k.goneFrame == 0)
 				w = &k;
+		const Cold* before = findCold(s_coldBefore, d->getID());
+		if (before != nullptr || gxWreckIsKept(obj))	// one that sinks in the end stays cold: it must not burn again
+		{
+			const Cold cold = { d->getID(), before != nullptr ? before->since : w != nullptr ? frame : 0 };
+			s_cold.push_back(cold);	// no longer watched: the list is for wrecks that change
+			continue;
+		}
 		if (w == nullptr)
 		{
 			if ((int)s_wrecks.size() >= MAX_WRECKS)
@@ -465,6 +484,7 @@ void W3DRemasterWrecks_Reset()
 	// particle systems: the particle manager resets itself with the map; just forget the ids
 	s_wrecks.clear();
 	s_cold.clear();
+	s_coldBefore.clear();
 	s_fxCount = 0;
 	s_scanFrame = 0xFFFFFFFFu;
 }

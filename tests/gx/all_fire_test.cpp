@@ -21,18 +21,25 @@ int main()
 	CHECK( !apart( 30, 0, 5, 5 ) );		// bigger ones need more
 	CHECK( apart( 50, 0, 5, 5 ) );
 
-	// range 160, coming from the west
-	CHECK( !inTheFire( -160, 0, -400, 0, 160 ) );
-	CHECK( !inTheFire( -129, 0, -400, 0, 160 ) );
-	CHECK( inTheFire( -127, 0, -400, 0, 160 ) );
-	CHECK( inTheFire( -106, 0, -400, 0, 150 ) );		// where a friend's fuel-air rockets destroyed a tank
-	CHECK( inTheFire( 0, 0, -400, 0, 160 ) );
-	CHECK( !inTheFire( 0, 150, -400, 0, 160 ) );		// to the side
-	CHECK( !inTheFire( 0, -150, -400, 0, 160 ) );
-	CHECK( inTheFire( 150, 0, -400, 0, 160 ) );		// behind it
-	CHECK( inTheFire( 100, 110, -400, 0, 160 ) );
-	// one that is already near may go anywhere
-	CHECK( !inTheFire( 30, 0, -100, 0, 160 ) );
+	// range 160, coming from the west: the limit is 128
+	const float limit = nearest( 400, 160, false );
+	CHECK( limit > 127.9f && limit < 128.1f );
+	CHECK( !inTheFire( -160, 0, -400, 0, limit ) );
+	CHECK( !inTheFire( -129, 0, -400, 0, limit ) );
+	CHECK( inTheFire( -127, 0, -400, 0, limit ) );
+	CHECK( inTheFire( 0, 0, -400, 0, limit ) );
+	CHECK( !inTheFire( 0, 150, -400, 0, limit ) );		// to the side
+	CHECK( !inTheFire( 0, -150, -400, 0, limit ) );
+	CHECK( inTheFire( 150, 0, -400, 0, limit ) );		// behind it
+	CHECK( inTheFire( 100, 110, -400, 0, limit ) );
+	CHECK( inTheFire( -106, 0, -400, 0, nearest( 400, 150, false ) ) );		// where a friend's fuel-air rockets destroyed a tank
+
+	// one that got its order nearer than that may go anywhere; one that was pushed in may not
+	CHECK( nearest( 100, 160, false ) == 0.0f );
+	CHECK( !inTheFire( 30, 0, -100, 0, nearest( 100, 160, false ) ) );
+	CHECK( nearest( 100, 160, true ) == limit );
+	CHECK( inTheFire( -90, 0, -100, 0, nearest( 100, 160, true ) ) );
+	CHECK( !inTheFire( -140, 0, -100, 0, nearest( 100, 160, true ) ) );
 
 	printf( s_failed ? "%d checks failed\n" : "all checks passed\n", s_failed );
 	return s_failed ? 1 : 0;

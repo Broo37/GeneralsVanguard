@@ -31,16 +31,22 @@ inline bool apart( float dx, float dy, int cellsA, int cellsB )
 	return dx * dx + dy * dy >= room * room;
 }
 
-/// Is a place kept out of, for a vehicle that comes from (fromX, fromY)? All from the target; range is how far it can fire.
-/// A vehicle that already stands nearer than that is not held to it.
-inline bool inTheFire( float x, float y, float fromX, float fromY, float range )
+/// How near to the target may a vehicle go that stands `from` away and can fire `range` far? 0 = anywhere. One that already
+/// stood nearer when it got its order is not held to it; `held` = it came from further away (it was pushed in, or got stuck there).
+inline float nearest( float from, float range, bool held )
 {
-	const float nearest = NEAREST * range;
-	const float from = sqrtf( fromX * fromX + fromY * fromY );
-	if (from <= nearest)
+	const float limit = NEAREST * range;
+	return held || from > limit ? limit : 0.0f;
+}
+
+/// Is a place kept out of, for a vehicle that comes from (fromX, fromY)? All from the target; limit is what nearest() said.
+inline bool inTheFire( float x, float y, float fromX, float fromY, float limit )
+{
+	if (limit <= 0.0f)
 		return false;
+	const float from = sqrtf( fromX * fromX + fromY * fromY );
 	const float away = sqrtf( x * x + y * y );
-	return away < nearest || x * fromX + y * fromY < BEHIND * away * from;
+	return away < limit || x * fromX + y * fromY < BEHIND * away * from;
 }
 
 }	// namespace GXAllFire

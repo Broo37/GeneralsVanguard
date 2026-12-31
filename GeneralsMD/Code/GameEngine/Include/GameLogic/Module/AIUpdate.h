@@ -35,6 +35,7 @@
 #include "GameLogic/LocomotorSet.h"
 
 class AIGroup;
+class Weapon;
 class AIStateMachine;
 class AttackPriorityInfo;
 class DamageInfo;
@@ -629,7 +630,9 @@ public:
 
 	void setIgnoreCollisionTime(Int frames) { m_ignoreCollisionsUntil = TheGameLogic->getFrame() + frames; }
 	Bool gxStuckTooLong();													///< GeneralsX: see computeAttackPath
-	Bool gxWantsRoom();															///< GeneralsX: see computeAttackPath
+	void gxNewAttack();															///< GeneralsX: see computeAttackPath
+	Bool gxKeepsOut( const Object *victim ) const;	///< GeneralsX: see computeAttackPath
+	Bool gxWantsRoom( const Weapon *weapon, const Object *victim, const Coord3D *victimPos );	///< GeneralsX: see computeAttackPath
 	void gxSlipThroughFriends();										///< GeneralsX: see computeAttackPath
 
 	void setQueueForPathTime(Int frames);
@@ -795,6 +798,7 @@ private:
 	UnsignedInt		m_gxStuckLast;									///< GeneralsX: frame it was last found stuck, anywhere (not saved)
 	Int						m_gxStuckTimes;									///< GeneralsX: times in a row it was found stuck, anywhere (not saved)
 	Int						m_gxCrowdedTimes;								///< GeneralsX: times in a row it looked for room while in range (not saved)
+	Bool					m_gxFromOutside;								///< GeneralsX: in this attack it was out of the group's own fire (not saved)
 	UnsignedInt	m_gxRotBlockedLast;					///< GeneralsX: last frame of that run (gxRotationStalled)
 	Real				m_gxRotMinTurnRate;				///< GeneralsX: the slowest turn rate this unit had on any frame of that run (rads/frame)
 	Real				m_curMaxBlockedSpeed;				///< Max speed we can have and not run into blocking things.

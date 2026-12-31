@@ -2851,7 +2851,7 @@ StateReturnType AIAttackApproachTargetState::updateInternal()
 				viewBlocked = TheAI->pathfinder()->isAttackViewBlockedByObstacle(source, *source->getPosition(), victim, *victim->getPosition());
 			}
 			// GeneralsX: a vehicle that is in range but on a friend's spot drives on to its own (AIUpdateInterface::gxWantsRoom).
-			if (!viewBlocked && !ai->gxWantsRoom())
+			if (!viewBlocked && !ai->gxWantsRoom( weapon, victim, nullptr ))
 			{
 				return STATE_SUCCESS;
 			}
@@ -2882,7 +2882,7 @@ StateReturnType AIAttackApproachTargetState::updateInternal()
 				viewBlocked = TheAI->pathfinder()->isAttackViewBlockedByObstacle(source, *source->getPosition(), nullptr, m_goalPosition);
 			}
 			// GeneralsX: a vehicle that is in range but on a friend's spot drives on to its own (AIUpdateInterface::gxWantsRoom).
-			if (!viewBlocked && !ai->gxWantsRoom())
+			if (!viewBlocked && !ai->gxWantsRoom( weapon, nullptr, &m_goalPosition ))
 			{
 				return STATE_SUCCESS;
 			}
@@ -5744,6 +5744,7 @@ StateReturnType AIAttackState::onEnter()
 
 	// create new state machine for attack behavior
 	//CRCDEBUG_LOG(("AIAttackState::onEnter() - constructing state machine for object %d", getMachineOwner()->getID()));
+	ai->gxNewAttack();
 	m_attackMachine = newInstance(AttackStateMachine)(source, this, "AIAttackMachine", m_follow, m_isAttackingObject, m_isForceAttacking  );
 
 #ifdef STATE_MACHINE_DEBUG

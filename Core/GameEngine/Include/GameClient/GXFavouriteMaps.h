@@ -1,8 +1,8 @@
 /*
 **	GeneralsX: favourite maps. The rules behind the star in the map lists. One switch in <user data>/GXHud.ini:
 **
-**	  FavouriteMaps = 1      a star at the right end of every map's row; starred maps come first. 0, or no line, is the
-**	                         list as it was.
+**	  FavouriteMaps = 1      a star at the right end of every map's row; starred maps come first, from the next time the
+**	                         list is filled. 0, or no line, is the list as it was.
 **
 **	The starred maps are kept in <user data>/FavouriteMaps.txt, one a line: "my:<folder>" for a map of the player's own
 **	Maps folder, "game:<path>" for a map that came with the game. A line whose map is not there (moved to a backup
@@ -63,19 +63,6 @@ inline bool toggle( Names &names, const std::string &name )
 		return false;
 	names.insert( name );
 	return true;
-}
-
-/** The first row to show after a star moved a row up to the favourites or back down among the others. At the top of
-	* the list it stays the top, so the player sees the map arrive there; further down the rows under the mouse stay put. */
-inline int topRowAfter( int topRow, int oldRow, int newRow )
-{
-	if (topRow <= 0)
-		return 0;
-	if (newRow < topRow && oldRow >= topRow)
-		return topRow + 1;
-	if (oldRow < topRow && newRow >= topRow)
-		return topRow - 1;
-	return topRow;
 }
 
 /// A piece of the star: `w` pixels in one row, all equally strong (alpha 1 to 255).

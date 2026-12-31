@@ -49,13 +49,6 @@ int main( int argc, char ** )
 	CHECK( parse( "my:\r\ngame:\r\n# my maps\r\n\r\nsomething" ).empty() );
 	CHECK( parse( "my:one\nmy:two\r\nmy:one" ).size() == 2 );
 
-	// where the list stands after a star
-	CHECK( topRowAfter( 0, 5, 0 ) == 0 );			// at the top: the map is seen arriving
-	CHECK( topRowAfter( 40, 45, 2 ) == 41 );	// one row more above: the rows under the mouse do not move
-	CHECK( topRowAfter( 40, 45, 60 ) == 40 );
-	CHECK( topRowAfter( 1, 1, 30 ) == 1 );
-	CHECK( topRowAfter( 40, 3, 60 ) == 39 );
-
 	// the star: solid inside, empty corners, the same on both sides, smooth edges
 	for (int size = 9; size <= 40; ++size)
 	{

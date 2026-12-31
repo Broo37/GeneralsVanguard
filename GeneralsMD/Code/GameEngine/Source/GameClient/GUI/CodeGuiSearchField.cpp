@@ -1095,37 +1095,18 @@ Int CodeGuiMapFilters::starUnder( Int mouseX, Int mouseY, Bool wholeRow ) const
 }
 
 //-------------------------------------------------------------------------------------------------
+// The row stays where it is, so the player sees its star turn and can take a wrong click back; the next time the list is
+// filled (opened, searched, sorted) the favourites stand on top.
 void CodeGuiMapFilters::toggleFavourite( Int row )
 {
 	const char *map = (const char *)GadgetListBoxGetItemData( m_listbox, row );
 	if( map == nullptr )
 		return;
-	const AsciiString path = map;
-	const Int top = GadgetListBoxGetTopVisibleEntry( m_listbox );
-
 	loadFavourites();		// another game of this player may have written it
-	const std::string name = favouriteName( path );
+	const std::string name = favouriteName( map );
 	GXFavouriteMaps::toggle( m_favourites, name );
 	const Bool saved = saveFavourites();
 	gxLooksLog( "favourite maps: %s %s%s", m_favourites.count( name ) ? "star on" : "star off", name.c_str(), saved ? "" : " (NOT SAVED)" );
-
-	keepSelection();
-	if( m_onChanged )
-		m_onChanged( &m_search );
-
-	// The list was filled anew: the map moved, and the list may have scrolled to its selected row.
-	Int moved = row;
-	const Int rows = GadgetListBoxGetNumEntries( m_listbox );
-	for( Int i = 0; i < rows; ++i )
-	{
-		const char *there = (const char *)GadgetListBoxGetItemData( m_listbox, i );
-		if( there != nullptr && path == there )
-		{
-			moved = i;
-			break;
-		}
-	}
-	GadgetListBoxSetTopVisibleEntry( m_listbox, GXFavouriteMaps::topRowAfter( top, row, moved ) );
 }
 
 //-------------------------------------------------------------------------------------------------

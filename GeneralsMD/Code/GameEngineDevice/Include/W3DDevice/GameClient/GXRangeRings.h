@@ -32,13 +32,14 @@
 //
 //   LOOKS     the local player's own rings can wear their side's look: GXRings.ini "Look = Lite", "Look = Radar" or
 //             any other look's name. A look is pictures laid along the ring, at a few places on it, or over the whole
-//             area inside it; which pictures, and where, is the user's GXRingLooks.txt (GameClient/GXRingMath.h tells
+//             area inside it (a fill); which pictures, and where, is the user's GXRingLooks.txt (GameClient/GXRingMath.h tells
 //             its lines). No such file, a name no line of it carries, or no picture: the classic ring. Strike rings
 //             and other players' rings are always the classic.
 //
 //   MOVING    a ring of something selected, and the ring at the mouse while placing, is a moving ring: its layers spin
 //             and breathe as their lines say, and it has its filled area and its "live" layers. The rings of a crowd
-//             (HOLD KEY, the faint neighbours while placing) stand still and leave those out.
+//             (HOLD KEY, the faint neighbours while placing) stand still and leave those out. A filled area is a
+//             sheet of triangles that follows the ground; no more than MAX_FILLS of them are drawn in one frame.
 //
 // Reach is the weapon's range plus the shooter's bounding circle, which is how the game measures an attack
 // (Weapon.cpp ATTACK_RANGE_CALC_TYPE = FROM_BOUNDINGSPHERE_2D). A thing also reaches as far as those who shoot from
@@ -46,7 +47,8 @@
 // it spawns (a Stinger Site). The sums are in GameClient/GXRingMath.h.
 //
 // Display only: nothing here writes game state. Included by W3dWaypointBuffer.cpp alone, which draws these with its
-// own line after the waypoint lines and calls shutdown() when it goes.
+// own line after the waypoint lines (the filled areas are drawn here, without the line) and calls shutdown() when it
+// goes.
 
 #pragma once
 
@@ -79,10 +81,16 @@
 #include "GameLogic/WeaponSet.h"
 
 #include "WW3D2/assetmgr.h"
+#include "WW3D2/dx8fvf.h"
+#include "WW3D2/dx8indexbuffer.h"
+#include "WW3D2/dx8vertexbuffer.h"
+#include "WW3D2/dx8wrapper.h"
 #include "WW3D2/rinfo.h"
 #include "WW3D2/segline.h"
+#include "WW3D2/shader.h"
 #include "WW3D2/surfaceclass.h"
 #include "WW3D2/texture.h"
+#include "WW3D2/vertmaterial.h"
 #include "WW3D2/ww3d.h"
 
 namespace gxrings
@@ -93,6 +101,7 @@ using GXRingMath::Reach;
 enum
 {
 	MAX_RINGS = 128,						///< rings drawn in one frame
+	MAX_FILLS = 16,							///< filled areas drawn in one frame; a ring's fill beyond that is left out
 	MAX_SELECTED_EACH = 12,			///< above this many selected objects, one ring set per kind of object
 	MAX_DEPTH = 2,							///< soldiers in a bunker on a tank: how deep "who shoots from it" is followed
 	DASH_PICTURE_WIDTH = 8,
@@ -596,11 +605,110 @@ inline void pointOn( const Ring &ring, Real angle, Vector3 &out )
 	pointAt( ring.center, ring.radius, angle, out );
 }
 
+/// Draws the filled area of a FILL layer: a round sheet from the ring's centre to the layer's outer edge, every point
+/// of it lifted to the ground under it, so it follows a slope. The picture runs from the centre (its left) to the edge
+/// (its right) and round the ring as a pattern does, spin included. `opacity` is how strong it is drawn, 0 to 1.
+/// Drawn at once and without the caller's line: the world transform and the shader are put back as they were, and
+/// the picture is taken off again. False when nothing was drawn.
+inline Bool drawFill( RenderInfoClass &rinfo, const Ring &ring, const GXRingMath::Layer &layer, TextureClass *picture, Real opacity )
+{
+	(void)rinfo;		// the camera's view is already set for the lines
+	if( picture == nullptr || TheTerrainLogic == nullptr )
+		return FALSE;
+	const Real size = GXRingMath::sizeOf( ring.radius );
+	const Real radius = ring.radius + layer.offset * size;
+	if( radius <= 1.0f )
+		return FALSE;
+
+	static GXRingMath::FillVert s_verts[GXRingMath::FILL_MAX_VERTS];
+	static unsigned short s_indices[GXRingMath::FILL_BANDS * GXRingMath::FILL_MAX_STEPS * 6];
+	const Int repeats = GXRingMath::repeatsOf( ring.radius, layer.length * size, layer.count );
+	const Real spun = GXRingMath::spunTurns( layer.spin, WW3D::Get_Sync_Time(), ring.moving != FALSE );
+	const Int vertCount = GXRingMath::fillVerts( radius, layer.turn, repeats, spun, s_verts );
+	const Int indexCount = GXRingMath::fillIndices( GXRingMath::fillSteps( radius ), s_indices );
+	if( vertCount <= 0 || indexCount <= 0 )
+		return FALSE;
+
+	// white, seen through by `opacity`: the picture's own colours, as on the lines
+	const unsigned int alpha = opacity >= 1.0f ? 255u : opacity <= 0.0f ? 0u : (unsigned int)( opacity * 255.0f + 0.5f );
+	const unsigned int diffuse = ( alpha << 24 ) | 0x00FFFFFFu;
+
+	Matrix4x4 worldBefore;
+	DX8Wrapper::Get_Transform( D3DTS_WORLD, worldBefore );
+	ShaderClass shaderBefore;
+	DX8Wrapper::Get_Shader( shaderBefore );
+
+	VertexMaterialClass *material = VertexMaterialClass::Get_Preset( VertexMaterialClass::PRELIT_DIFFUSE );
+	DX8Wrapper::Set_Material( material );
+	REF_PTR_RELEASE( material );
+	DX8Wrapper::Set_Texture( 0, picture );
+	DX8Wrapper::Set_Texture( 1, nullptr );
+	// see-through by the picture and `opacity`; over the ground whatever its depth, as the look's lines; both faces
+	DX8Wrapper::Set_Shader( ShaderClass( SHADE_CNST( ShaderClass::PASS_ALWAYS, ShaderClass::DEPTH_WRITE_DISABLE,
+			ShaderClass::COLOR_WRITE_ENABLE, ShaderClass::SRCBLEND_SRC_ALPHA, ShaderClass::DSTBLEND_ONE_MINUS_SRC_ALPHA,
+			ShaderClass::FOG_DISABLE, ShaderClass::GRADIENT_MODULATE, ShaderClass::SECONDARY_GRADIENT_DISABLE,
+			ShaderClass::TEXTURING_ENABLE, ShaderClass::ALPHATEST_DISABLE, ShaderClass::CULL_MODE_DISABLE,
+			ShaderClass::DETAILCOLOR_DISABLE, ShaderClass::DETAILALPHA_DISABLE ) ) );
+	DX8Wrapper::Set_Transform( D3DTS_WORLD, Matrix3D( true ) );
+	DX8Wrapper::Apply_Render_State_Changes();
+	// the terrain's passes may leave their own ways of finding the picture's place (GXAimRings.h does the same)
+	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_TEXCOORDINDEX, 0 );
+	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE );
+
+	Bool drawn = FALSE;
+	{
+		DynamicVBAccessClass vbAccess( BUFFER_TYPE_DYNAMIC_DX8, DX8_FVF_XYZNDUV2, (unsigned short)vertCount );
+		DynamicIBAccessClass ibAccess( BUFFER_TYPE_DYNAMIC_DX8, (unsigned short)indexCount );
+		Bool filled = FALSE;
+		{
+			DynamicVBAccessClass::WriteLockClass vbLock( &vbAccess );
+			DynamicIBAccessClass::WriteLockClass ibLock( &ibAccess );
+			VertexFormatXYZNDUV2 *vb = vbLock.Get_Formatted_Vertex_Array();
+			unsigned short *ib = ibLock.Get_Index_Array();
+			if( vb != nullptr && ib != nullptr )
+			{
+				for( Int i = 0; i < vertCount; ++i, ++vb )
+				{
+					const GXRingMath::FillVert &v = s_verts[i];
+					vb->x = ring.center.x + v.x;
+					vb->y = ring.center.y + v.y;
+					vb->z = TheTerrainLogic->getGroundHeight( vb->x, vb->y ) + LIFT;
+					vb->nx = 0.0f;
+					vb->ny = 0.0f;
+					vb->nz = 1.0f;
+					vb->diffuse = diffuse;
+					vb->u1 = v.u;
+					vb->v1 = v.v;
+					vb->u2 = 0.0f;
+					vb->v2 = 0.0f;
+				}
+				for( Int i = 0; i < indexCount; ++i )
+					ib[i] = s_indices[i];
+				filled = TRUE;
+			}
+		}
+		if( filled )
+		{
+			DX8Wrapper::Set_Index_Buffer( ibAccess, 0 );
+			DX8Wrapper::Set_Vertex_Buffer( vbAccess );
+			DX8Wrapper::Draw_Triangles( 0, (unsigned short)( indexCount / 3 ), 0, (unsigned short)vertCount );
+			drawn = TRUE;
+		}
+	}
+
+	// as it was: the caller's line sets its own material, picture and buffers every time it is drawn
+	DX8Wrapper::Set_Texture( 0, nullptr );
+	DX8Wrapper::Set_Shader( shaderBefore );
+	DX8Wrapper::Set_Transform( D3DTS_WORLD, worldBefore );
+	return drawn;
+}
+
 /// Draws a ring in its look: every layer of that look for this side whose picture the user has, in the order of
 /// their lines. A ring that stands still leaves out its filled area and its live layers, and nothing of it spins or
 /// breathes. False when nothing was drawn (no layer for the side, no picture), and the caller draws the classic ring.
-/// The line's shader, texture, opacity and sorting are the caller's to put back.
-inline Bool drawLook( SegmentedLineClass *line, RenderInfoClass &rinfo, const Ring &ring, Int side, Vector3 *points, float *along )
+/// The line's shader, texture, opacity and sorting are the caller's to put back. `fills` counts the filled areas of
+/// this frame: beyond MAX_FILLS a ring goes without its own.
+inline Bool drawLook( SegmentedLineClass *line, RenderInfoClass &rinfo, const Ring &ring, Int side, Vector3 *points, float *along, Int &fills )
 {
 	const LookFiles &files = lookFiles();
 	const Real fullTurn = 6.2831853f;
@@ -624,7 +732,20 @@ inline Bool drawLook( SegmentedLineClass *line, RenderInfoClass &rinfo, const Ri
 		const Real spun = GXRingMath::spunTurns( layer.spin, now, moving );		// the part of a whole turn; 0 on a still ring
 
 		if( layer.kind == GXRingMath::KIND_FILL )
-			continue;		// the filled area is not drawn yet
+		{
+			// in its own place in the order: a fill written first lies under the lines
+			if( fills >= MAX_FILLS )
+			{
+				GXRecorder::note( "ring.fill.capped", "look=%s fills=%d r=%.0f", ring.look, (int)fills, ring.radius );
+				continue;
+			}
+			if( drawFill( rinfo, ring, layer, picture, opacity ) )
+			{
+				++fills;
+				++layersDrawn;
+			}
+			continue;
+		}
 
 		const Real radius = ring.radius + layer.offset * size;
 		if( radius <= 1.0f )
@@ -706,6 +827,7 @@ inline void draw( SegmentedLineClass *line, RenderInfoClass &rinfo )
 	TextureClass *dashes = settings().dashesInPieces ? nullptr : dashPicture();
 	const ShaderClass plainShader = line->Get_Shader();
 	const Int side = ThePlayerList != nullptr ? localSide( ThePlayerList->getLocalPlayer() ) : GXRingMath::SIDE_NONE;
+	Int fills = 0;		// filled areas drawn in this frame
 
 	for( Int r = 0; r < s_frame.count; ++r )
 	{
@@ -713,7 +835,7 @@ inline void draw( SegmentedLineClass *line, RenderInfoClass &rinfo )
 		if( !GXRingMath::isClassic( ring.look ) )
 		{
 			// nothing drawn (a name no layer carries, no layer for this side, no picture): the classic ring below
-			const Bool drawn = drawLook( line, rinfo, ring, side, points, along );
+			const Bool drawn = drawLook( line, rinfo, ring, side, points, along, fills );
 			if( drawn )
 			{
 				line->Set_Shader( plainShader );

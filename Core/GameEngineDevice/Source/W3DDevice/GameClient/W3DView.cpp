@@ -82,6 +82,7 @@
 #include "GameClient/Line2D.h"
 #include "GameClient/SelectionInfo.h"
 #include "GameClient/Shell.h"
+#include "GameClient/WindowLayout.h"
 #include "GameClient/TerrainVisual.h"
 #include "GameClient/Water.h"
 #include "GameClient/GXBattlefieldLooks.h"
@@ -2642,7 +2643,29 @@ static void everyFrame()
 	static size_t next = 0;
 	static std::chrono::steady_clock::time_point begun;
 	static Bool read = FALSE;
-	if (!TheGameLogic->isInGame() || TheGameLogic->isInShellGame() || TheGameLogic->isLoadingMap())
+	static const char *const menu = getenv("XX_MENU");		// a menu to open from the main menu, or MAIN; the steps are played in it
+	if (menu != nullptr)
+	{
+		const Bool mainOnly = strcmp(menu, "MAIN") == 0;
+		static Bool asked = FALSE;
+		static std::chrono::steady_clock::time_point seen;
+		static Bool have = FALSE;
+		WindowLayout *top = TheShell ? TheShell->top() : nullptr;
+		if (top == nullptr || TheGameLogic->isLoadingMap())
+			return;
+		if (!have) { have = TRUE; seen = std::chrono::steady_clock::now(); fprintf(stderr, "[STEPS] first menu %s\n", top->getFilename().str()); fflush(stderr); }
+		TheGameEngine->setIsActive(TRUE);
+		if (!asked && std::chrono::duration<double>(std::chrono::steady_clock::now() - seen).count() > 3.0)
+		{
+			asked = TRUE;
+			if (!mainOnly)
+				TheShell->push(menu);
+			return;
+		}
+		if (!asked || (!mainOnly && top->getFilename().compareNoCase(menu) != 0))
+			return;
+	}
+	else if (!TheGameLogic->isInGame() || TheGameLogic->isInShellGame() || TheGameLogic->isLoadingMap())
 		return;
 	if (!read)
 	{

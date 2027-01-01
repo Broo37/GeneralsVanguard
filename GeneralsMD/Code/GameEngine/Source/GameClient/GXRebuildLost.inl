@@ -838,7 +838,7 @@ static void lostTold( const Object *obj )
 {
 	const Bool hole = obj->isKindOf( KINDOF_REBUILD_HOLE );
 	if (( !hole && !obj->isKindOf( KINDOF_STRUCTURE ) ) || !obj->isLocallyControlled() || s_lostOn == 0 || s_lostNews.size() >= LOST_MOST
-			|| TheGameLogic == nullptr || !TheGameLogic->isInGameLogicUpdate() || TheGameLogic->isClearingGameData())
+			|| TheGameLogic == nullptr || TheGameLogic->isClearingGameData())
 		return;
 	LostNews n;
 	n.thing = obj->getTemplate();

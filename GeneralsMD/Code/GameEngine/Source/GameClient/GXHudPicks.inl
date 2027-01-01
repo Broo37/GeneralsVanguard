@@ -75,6 +75,8 @@ static const void *s_pressWhat = nullptr;
 static Bool tabsUnder( Int x, Int y, const void **what );		// GXBuildTabs.inl
 static Bool tabsClick( const void *what, Int button, Bool shift );
 static Bool tabsWheel( Int x, Int y, Real notches );
+static Bool lostUnder( Int x, Int y, const void **what );		// GXRebuildLost.inl
+static Bool lostClick( const void *what, Int button );
 
 static const void *queueWhat( const QueueCell &c )
 {
@@ -864,7 +866,7 @@ static Bool picksUnder( Int x, Int y, ObjectID *at, const void **what, const Que
 			}
 		return TRUE;
 	}
-	return FALSE;
+	return lostUnder( x, y, what );
 }
 
 /// The mouse is on one of these: the battlefield behind it says nothing (its text would lie over the pictures).
@@ -926,6 +928,8 @@ static Bool picksMouse( const GameMessage *msg )
 			pickClick( building, what );
 		return TRUE;
 	}
+	if (lostClick( what, button ))
+		return TRUE;
 	if (cell == nullptr && building == INVALID_ID && tabsClick( what, button, TheKeyboard != nullptr && TheKeyboard->isShift() ))
 		return TRUE;
 	const Int key = keyOf( what );

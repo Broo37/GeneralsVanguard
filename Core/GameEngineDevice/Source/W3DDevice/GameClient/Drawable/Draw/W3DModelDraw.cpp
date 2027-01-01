@@ -3615,6 +3615,10 @@ void W3DModelDraw::setModelState(const ModelConditionInfo* newState)
 					collType |= PICK_TYPE_FORCEATTACKABLE;
 				if (tmplate->isKindOf(KINDOF_CLICK_THROUGH))
 					collType = 0;
+#if RTS_ZEROHOUR
+				if (draw->testDrawableStatus(DRAWABLE_STATUS_GX_GHOST))	// GeneralsX: a lost building's picture is no target
+					collType = 0;
+#endif
 				m_renderObject->Set_Collision_Type( collType );
 			}
 

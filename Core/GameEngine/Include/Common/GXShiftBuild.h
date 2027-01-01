@@ -41,4 +41,10 @@ inline bool waits( bool ruleInForce, bool underConstruction, bool hasBuilder, bo
 	return ruleInForce && underConstruction && !hasBuilder && placerAlive && placerIsItsPlayers;
 }
 
+/// A building stayed on the cursor because Shift was held: does it leave now? Not while the button is down on a spot.
+inline bool placingEnds( bool onTheCursor, bool shiftHeld, bool buttonDown )
+{
+	return onTheCursor && !shiftHeld && !buttonDown;
+}
+
 }	// namespace GXShiftBuild

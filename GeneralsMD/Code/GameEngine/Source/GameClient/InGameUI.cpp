@@ -140,6 +140,7 @@
 #include "GameClient/GXCaptureBar.h"
 #include "Common/GXKeptWrecks.h"
 #include "GameClient/GXAutoSave.h"			// the game saves itself
+#include "GameClient/GXNewsFeed.h"			// every line the game tells the player, as a feed
 #include "GameClient/GXRebuildLost.h"		// rebuild what I lost
 #include "GameLogic/Module/RebuildHoleBehavior.h"
 #include "GameClient/GXSceneSkip.h"			// Space skips a mission's scene
@@ -3427,6 +3428,7 @@ void InGameUI::reset()
 	gxPhotoReset();		// GeneralsX: photo mode ends with the match
 	gxKeptWrecksReset();
 	gxAutoSaveReset();	// GeneralsX: the minutes count anew in the next match, or from a loaded save
+	gxNewsReset();	// GeneralsX: the news of the match that is ending are not this one's
 	gxSceneSkipReset();
 	gxPendingRallyReset();	// GeneralsX: a rally point sent in the match that is ending is not this one's (HintSpy.h)
 	// reset the command bar
@@ -4236,6 +4238,8 @@ void InGameUI::addMessageText( const UnicodeString& formattedMessage, const RGBC
 		color1 = gxPlayerTextColor( colorKey );
 		color2 = color1;
 	}
+
+	gxNewsLine( formattedMessage.str(), rgbColor != nullptr, (unsigned)color1 );	// GeneralsX @feature the news feed shows it when it is on
 
 	// GeneralsX: an immediate repeat is folded in, not pushed: the list is six slots deep, so a burst of one line (an
 	// object upgrade dispatches to the whole selection) would wipe it. Identity is text AND requested style, since chat
@@ -5872,7 +5876,8 @@ void InGameUI::postDraw()
 		// the HUD draws after this list) starts under it.
 		Int toastX0 = 0, toastX1 = 0, toastY0 = 0, toastY1 = 0;
 		const Bool toastSpan = gxSpectatorHudToastZone( &toastX0, &toastX1, &toastY0, &toastY1 );
-		for( i = MAX_UI_MESSAGES - 1; i >= 0; i-- )
+		// GeneralsX @feature while the news feed shows the lines (GameClient/GXNewsFeed.h), this plain list draws none
+		for( i = gxNewsOwnsLines() ? -1 : MAX_UI_MESSAGES - 1; i >= 0; i-- )
 		{
 
 			if( m_uiMessages[ i ].displayString )

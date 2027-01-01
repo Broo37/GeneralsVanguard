@@ -513,9 +513,11 @@ void main()
 	if (m.cover <= 0.0005 && abs(m.groundKeep - 1.0) <= 0.001 && dot(m.col, vec3(1.0)) <= 0.0003)
 		discard;
 	// this target holds no more than full white: the brightest fire bends towards it with its colour kept, else all of it is one pale patch
-	const float top = max(max(m.col.r, m.col.g), max(m.col.b, 1e-4));
+	const float lum = dot(m.col, vec3(0.30, 0.59, 0.11));
+	const vec3 fire = m.col * (1.0 + 0.55 * ramp(0.25, 0.9, lum));	// the hot parts hotter
+	const float top = max(max(fire.r, fire.g), max(fire.b, 1e-4));
 	const float knee = 0.55;
 	const float bent = top <= knee ? top : knee + (1.0 - knee) * (1.0 - exp(-(top - knee) / (1.15 * (1.0 - knee))));
-	const vec3 colour = mix(m.col * (bent / top), min(m.col, vec3(1.0)), 0.22);
+	const vec3 colour = mix(fire * (bent / top), min(fire, vec3(1.0)), 0.45);
 	oColour = vec4(colour, (1.0 - m.cover) * m.groundKeep);
 }

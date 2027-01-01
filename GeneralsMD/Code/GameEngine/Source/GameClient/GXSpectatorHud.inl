@@ -61,6 +61,7 @@
 #include "GameLogic/GXBuildPages.h"
 #include "GameLogic/GhostObject.h"
 #include "GameLogic/Module/DozerAIUpdate.h"
+#include "Common/GXProRules.h"
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/RankInfo.h"
 #include "GameNetwork/NetworkInterface.h"

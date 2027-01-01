@@ -95,7 +95,7 @@ static void selectObjectOfType( Object* obj, void* selectObjectsInfo )
 // GeneralsX: SHIFT_PRODUCTION_QUEUE (Common/GXProRules.h) - how many units this click on a build button is worth, by the keys held.
 static Int gxBuildBatch( void )
 {
-	return TheGameLogic == nullptr ? 1 : GXProRules::buildBatch( TheGameLogic->getGxProRules(),
+	return TheGameLogic == nullptr ? 1 : GXProRules::buildBatch( TheGameLogic->getGxProRules() | TheGameLogic->gxShiftRules(),
 		TheKeyboard != nullptr && TheKeyboard->isShift(), TheKeyboard != nullptr && TheKeyboard->isCtrl() );
 }
 #endif

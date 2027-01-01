@@ -309,7 +309,10 @@ public:
 	/// GeneralsX: PRO RULES (Common/GXProRules.h): the rules this match plays under, copied from the lobby's "PR=" on a new game and
 	/// saved with it. The only copy the simulation reads.
 	UnsignedInt getGxProRules() const { return m_gxProRules; }
-	Bool isGxProRule( UnsignedInt bit ) const { return ( m_gxProRules & bit ) != 0; }
+	Bool isGxProRule( UnsignedInt bit ) const { return ( ( m_gxProRules | gxShiftRules() ) & bit ) != 0; }
+	/// GeneralsX: the two Shift rules the player's own switch adds in a solo game (Common/GXShiftBuild.h); 0 in a network match. Not
+	/// part of getGxProRules, so neither a save nor the score screen has them.
+	UnsignedInt gxShiftRules() const;
 
 #ifdef DUMP_PERF_STATS
 	void getAIMetricsStatistics( UnsignedInt *numAI, UnsignedInt *numMoving, UnsignedInt *numAttacking, UnsignedInt *numWaitingForPath, UnsignedInt *overallFailedPathfinds );

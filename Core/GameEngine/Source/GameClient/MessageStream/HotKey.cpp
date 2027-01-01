@@ -110,7 +110,7 @@ static const char *gxHotKeyWindowCommand( const GameWindow *win )
 static Bool gxBatchHotKey( Int key, Int modState )
 {
 #if RTS_ZEROHOUR
-	return TheGameLogic != nullptr && GXHotKeyBatch::fires( TheGameLogic->getGxProRules(), ( modState & SHIFT ) != 0,
+	return TheGameLogic != nullptr && GXHotKeyBatch::fires( TheGameLogic->getGxProRules() | TheGameLogic->gxShiftRules(), ( modState & SHIFT ) != 0,
 		( modState & CTRL ) != 0, ( modState & ALT ) != 0, GXMetaOwnsChord( key, modState ) );
 #else
 	return FALSE;

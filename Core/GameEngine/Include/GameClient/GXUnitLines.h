@@ -68,6 +68,18 @@ inline Colour fade( Colour c, float by )
 	return ( (unsigned)( a + 0.5f ) << 24 ) | ( c & 0xFFFFFFu );
 }
 
+/// A player's colour light enough for a thin line: a dark blue or a deep red is mixed with white until it reads on dark ground.
+inline Colour clear( Colour c )
+{
+	const float r = (float)( c >> 16 & 255u ), g = (float)( c >> 8 & 255u ), b = (float)( c & 255u );
+	const float light = 0.3f * r + 0.59f * g + 0.11f * b, wanted = 130.0f;
+	if( light >= wanted )
+		return c;
+	const float t = ( wanted - light ) / ( 255.0f - light );
+	const unsigned x = (unsigned)( r + ( 255.0f - r ) * t ), y = (unsigned)( g + ( 255.0f - g ) * t ), z = (unsigned)( b + ( 255.0f - b ) * t );
+	return ( c & 0xFF000000u ) | x << 16 | y << 8 | z;
+}
+
 /// Half the width of a line `away` from the eye, in map feet: about the same on the screen at every zoom, never fat up close.
 inline float halfWidth( float away )
 {

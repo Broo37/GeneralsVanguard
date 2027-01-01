@@ -60,6 +60,34 @@ int main()
 		CHECK(way[one].y > 0.0f); CHECK(same(way.back().y, 50.0f));
 		way.clear(); lay(way, point(0, 0, 0), point(9000, 0, 0), 0, true, hill); CHECK(way.size() == 201);
 	}
+	// the kept heights: right between the corners, asked once, again after a while, and not past the map's ends
+	{
+		Heights h;
+		int asked = 0;
+		const auto ask = [&asked](float x, float y) { ++asked; return x * 0.5f + y; };
+		CHECK(same(h.at(33.0f, 7.0f, 0u, ask), 23.5f)); CHECK(asked == 1);		// no size yet: the real one
+		h.size(1000.0f, 500.0f); asked = 0;
+		CHECK(same(h.at(33.0f, 7.0f, 100u, ask), 23.5f)); CHECK(asked == 4);
+		CHECK(same(h.at(36.0f, 2.0f, 200u, ask), 20.0f)); CHECK(asked == 4);
+		h.size(1000.0f, 500.0f); h.at(36.0f, 2.0f, 300u, ask); CHECK(asked == 4);
+		h.at(36.0f, 2.0f, 100u + 8000u, ask); CHECK(asked == 8);
+		h.forget(); h.at(36.0f, 2.0f, 9000u, ask); CHECK(asked == 12);
+		h.at(-500.0f, -500.0f, 1u, ask); h.at(99999.0f, 99999.0f, 1u, ask);
+		h.size(0.0f, 0.0f); h.at(5.0f, 5.0f, 1u, ask);
+		h.size(1e9f, 1e9f); h.at(5.0f, 5.0f, 1u, ask);
+		h.forget(); asked = 0; h.at(5.0f, 5.0f, 4294967000u, ask); h.at(5.0f, 5.0f, 10u, ask); CHECK(asked == 4);	// across the clock's wrap
+	}
+	// a big group: lines side by side to one spot are one line, another order or spot is its own, a few units all have theirs
+	{
+		Drawn few(12), many(80);
+		int a = 0, b = 0;
+		for (int i = 0; i < 12; ++i) a += few.isNew(ORDER_MOVE, point(0, (float)i, 0), point(500, (float)i, 0));
+		for (int i = 0; i < 80; ++i) b += many.isNew(ORDER_MOVE, point((float)(i % 10) * 20, (float)(i / 10) * 20, 0), point(900 + (float)(i % 10) * 20, (float)(i / 10) * 20, 0));
+		CHECK(a == 12); CHECK(b >= 6 && b <= 16);
+		CHECK(many.isNew(ORDER_ATTACK, point(0, 0, 0), point(900, 0, 0)));
+		CHECK(many.isNew(ORDER_MOVE, point(0, 0, 0), point(0, 900, 0)));
+		CHECK(many.isNew(ORDER_MOVE, point(2000, 0, 0), point(900, 0, 0)));
+	}
 	// dashes: cover their part at every moment, over the corners too, and never run past the end
 	for (int parts = 1; parts <= 9; parts += 4)
 		for (int f = 0; f < 10; ++f)

@@ -351,7 +351,8 @@ template <class F> inline int build(const F& f, const View& v, Constants& c)
 	const double sx = (double)v.width / v.lowW, sy = (double)v.height / v.lowH;
 	const int full = steps(q), cheap = full / 2;
 	const double most = budget(q) * (double)v.lowW * v.lowH * full;
-	double spent = 0.0, fx0 = 1e9, fy0 = 1e9, fx1 = -1e9, fy1 = -1e9;
+	const double mostBlast = 2.0 * (double)v.lowW * v.lowH * kBlastSteps;	// two that fill the picture; the rest get half
+	double spent = 0.0, spentBlast = 0.0, fx0 = 1e9, fy0 = 1e9, fx1 = -1e9, fy1 = -1e9;
 	for (int s = n - 1; s >= 0; --s)	// nearest first: the budget
 	{
 		const Item& it = items[s];
@@ -394,9 +395,10 @@ template <class F> inline int build(const F& f, const View& v, Constants& c)
 		for (int g = 0; g < kGroundN * kGroundN; ++g)
 			o.terrain[g / 4][g % 4] = cl.ground[g];
 		const double area = (double)(it.x1 - it.x0) * (it.y1 - it.y0) / (sx * sy);
+		double& used = blast ? spentBlast : spent;
 		const int want = blast ? kBlastSteps : full;
-		const int take = spent + area * want <= most ? want : (blast ? kBlastSteps / 2 : cheap);
-		spent += area * take;
+		const int take = used + area * want <= (blast ? mostBlast : most) ? want : (blast ? kBlastSteps / 2 : cheap);
+		used += area * take;
 		o.c1[3] = (float)take;
 		if (it.x0 < fx0) fx0 = it.x0;
 		if (it.y0 < fy0) fy0 = it.y0;

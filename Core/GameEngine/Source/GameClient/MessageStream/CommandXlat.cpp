@@ -86,6 +86,7 @@
 #include "GameLogic/GhostObject.h"
 #if RTS_ZEROHOUR
 #include "GameLogic/GXFogOrder.h"	// GeneralsX: orders into the fog
+#include "GameLogic/GXOrderQueueList.h"	// GeneralsX: orders one after another
 #endif
 #include "GameLogic/Weapon.h"
 #include "GameLogic/Module/SpawnBehavior.h"
@@ -1942,7 +1943,14 @@ GameMessage::Type CommandTranslator::evaluateContextCommand( Drawable *draw,
 	// Then we should determine if the game currently prefers selection events. If it does, then return
 	// the invalid message.
 	if (obj) {
-		if (obj->isLocallyControlled() && TheInGameUI->isInPreferSelectionMode()) {
+		Bool picks = obj->isLocallyControlled() && TheInGameUI->isInPreferSelectionMode();
+#if RTS_ZEROHOUR
+		// GeneralsX: orders one after another: with orders on the right button nothing is picked there, so Shift + click on the
+		// player's own transport or depot is the next order
+		if (picks && TheGlobalData->m_useAlternateMouse && gxOrderQueueOn())
+			picks = FALSE;
+#endif
+		if (picks) {
 			return msgType;
 		}
 	}

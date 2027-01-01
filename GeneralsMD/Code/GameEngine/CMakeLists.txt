@@ -1115,6 +1115,7 @@ set(GAMEENGINE_SRC
 #    Source/GameLogic/System/Damage.cpp
     Source/GameLogic/System/GameLogic.cpp
     Source/GameLogic/System/GXCheatPower.cpp
+    Source/GameLogic/System/GXOrderQueue.cpp
 #    Source/GameLogic/System/GameLogicDispatch.cpp
 #    Source/GameLogic/System/RankInfo.cpp
 #    Source/GameNetwork/Connection.cpp

@@ -62,6 +62,7 @@
 #include "GameLogic/GXCheatPower.h"	// GeneralsX: MSG_GX_CHEAT_FIRE_POWER
 #include "Common/GXProRules.h"		// GeneralsX: SHIFT_PLACE_BUILDINGS, onDozerConstruct
 #include "GameLogic/GXFogOrder.h"	// GeneralsX: orders into the fog
+#include "GameLogic/GXOrderQueueList.h"	// GeneralsX: orders one after another
 #include "GameLogic/GXPlaySoldier.h"	// GeneralsX: play a soldier
 #include "GameLogic/GXStrikePlan.h"	// GeneralsX: strike plan
 #endif
@@ -460,6 +461,16 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 			{
 				currentlySelectedGroup = TheAI->createGroup(); // can't do this outside a game - it'll cause sync errors galore.
 				CRCGEN_LOG(( "Creating AIGroup %d in GameLogic::logicMessageDispatcher()", currentlySelectedGroup?currentlySelectedGroup->getID():0 ));
+#if RTS_ZEROHOUR
+				// GeneralsX: an order that waited goes to the units it was given to, whatever is selected by now
+				if (const VecObjectID *waited = gxOrderQueueUnits())
+				{
+					for (VecObjectID::const_iterator it = waited->begin(); it != waited->end(); ++it)
+						if (Object *unit = findObjectByID( *it ))
+							currentlySelectedGroup->add( unit );
+				}
+				else
+#endif
 #if RETAIL_COMPATIBLE_AIGROUP
 				msgPlayer->getCurrentSelectionAsAIGroup(currentlySelectedGroup);
 #else
@@ -511,6 +522,11 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 
 	// process the message
 	GameMessage::Type msgType = msg->getType();
+#if RTS_ZEROHOUR
+	// GeneralsX: orders one after another: one given with Shift held waits, any other one ends what its units had waiting
+	if (isInGame() && gxOrderQueueTakes( msg, msgPlayer->getPlayerIndex(), currentlySelectedGroup ? &currentlySelectedGroup->getAllIDs() : nullptr ))
+		msgType = GameMessage::MSG_INVALID;
+#endif
 	switch( msgType )
 	{
 		case GameMessage::MSG_NEW_GAME:
@@ -993,8 +1009,13 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 		return;
 #endif
 
+#if RTS_ZEROHOUR
+	const Bool gxWaited = gxOrderQueueUnits() != nullptr;	// GeneralsX: not what the player has selected
+#else
+	const Bool gxWaited = FALSE;
+#endif
 	/**/ /// @todo: multiplayer semantics
-	if (currentlySelectedGroup && TheRecorder->isPlaybackMode() && TheGlobalData->m_useCameraInReplay && TheControlBar->getObserverLookAtPlayer() == msgPlayer /*&& !TheRecorder->isMultiplayer()*/)
+	if (currentlySelectedGroup && !gxWaited && TheRecorder->isPlaybackMode() && TheGlobalData->m_useCameraInReplay && TheControlBar->getObserverLookAtPlayer() == msgPlayer /*&& !TheRecorder->isMultiplayer()*/)
 	{
 		const VecObjectID& selectedObjects = currentlySelectedGroup->getAllIDs();
 		TheInGameUI->deselectAllDrawables();

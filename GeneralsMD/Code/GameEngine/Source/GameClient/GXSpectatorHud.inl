@@ -603,6 +603,7 @@ static void tabsNewMatch();				// GXBuildTabs.inl
 static void lostNewMatch();				// GXRebuildLost.inl
 static void lostUpdate();
 static void drawLostTags();
+static void drawOrderMarks();			// GXOrderQueueMarks.inl
 
 static void loadMatchState()
 {
@@ -5321,7 +5322,10 @@ static void underWindows( Bool overlayHidden )
 		sampleStatuses();
 	s_hitCount = 0;
 	if (!overlayHidden)
+	{
 		drawLostTags();
+		drawOrderMarks();
+	}
 	GameWindow *bar = barWindow();
 	if (s_mode == MODE_SPECTATOR)
 		gxControlBarArtOff = FALSE;		// the spectator HUD hides the bar itself
@@ -6586,6 +6590,7 @@ static void drawStrikeWarning()
 #include "GXHudPicks.inl"
 #include "GXBuildTabs.inl"
 #include "GXRebuildLost.inl"
+#include "GXOrderQueueMarks.inl"
 
 static Bool drawPlayerMode()
 {

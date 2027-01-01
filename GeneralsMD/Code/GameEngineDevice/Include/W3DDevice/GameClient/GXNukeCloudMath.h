@@ -68,13 +68,13 @@ namespace GXNuke
 		memset(&d, 0, sizeof(d));
 		d.kind = 2;	// GX_FOG_KIND_NUKE
 		// the fireball on the ground; what it leaves is drawn in to low smoke round the foot
-		const float in = smooth(0.8f, 4.0f, b);
-		const float R = (12.0f + 84.0f * rise(b, 0.22f)) * (1.0f - 0.50f * in), H = (10.0f + 56.0f * rise(b, 0.25f)) * (1.0f - 0.66f * in);
+		const float in = smooth(0.6f, 3.0f, b);	// (soon: the stem has to show between it and the cap, else they are two balls)
+		const float R = (12.0f + 84.0f * rise(b, 0.22f)) * (1.0f - 0.50f * in), H = (10.0f + 56.0f * rise(b, 0.25f)) * (1.0f - 0.72f * in);
 		// the cap leaves it, quick at first
 		const float up = b > 0.3f ? b - 0.3f : 0.0f;
-		const float zp = 18.0f + 20.0f * smooth(0.0f, 0.7f, b) + 84.0f * rise(up, 2.8f);
+		const float zp = 18.0f + 20.0f * smooth(0.0f, 0.7f, b) + 84.0f * rise(up, 1.9f);
 		const float Rp = 4.0f + 40.0f * rise(b, 0.55f) + 26.0f * smooth(1.0f, 8.0f, b);
-		const float stem = (0.16f + 0.16f * smooth(0.6f, 3.0f, b)) * Rp;
+		const float stem = (0.20f + 0.16f * smooth(0.6f, 2.6f, b)) * Rp;
 		const float dustR = 84.0f + 178.0f * rise(b, 1.0f);
 		const float burn = smooth(0.4f, 1.5f, b) * (1.0f - smooth(9.0f, 14.0f, b));
 		d.x = x; d.y = y; d.z = groundZ;

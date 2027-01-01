@@ -466,7 +466,7 @@ MarchResult FuelAir(vec2 px, float tScene, float jit, float steps)
 							+ (fireLight * 0.17 + vec3(0.95, 0.36, 0.08) * (0.12 * burn * (1.0 - gone) * flicker)) * (low * low * (0.35 + 1.5 * crack));
 #ifdef GX_NUKE
 						// the cap shades its own belly and the stem under it
-						const float shade = 1.0 - 0.55 * ramp(f.zp + 0.05 * f.Rp, f.zp - 0.55 * f.Rp, q.z) * ramp(1.15, 0.55, r / max(f.Rp, 1.0)) * cover;
+						const float shade = 1.0 - 0.55 * ramp(f.zp + 0.05 * f.Rp, f.zp - 0.55 * f.Rp, q.z) * ramp(1.50, 0.85, r / max(f.Rp, 1.0)) * cover;
 						const vec3 L = mix(FuelFire(hot), smoke * shade, soot) + FuelFire(ember * 0.74) * soot;
 #else
 						const vec3 L = mix(FuelFire(hot), smoke, soot) + FuelFire(ember * 0.74) * soot;

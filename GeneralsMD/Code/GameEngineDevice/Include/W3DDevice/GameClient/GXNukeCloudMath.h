@@ -44,9 +44,9 @@ namespace GXNuke
 
 	/// The particle systems it takes the place of (the mega missile's have the same names behind "Mega"), and the orange haze of the radiation
 	/// that comes half way through: it marks a deadly place, so it is only let in as the smoke goes
-	/// Chaos's own blinding flash stays for the first second and goes as the mushroom takes over.
+	/// Chaos's own blinding flash stays at first and goes as the mushroom takes over.
 	enum Part { PART_NONE = 0, PART_CLOUD, PART_HAZE, PART_FLASH };
-	inline float flashLeft(float b) { return 1.0f - smooth(0.25f, 1.5f, b); }
+	inline float flashLeft(float b) { return 1.0f - smooth(0.8f, 2.5f, b); }	// (longer than the white ball: 1.4)
 	inline float hazeLeft(float b) { return 0.10f * smooth(7.0f, 9.0f, b) + 0.90f * smooth(12.0f, 17.0f, b); }
 	inline Part partOf(const char* system)
 	{

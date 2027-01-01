@@ -32,7 +32,7 @@ namespace GXNuke
 	using ZHRFuelAir::rise;
 
 	const float LIFE = 18.0f;	///< seconds until the last glow in the ground has gone (the smoke: 16.5)
-	const float SIZE = 1.3f, MEGA_SIZE = 1.6f;	///< (the mega missile's cap must stay under the camera)
+	const float SIZE = 1.2f, MEGA_SIZE = 1.5f;	///< (Chaos's own climbs out of the picture: this cap stays in it)
 
 	/// The effect list that raises the mushroom, two seconds after the missile hits: its size, 0 = not one
 	inline float sizeOf(const char* fx)
@@ -68,7 +68,7 @@ namespace GXNuke
 		const float R = (12.0f + 96.0f * rise(b, 0.22f)) * (1.0f - 0.28f * in), H = (10.0f + 66.0f * rise(b, 0.25f)) * (1.0f - 0.66f * in);
 		// the cap leaves it, quick at first
 		const float up = b > 0.3f ? b - 0.3f : 0.0f;
-		const float zp = 22.0f + 24.0f * smooth(0.0f, 0.7f, b) + 142.0f * rise(up, 3.4f);
+		const float zp = 22.0f + 24.0f * smooth(0.0f, 0.7f, b) + 96.0f * rise(up, 3.0f);
 		const float Rp = 4.0f + 54.0f * rise(b, 0.55f) + 30.0f * smooth(1.0f, 8.0f, b);
 		const float stem = (0.16f + 0.16f * smooth(0.6f, 3.0f, b)) * Rp;
 		const float dustR = 84.0f + 178.0f * rise(b, 1.0f);

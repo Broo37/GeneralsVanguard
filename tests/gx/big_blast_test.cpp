@@ -114,7 +114,7 @@ int main()
 				lastTop = top;
 				lastR = c.shape[0];
 			}
-			CHECK( fine && steady && lastTop > 300.0f );
+			CHECK( fine && steady && lastTop > 200.0f );
 		}
 		CHECK( !GXNuke::isPart( "MegaMega" ) );
 	}

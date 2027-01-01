@@ -35,6 +35,13 @@ layout(location = 0) flat in int iCloud;
 layout(location = 0) out vec4 oColour;	// premultiplied colour, what stays of the scene; blended: colour + below x alpha
 
 #define CLOUD u.clouds[iCloud]
+#ifdef GX_NUKE
+#define ROLL_Z (f.zp - 0.10 * f.Rp)
+#define ROLL_WIDE (0.9 * f.Rp * f.Rp)
+#else
+#define ROLL_Z f.zc
+#define ROLL_WIDE 5600.0
+#endif
 
 struct MarchResult
 {
@@ -342,7 +349,11 @@ MarchResult FuelAir(vec2 px, float tScene, float jit, float steps)
 	const float topZ = max(f.H * 1.25, f.zp + 0.62 * f.Rp) + 16.0;
 #endif
 	const float lean = 0.10 + 0.32 * gone;	// the smoke leans over with the wind as it thins
-	const float side = max(f.R * 1.16 + 8.0, f.Rp * 1.2 + 24.0) + lean * max(60.0, topZ * 0.45);
+#ifdef GX_NUKE
+	const float side = max(f.R * 1.16 + 8.0, f.Rp * 1.2 + 24.0) + lean * topZ * 0.45;
+#else
+	const float side = max(f.R * 1.16 + 8.0, f.Rp * 1.2 + 24.0) + lean * 60.0;
+#endif
 	const vec3 bmn = vec3(-side, -side, -3.0), bmx = vec3(side, side, topZ);
 	const vec3 binv = 1.0 / safeDir(dir);
 	const vec3 ta = (bmn - O) * binv, tb = (bmx - O) * binv;
@@ -384,19 +395,19 @@ MarchResult FuelAir(vec2 px, float tScene, float jit, float steps)
 				const float r = max(length(q.xy), 1e-3);
 				// the rim rolls like a smoke ring: up inside, out over the top, down outside
 #ifdef GX_NUKE
-				const float pr0 = max(0.60 * f.Rp, 30.0), zr = f.zp - 0.10 * f.Rp, wide = 0.9 * f.Rp * f.Rp;	// the cap's ring rolls: up through the stem, out over the top, down outside
+				const float pr0 = max(0.60 * f.Rp, 30.0);	// the cap's ring rolls: up through the stem, out over the top, down outside
 #else
-				const float pr0 = max(f.rc, 104.0), zr = f.zc, wide = 5600.0;
+				const float pr0 = max(f.rc, 104.0);
 #endif
-				const vec2 m = vec2(r - pr0, q.z - zr);
+				const vec2 m = vec2(r - pr0, q.z - ROLL_Z);
 				float sn, cs;
-				sinCos(roll * exp(-dot(m, m) / wide) * ramp(0.0, 0.55, r / pr0), sn, cs);
+				sinCos(roll * exp(-dot(m, m) / ROLL_WIDE) * ramp(0.0, 0.55, r / pr0), sn, cs);
 				const vec2 mr = vec2(cs * m.x - sn * m.y, sn * m.x + cs * m.y);
 				// and the column over the middle turns as it is drawn up
 				float sw, cw;
 				sinCos(off.z * 0.0045 * exp(-r * r / 5200.0), sw, cw);
 				const vec2 qt = vec2(cw * q.x - sw * q.y, sw * q.x + cw * q.y);
-				vec3 nq = vec3(qt / r * (pr0 + mr.x), zr + mr.y) * CLOUD.c6.w;
+				vec3 nq = vec3(qt / r * (pr0 + mr.x), ROLL_Z + mr.y) * CLOUD.c6.w;
 				// it boils: the whole pattern climbs through the dome, so new billows swell out of it and swallow the old ones (all at one
 				// speed, a little quicker in the middle: nothing is smeared)
 				nq.z += off.z * (0.72 + 0.28 * exp(-r * r / 9000.0));

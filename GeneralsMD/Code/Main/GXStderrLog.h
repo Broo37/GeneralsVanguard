@@ -26,6 +26,8 @@
 
 /**
  * Install the stderr mirror, writing generals-stderr.log (a previous one rotates to generals-stderr-prev.log).
+ * On Windows a full file rolls: the session's first part is kept as generals-stderr-start.log, the part before the
+ * current one as generals-stderr-mid.log, and generals-stderr.log goes on with the newest lines.
  * GX_STDERR_LOG=0 opts out. Idempotent: later calls are no-ops returning false (iOS installs its own sink earlier).
  *
  * @param dir  Directory to write into, INCLUDING its trailing separator; null or empty installs nothing.

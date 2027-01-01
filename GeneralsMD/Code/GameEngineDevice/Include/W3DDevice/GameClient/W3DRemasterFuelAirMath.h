@@ -72,12 +72,13 @@ namespace ZHRFuelAir
 	}
 
 	/// What an effect list of Chaos (and of the plain game) means for such a bomb
-	enum Step { STEP_NONE = 0, STEP_OPEN, STEP_IGNITE, STEP_BLAST, STEP_BLAST_ALONE };	///< BLAST: ends a bomb that burns; ALONE: also one of its own
+	enum Step { STEP_NONE = 0, STEP_OPEN, STEP_OPEN_BURNING, STEP_IGNITE, STEP_BLAST, STEP_BLAST_ALONE };	///< BURNING: lit as it opens, goes off by itself; BLAST: ends a bomb that is there; ALONE: also one of its own
+	const float OWN_BLAST = 1.1f;	///< Chaos's gas is lit the moment it is let out and goes off 1.0 to 1.1 s later; its own effects are not always shown
 	struct Sign { int step; bool moab; };
 	inline Sign signOf(const char* fx)
 	{
 		static const struct { const char* name; Sign sign; } KNOWN[] = {
-			{ "FX_FuelAirBombExplosion", { STEP_OPEN, false } }, { "FX_DaisyCutterExplode", { STEP_OPEN, false } }, { "FX_DaisyCutterIgnite", { STEP_IGNITE, false } },
+			{ "FX_FuelAirBombExplosion", { STEP_OPEN_BURNING, false } }, { "FX_DaisyCutterExplode", { STEP_OPEN, false } }, { "FX_DaisyCutterIgnite", { STEP_IGNITE, false } },
 			{ "FX_DaisyCutterFinalExplosion", { STEP_BLAST, false } }, { "FX_MOABExplode", { STEP_OPEN, true } }, { "FX_MOABIgnite", { STEP_IGNITE, true } },
 			{ "FX_MOABFinalExplosion", { STEP_BLAST, true } }, { "WeaponFX_MOAB_Blast", { STEP_BLAST_ALONE, true } } };
 		for (const auto& k : KNOWN)

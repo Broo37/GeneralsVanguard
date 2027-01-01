@@ -88,8 +88,8 @@ int main()
 		CHECK(many.isNew(ORDER_MOVE, point(0, 0, 0), point(0, 900, 0)));
 		CHECK(many.isNew(ORDER_MOVE, point(2000, 0, 0), point(900, 0, 0)));
 	}
-	// an aircraft's marks: every look draws, lies on the ground at its foot and stays near it; an unknown number is the scope
-	CHECK(airLook(0) == LOOK_PLAIN); CHECK(airLook(3) == LOOK_ARROW); CHECK(airLook(-1) == LOOK_SCOPE); CHECK(airLook(99) == LOOK_SCOPE);
+	// an aircraft's marks: every look draws, lies on the ground at its foot and stays near it; an unknown number is the arrow
+	CHECK(airLook(0) == LOOK_PLAIN); CHECK(airLook(3) == LOOK_ARROW); CHECK(airLook(-1) == LOOK_ARROW); CHECK(airLook(99) == LOOK_ARROW);
 	for (int look = 0; look < LOOKS; ++look)
 		for (float high = 15.0f; high < 3000.0f; high *= 3.0f)
 		{

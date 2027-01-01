@@ -42,6 +42,15 @@
 #include "GameClient/MapUtil.h"
 #include "GameLogic/GameLogic.h"
 
+// GeneralsX: what is on a map
+#include "GameClient/GlobalLanguage.h"
+#include "GameClient/DisplayString.h"
+#include "GameClient/DisplayStringManager.h"
+#include "GameClient/GameFont.h"
+#include "GameClient/GXBattlefieldLooks.h"
+#include "GameClient/GXMapCounts.h"
+#include "GameClient/Image.h"
+
 //-------------------------------------------------------------------------------------------------
 void W3DCameoMovieDraw( GameWindow *window, WinInstanceData *instData )
 {
@@ -680,6 +689,55 @@ void W3DNoDraw( GameWindow *window, WinInstanceData *instData )
 }
 
 void drawSkinnyBorder( Int x, Int y, Int width, Int height);
+// GeneralsX: what is on a map, see GameClient/GXMapCounts.h. A dark strip on the picture's bottom edge: the game's own
+// supply mark and tech mark, each with how many of them the map has.
+static void gxDrawMapCounts( const MapMetaData *mmData, Int pixelX, Int pixelY, Int width, Int height )
+{
+	static const Bool s_on = gxLooksSetting( "MapCounts", 1 ) != 0;
+	const Int supply = (Int)mmData->m_supplyPositions.size();
+	const Int tech = (Int)mmData->m_techPositions.size();
+	if (!GXMapCounts::shown( s_on, supply, tech ) || TheDisplayStringManager == nullptr || TheWindowManager == nullptr)
+		return;
+
+	static DisplayString *s_text[ 2 ] = { nullptr, nullptr };
+	static GameFont *s_font = nullptr;
+	if (s_font == nullptr && TheGlobalLanguageData != nullptr)
+		s_font = TheWindowManager->winFindFont( "Arial", TheGlobalLanguageData->adjustFontSize( 10 ), TRUE );
+	if (s_font == nullptr)
+		return;
+	const Int counts[ 2 ] = { supply, tech };
+	for (Int i = 0; i < 2; ++i)
+	{
+		if (s_text[ i ] == nullptr)
+			s_text[ i ] = TheDisplayStringManager->newDisplayString();
+		if (s_text[ i ] == nullptr)
+			return;
+		char number[ GXMapCounts::CHARS ];
+		GXMapCounts::text( counts[ i ], number );
+		UnicodeString line;
+		line.translate( AsciiString( number ) );
+		if (s_text[ i ]->getFont() != s_font)
+			s_text[ i ]->setFont( s_font );
+		if (s_text[ i ]->getText().compare( line ) != 0)
+			s_text[ i ]->setText( line );
+	}
+
+	const GXMapCounts::Strip s = GXMapCounts::layout( width, height, TheWindowManager->winFontHeight( s_font ),
+		s_text[ 0 ]->getWidth(), s_text[ 1 ]->getWidth() );
+	if (!s.fits)
+		return;
+	TheDisplay->drawFillRect( pixelX, pixelY + s.top, width, s.height, GameMakeColor( 0, 0, 0, 170 ) );
+	const Color ink = GameMakeColor( 255, 255, 255, 255 ), shade = GameMakeColor( 0, 0, 0, 255 );
+	if (const Image *mark = TheMappedImageCollection->findImageByName( "Cash" ))
+		TheDisplay->drawImage( mark, pixelX + s.supplyMarkX, pixelY + s.markY,
+			pixelX + s.supplyMarkX + s.markSize, pixelY + s.markY + s.markSize );
+	s_text[ 0 ]->draw( pixelX + s.supplyTextX, pixelY + s.textY, ink, shade );
+	if (const Image *mark = TheMappedImageCollection->findImageByName( "TecBuilding" ))
+		TheDisplay->drawImage( mark, pixelX + s.techMarkX, pixelY + s.markY,
+			pixelX + s.techMarkX + s.markSize, pixelY + s.markY + s.markSize );
+	s_text[ 1 ]->draw( pixelX + s.techTextX, pixelY + s.textY, ink, shade );
+}
+
 void W3DDrawMapPreview( GameWindow *window, WinInstanceData *instData)
 {
 	MapMetaData *mmData = (MapMetaData *)window->winGetUserData();
@@ -755,6 +813,7 @@ void W3DDrawMapPreview( GameWindow *window, WinInstanceData *instData)
 			TheDisplay->drawImage(image, pixelX + it->x, pixelY + it->y, pixelX + it->x + SUPPLY_TECH_SIZE, pixelY + it->y +SUPPLY_TECH_SIZE);
 			it++;
 		}
+	gxDrawMapCounts( mmData, pixelX, pixelY, width, height );	// GeneralsX: what is on a map
 	drawSkinnyBorder(pixelX - 1, pixelY - 1, width + 2, height + 2);
 }
 

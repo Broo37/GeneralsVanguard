@@ -61,6 +61,7 @@
 #if RTS_ZEROHOUR
 #include "GameLogic/GXCheatPower.h"	// GeneralsX: MSG_GX_CHEAT_FIRE_POWER
 #include "Common/GXProRules.h"		// GeneralsX: SHIFT_PLACE_BUILDINGS, onDozerConstruct
+#include "Common/GXRepeatBuild.h"	// GeneralsX: repeat production, onQueueUnitCreate
 #include "GameLogic/GXFogOrder.h"	// GeneralsX: orders into the fog
 #include "GameLogic/GXPlaySoldier.h"	// GeneralsX: play a soldier
 #include "GameLogic/GXStrikePlan.h"	// GeneralsX: strike plan
@@ -3492,6 +3493,17 @@ bool GameLogic::onQueueUnitCreate(MAYBE_UNUSED GameMessage *msg, AIGroupPtr &cur
 	// logic-side queue (a script, a flight deck, the AI) got different IDs on different machines, and a cancel by ID
 	// could remove different entries = desync. Every peer allocates it here instead; the message's second argument is
 	// no longer read (sweep c066-04).
+#if RTS_ZEROHOUR
+	// GeneralsX: repeat production (Common/GXRepeatBuild.h) - that second argument, with the one value no production ID ever
+	// had, makes this order the switch for the unit instead of one more of it. Only the factory's own player may flip it.
+	if( msg->getArgumentCount() >= 2 && GXRepeatBuild::orderToggles( msg->getArgument( 1 )->integer, TheNetwork != nullptr ) )
+	{
+		if( producer->getControllingPlayer() != getMessagePlayer( msg ) )
+			return false;
+		pu->gxToggleRepeat( whatToCreate );
+		return true;
+	}
+#endif
 	productionID = pu->requestUniqueUnitID();
 
 	// queue the build

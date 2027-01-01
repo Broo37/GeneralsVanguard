@@ -33,6 +33,7 @@
 
 #include "Common/BuildAssistant.h"
 #include "Common/GXProRules.h"
+#include "Common/GXRepeatBuild.h"
 #include "Common/Money.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
@@ -46,6 +47,9 @@
 #include "GameClient/ControlBar.h"
 #include "GameClient/GXShortcutPower.h"
 #include "GameClient/GXEvacuate.h"
+#include "GameClient/GXRepeatBuildShow.h"
+#include "GameClient/GXBattlefieldLooks.h"	// gxLooksSetting: a line of GXHud.ini
+#include "GameNetwork/NetworkInterface.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/Eva.h"
 #include "GameClient/GameClient.h"
@@ -102,6 +106,86 @@ static Int gxBuildBatch( void )
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 
+
+// GeneralsX: repeat production (Common/GXRepeatBuild.h) ---------------------------------------------
+Bool gxRepeatBuildClick()
+{
+#if RTS_ZEROHOUR
+	static Int s_on = -1;		// GXHud.ini RepeatBuild, read once: Field Desk writes it while the game is closed
+	if( s_on < 0 )
+	{
+		s_on = gxLooksSetting( "RepeatBuild", 1 ) != 0 ? 1 : 0;
+		fprintf( stderr, "[GXREPEAT] repeat production %d\n", s_on );
+	}
+	return TheKeyboard != nullptr && GXRepeatBuild::clickToggles( s_on == 1, TheNetwork != nullptr,
+		TheKeyboard->isAlt(), TheKeyboard->isShift(), TheKeyboard->isCtrl() );
+#else
+	return FALSE;
+#endif
+}
+
+void gxRepeatBuildSend( const ThingTemplate *unit, Bool repeatsNow, Bool say )
+{
+	if( unit == nullptr || TheMessageStream == nullptr )
+		return;
+	// the build order it stands for, told apart by the second number (GameLogic::onQueueUnitCreate)
+	GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_QUEUE_UNIT_CREATE );
+	msg->appendIntegerArgument( unit->getTemplateID() );
+	msg->appendIntegerArgument( GXRepeatBuild::TOGGLE );
+	if( say && TheInGameUI != nullptr )
+	{
+		UnicodeString words;
+		if( repeatsNow )
+			words.format( L"Repeat off: %ls", unit->getDisplayName().str() );
+		else
+			words.format( L"Repeat on: %ls  (Alt + click again to stop)", unit->getDisplayName().str() );
+		TheInGameUI->message( UnicodeString( L"%ls" ), words.str() );	// the name is text, never a format
+	}
+}
+
+Bool gxRepeatBuildOf( Object *factory, const ThingTemplate *unit )
+{
+#if RTS_ZEROHOUR
+	if( factory == nullptr || unit == nullptr || ProductionUpdate::gxRepeatingAnywhere() <= 0 )
+		return FALSE;
+	const ProductionUpdateInterface *pu = factory->getProductionUpdateInterface();
+	return pu != nullptr && pu->gxRepeats( unit );
+#else
+	return FALSE;
+#endif
+}
+
+Bool gxRepeatBuildMarks( GameWindow *button )
+{
+#if RTS_ZEROHOUR
+	if( button == nullptr || TheControlBar == nullptr || ProductionUpdate::gxRepeatingAnywhere() <= 0 )
+		return FALSE;
+	return TheControlBar->gxRepeatsButton( button );
+#else
+	return FALSE;
+#endif
+}
+
+/// Is `button` one of the command pane's build buttons, for a unit the one factory the bar shows keeps making?
+Bool ControlBar::gxRepeatsButton( GameWindow *button )
+{
+#if RTS_ZEROHOUR
+	if( m_currContext != CB_CONTEXT_COMMAND || m_currentSelectedDrawable == nullptr )
+		return FALSE;
+	Object *factory = m_currentSelectedDrawable->getObject();
+	if( factory == nullptr || !factory->isLocallyControlled() )
+		return FALSE;
+	for( Int i = 0; i < MAX_COMMANDS_PER_SET; ++i )
+	{
+		if( m_commandWindows[ i ] != button )
+			continue;
+		const CommandButton *command = (const CommandButton *)GadgetButtonGetData( button );
+		return command != nullptr && command->getCommandType() == GUI_COMMAND_UNIT_BUILD
+			&& gxRepeatBuildOf( factory, command->getThingTemplate() );
+	}
+#endif
+	return FALSE;
+}
 
 //-------------------------------------------------------------------------------------------------
 /** GeneralsX: SHIFT_PRODUCTION_QUEUE (Common/GXProRules.h) - a right-click at screen (x, y), from the command pane
@@ -455,6 +539,15 @@ CBCommandStatus ControlBar::processCommandUI( GameWindow *control,
 			// sanity, we must have something to build
 			DEBUG_ASSERTCRASH( whatToBuild, ("Undefined BUILD command for object '%s'",
 												 commandButton->getThingTemplate()->getName().str()) );
+
+			// GeneralsX: repeat production (Common/GXRepeatBuild.h) - Alt + click is the switch, not an order: it works with an
+			// empty bank and a full queue too, so it stands before their refusals
+			if( whatToBuild != nullptr && factory->isLocallyControlled() && factory->getProductionUpdateInterface() != nullptr
+					&& gxRepeatBuildClick() )
+			{
+				gxRepeatBuildSend( whatToBuild, gxRepeatBuildOf( factory, whatToBuild ), TRUE );
+				break;
+			}
 
 			CanMakeType cmt = TheBuildAssistant->canMakeUnit(factory, whatToBuild);
 

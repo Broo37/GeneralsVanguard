@@ -26,6 +26,7 @@
 #include "GameClient/GXBuildClock.h"
 #include "GameClient/GXBuildTabs.h"
 #include "GameClient/GXBuildTabsHooks.h"
+#include "GameClient/GXRepeatBuildShow.h"	// repeat production: the build tabs' switch and mark
 #include "GameClient/GXFactionTheme.h"
 #include "GameClient/GXFactoryPicture.h"
 #include "GameClient/GXRankRing.h"

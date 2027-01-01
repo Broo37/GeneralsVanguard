@@ -296,6 +296,8 @@ static void drawTabSymbol( Int tab, const Rect &r, Int making, Bool bright )
 	put( many, x + p.w + gap, r.y + ( r.h - th( 14 ) ) / 2, amber() );
 }
 
+static Bool tabRepeats( const TabCell &c );		// repeat production, below with the orders
+
 static void drawBuildTabs()
 {
 	for (Rect &e : s_ears)
@@ -404,6 +406,8 @@ static void drawBuildTabs()
 			if (!c.can)
 				fill( r, GameMakeColor( 0, 0, 0, 90 ) );
 			gxDrawCommandName( c.button, c.can, r.x, r.y, r.w, r.h );		// its name and badges, as on the bar's own button
+			if (tabRepeats( c ))
+				gxDrawRepeatMark( r.x, r.y, r.w, r.h );		// repeat production: a factory keeps making it
 			if (c.queued > 0)
 			{
 				// the corners belong to the badges: the number stands in the middle, what is done of the soonest along the top
@@ -487,6 +491,36 @@ static void orderBack()
 		}
 	if (back == nullptr)
 		TheMessageStream->appendMessage( GameMessage::MSG_DESTROY_SELECTED_GROUP );
+}
+
+/// Repeat production (Common/GXRepeatBuild.h): does one of the unit's factories keep making it?
+static Bool tabRepeats( const TabCell &c )
+{
+	if (ProductionUpdate::gxRepeatingAnywhere() <= 0 || c.thing == nullptr || c.thing->isKindOf( KINDOF_STRUCTURE ))
+		return FALSE;
+	for (ObjectID id : c.makers)
+		if (gxRepeatBuildOf( TheGameLogic->findObjectByID( id ), c.thing ))
+			return TRUE;
+	return FALSE;
+}
+
+/// Alt + click on a unit's tab cell: all its factories keep making it, or, when one already does, none.
+static void tabRepeatSwitch( const TabCell &c )
+{
+	const Bool was = tabRepeats( c );
+	Bool sent = FALSE;
+	for (ObjectID id : c.makers)
+	{
+		Object *obj = TheGameLogic->findObjectByID( id );
+		if (obj == nullptr || obj->getProductionUpdateInterface() == nullptr || gxRepeatBuildOf( obj, c.thing ) != was)
+			continue;		// already what the others become
+		orderTo( id );
+		gxRepeatBuildSend( c.thing, was, !sent );
+		sent = TRUE;
+	}
+	if (sent)
+		orderBack();
+	GXRecorder::note( "tab.repeat", "%s %s", c.thing->getName().str(), was ? "off" : "on" );
 }
 
 /// The words the bar's own button would say.
@@ -665,6 +699,8 @@ static Bool tabsClick( const void *what, Int button, Bool shift )
 			TheAudio->addAudioEvent( &click );
 			if (building)
 				tabStartPlacing( c );
+			else if (gxRepeatBuildClick())
+				tabRepeatSwitch( c );		// repeat production: the switch, with an empty bank too
 			else if (!c.can)
 				tabRefuse( c );
 			else

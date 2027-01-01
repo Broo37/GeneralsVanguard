@@ -51,6 +51,8 @@
 
 // A marathon session must not eat the disk. 8 MB matches the iOS sink.
 static const size_t kLogCap = 8u * 1024u * 1024u;
+// The cap in use. XX_LOG_CAP_KB (64 or more) makes it small for a test run, so a roll can be seen within a minute.
+static size_t s_logCap = kLogCap;
 
 // Dropped while under the cap: known per-frame / per-launch spam that would
 // otherwise burn the whole budget before anything interesting happens.
@@ -87,6 +89,17 @@ static bool s_keepPastCap = false;
 static bool s_capMarked = false;
 static size_t s_written = 0;
 static bool s_installed = false;
+
+// The diary rolls instead of going quiet (Windows). A match that outlasts the cap used to lose everything but errors:
+// about 52 minutes with the once-a-second recorder lines. Now the full file moves aside and a fresh one starts:
+//   generals-stderr-start.log  the session's first part (the launch lines), kept for the whole session
+//   generals-stderr-mid.log    the part before the current one, replaced at every roll
+//   generals-stderr.log        the newest lines, as before
+// At most three parts of the cap each. If a roll fails, the old rule applies: only the keep-list lines are recorded.
+static bool s_rollFailed = false;
+static unsigned s_parts = 1;
+static char s_logDir[1024] = "";
+static bool gxRollLog(void);
 
 // Linux has neither funopen() (Darwin-only) nor a reason to want one: its
 // stderr is already captured to a file by every harness that runs it.
@@ -154,6 +167,11 @@ void GXStderrLog_Consume(const char *buf, int len)
 		// boundary that falls in the middle of a line.
 		if (s_atLineStart)
 		{
+#ifdef _WIN32
+			// only between two lines, so no line is cut in half by a roll
+			if (s_written >= s_logCap && !s_rollFailed && !gxRollLog())
+				s_rollFailed = true;
+#endif
 			s_keepPastCap = gxMatchesAny(buf + i, len - i, kKeepPastCapPrefixes,
 				sizeof(kKeepPastCapPrefixes) / sizeof(kKeepPastCapPrefixes[0]));
 			// A keep-listed line beats a drop prefix ("[INI] ERROR").
@@ -165,7 +183,7 @@ void GXStderrLog_Consume(const char *buf, int len)
 		const char *nl = (const char *)memchr(buf + i, '\n', (size_t)(len - i));
 		const int seg = nl != NULL ? (int)(nl - (buf + i)) + 1 : (len - i);
 
-		const bool pastCap = (s_written >= kLogCap);
+		const bool pastCap = (s_written >= s_logCap);
 		bool emit;
 		if (pastCap)
 		{
@@ -202,6 +220,8 @@ void GXStderrLog_Consume(const char *buf, int len)
 
 static const char *const kLogLeaf = "generals-stderr.log";
 static const char *const kPrevLeaf = "generals-stderr-prev.log";
+static const char *const kStartLeaf = "generals-stderr-start.log";
+static const char *const kMidLeaf = "generals-stderr-mid.log";
 
 static bool gxBuildPath(char *out, size_t outSize, const char *dir, const char *leaf)
 {
@@ -241,6 +261,15 @@ static bool gxOpenLogFile(const char *dir)
 	remove(prevPath);
 	rename(curPath, prevPath);
 
+	// the parts of the session before are gone with it: its newest lines are the -prev file
+	char partPath[1024];
+	if (gxBuildPath(partPath, sizeof(partPath), dir, kStartLeaf))
+		remove(partPath);
+	if (gxBuildPath(partPath, sizeof(partPath), dir, kMidLeaf))
+		remove(partPath);
+	if (strlen(dir) < sizeof(s_logDir))
+		strcpy(s_logDir, dir);
+
 #ifdef _WIN32
 	// FILE_SHARE_READ so the log can be tailed/copied while the game runs.
 	s_logHandle = CreateFileA(curPath, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_DELETE,
@@ -249,6 +278,49 @@ static bool gxOpenLogFile(const char *dir)
 #else
 	s_logFd = open(curPath, O_WRONLY | O_CREAT | O_TRUNC, 0644);
 	return s_logFd >= 0;
+#endif
+}
+
+/// The current file is full: move it aside and start a fresh one. False = nothing changed, or no file is open any more.
+static bool gxRollLog(void)
+{
+#ifdef _WIN32
+	char curPath[1024];
+	char partPath[1024];
+	if (s_logDir[0] == '\0' || s_logHandle == INVALID_HANDLE_VALUE)
+		return false;
+	if (!gxBuildPath(curPath, sizeof(curPath), s_logDir, kLogLeaf))
+		return false;
+	if (!gxBuildPath(partPath, sizeof(partPath), s_logDir, s_parts == 1 ? kStartLeaf : kMidLeaf))
+		return false;
+
+	CloseHandle(s_logHandle);
+	s_logHandle = INVALID_HANDLE_VALUE;
+	remove(partPath);
+	const bool moved = rename(curPath, partPath) == 0;
+
+	// not moved (somebody holds the file without delete sharing): open it again and keep appending, under the old rule
+	s_logHandle = CreateFileA(curPath, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_DELETE,
+		NULL, moved ? CREATE_ALWAYS : OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+	if (s_logHandle == INVALID_HANDLE_VALUE)
+		return false;
+	if (!moved)
+	{
+		SetFilePointer(s_logHandle, 0, NULL, FILE_END);
+		return false;
+	}
+
+	++s_parts;
+	s_written = 0;
+	char mark[200];
+	const int n = snprintf(mark, sizeof(mark),
+		"[gx] log part %u: the start of this session is in %s%s%s\n",
+		s_parts, kStartLeaf, s_parts > 2 ? ", the part before this one in " : "", s_parts > 2 ? kMidLeaf : "");
+	if (n > 0)
+		gxRawWrite(mark, n < (int)sizeof(mark) ? n : (int)sizeof(mark) - 1);
+	return true;
+#else
+	return false;
 #endif
 }
 
@@ -910,6 +982,10 @@ bool GXStderrLog_Install(const char *dir)
 	const char *opt = getenv("GX_STDERR_LOG");
 	if (opt != NULL && opt[0] == '0' && opt[1] == '\0')
 		return false;
+
+	const char *capKb = getenv("XX_LOG_CAP_KB");
+	if (capKb != NULL && atoi(capKb) >= 64)
+		s_logCap = (size_t)atoi(capKb) * 1024u;
 
 	if (!gxOpenLogFile(dir))
 		return false;

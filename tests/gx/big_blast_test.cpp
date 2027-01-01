@@ -4,6 +4,7 @@
 
 #include "../../Core/GameEngineDevice/Source/W3DDevice/GameClient/GXRender/Device/GxFogMath.h"
 #include "../../GeneralsMD/Code/GameEngineDevice/Include/W3DDevice/GameClient/W3DRemasterFuelAirMath.h"
+#include "../../GeneralsMD/Code/GameEngineDevice/Include/W3DDevice/GameClient/GXNukeCloudMath.h"
 
 #include <cstdio>
 #include <initializer_list>
@@ -83,6 +84,41 @@ int main()
 		CHECK( nightAmount( 1, 1, 1, false ) == 0.0f && nightAmount( 1, 1, 1, true ) == 1.0f && nightAmount( 0.1f, 0.1f, 0.1f, false ) == 1.0f );
 	}
 
+	// ---- the nuclear missile
+	{
+		using GXNuke::sizeOf;
+		using GXNuke::isPart;
+		CHECK( sizeOf( "FX_ChappoNuke" ) > 1.0f && sizeOf( "FX_MegaChappoNuke" ) > sizeOf( "FX_ChappoNuke" ) );
+		for( const char *other : { "", "FX_NukeInitial", "FX_Nuke", "WeaponFX_NukeCannon", "WeaponFX_MOAB_Blast" } )
+			CHECK( sizeOf( other ) == 0.0f );
+		CHECK( sizeOf( nullptr ) == 0.0f );
+		CHECK( isPart( "NewNukeMushroomStem" ) && isPart( "MegaNewNukeMushroomStem" ) && isPart( "NukeDustShockwave" ) && isPart( "MegaNukeBlastWaveMidAir" ) );
+		for( const char *stays : { "", "Mega", "NukeRadiationInitial", "ChinaNukeInitialHeatRing", "NukeMushroomStem", "DaisyExplosion" } )
+			CHECK( !isPart( stays ) );
+		for( const float size : { GXNuke::SIZE, GXNuke::MEGA_SIZE } )
+		{
+			float lastTop = 0.0f, lastR = 0.0f;
+			bool fine = true, steady = true;
+			for( int i = 0; i < 20 * 60; ++i )
+			{
+				const float s = i / 60.0f;
+				TestCloud c;
+				const bool any = GXNuke::cloudAt( s, 500.0f, 400.0f, 20.0f, 0.2f, -0.25f, 431.0f, 0.5f, size, c );
+				CHECK( any == ( s < GXNuke::LIFE ) );
+				if( !any )
+					break;
+				fine = fine && GXRender::FogMath::usable( c );
+				const float top = ( c.glow[1] + 0.66f * c.glow[2] ) * 10.0f * size;	// where the cap ends
+				steady = steady && top >= lastTop && ( i == 0 || top - lastTop < 8.0f * size ) && ( i < 30 || fabsf( c.shape[0] - lastR ) < 0.02f );
+				CHECK( top < c.height * 1.45f + 60.0f && top < 400.0f );	// inside its box, under the camera
+				lastTop = top;
+				lastR = c.shape[0];
+			}
+			CHECK( fine && steady && lastTop > 200.0f );
+		}
+		CHECK( !GXNuke::isPart( "MegaMega" ) );
+	}
+
 	// ---- a blast among two fogs: its own kind, steps and slope reach the shader, in the right order
 	{
 		using namespace GXRender::FogMath;
@@ -113,7 +149,9 @@ int main()
 		CHECK( k.clouds[1].c1[3] == (float)kBlastSteps && k.clouds[1].c5[0] == 0.1f && k.clouds[1].c5[1] == -0.2f && k.clouds[1].c6[2] == c[1].scroll );
 		CHECK( k.clouds[1].boxMax[2] > c[1].height && k.clouds[1].boxMin[0] == -c[1].radius );
 		CHECK( k.clouds[0].c5[1] == 200.0f && k.clouds[0].c6[2] == 0.0f );	// a fog's glow stands where it did
-		c[1].kind = 2;
+		CHECK( GXNuke::cloudAt( 3.0f, 0.0f, 0.0f, 0.0f, 0.1f, -0.2f, 3.0f, 0.0f, GXNuke::SIZE, c[1] ) && build( f, v, k ) == 3 );
+		CHECK( k.clouds[1].c8[3] == 2.0f && k.clouds[1].c1[3] == (float)kBlastSteps && k.clouds[1].c5[1] == -0.2f );
+		c[1].kind = 3;
 		CHECK( build( f, v, k ) == 2 );
 	}
 

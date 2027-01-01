@@ -26,6 +26,7 @@
 #include "shaders/gx_fog_blast.frag.h"
 #include "shaders/gx_fog_depth.frag.h"
 #include "shaders/gx_fog_march.frag.h"
+#include "shaders/gx_fog_nuke.frag.h"
 #include "shaders/gx_fog_up.frag.h"
 
 #include <chrono>
@@ -95,19 +96,20 @@ bool GxFog::make(std::string* why)
 	m_vs = module(spv_gx_fog_vert, sizeof(spv_gx_fog_vert));
 	m_fsDepth = module(spv_gx_fog_depth_frag, sizeof(spv_gx_fog_depth_frag));
 	m_fsMarch = module(spv_gx_fog_march_frag, sizeof(spv_gx_fog_march_frag));
-	m_fsBlast = VK_NULL_HANDLE;
-	if (const char* file = std::getenv("XX_BLAST_SPV"))	// PROBE: a newer shader from a file
+	m_fsBlast = module(spv_gx_fog_blast_frag, sizeof(spv_gx_fog_blast_frag));
+	m_fsNuke = VK_NULL_HANDLE;
+	if (const char* file = std::getenv("XX_NUKE_SPV"))	// PROBE: a newer shader from a file
 		if (FILE* in = std::fopen(file, "rb")) {
 			std::vector<uint32_t> words(1 << 20);
 			words.resize(std::fread(words.data(), 4, words.size(), in));
 			std::fclose(in);
-			std::fprintf(stderr, "[STEPS] blast shader from a file, %u words\n", unsigned(words.size()));
-			m_fsBlast = module(words.data(), words.size() * 4);
+			std::fprintf(stderr, "[STEPS] nuke shader from a file, %u words\n", unsigned(words.size()));
+			m_fsNuke = module(words.data(), words.size() * 4);
 		}
-	if (!m_fsBlast)
-		m_fsBlast = module(spv_gx_fog_blast_frag, sizeof(spv_gx_fog_blast_frag));
+	if (!m_fsNuke)
+		m_fsNuke = module(spv_gx_fog_nuke_frag, sizeof(spv_gx_fog_nuke_frag));
 	m_fsUp = module(spv_gx_fog_up_frag, sizeof(spv_gx_fog_up_frag));
-	if (!m_vs || !m_fsDepth || !m_fsMarch || !m_fsBlast || !m_fsUp) {
+	if (!m_vs || !m_fsDepth || !m_fsMarch || !m_fsBlast || !m_fsNuke || !m_fsUp) {
 		*why = "shader modules";
 		return false;
 	}
@@ -210,7 +212,8 @@ bool GxFog::make(std::string* why)
 	m_pDepth = pipeline(m_fsDepth, smallFormat(0)->vk, VK_SAMPLE_COUNT_1_BIT, BlendNone);
 	m_pMarch = pipeline(m_fsMarch, smallFormat(1)->vk, VK_SAMPLE_COUNT_1_BIT, BlendCloud);
 	m_pBlast = pipeline(m_fsBlast, smallFormat(1)->vk, VK_SAMPLE_COUNT_1_BIT, BlendCloud);
-	if (!m_pDepth || !m_pMarch || !m_pBlast) {
+	m_pNuke = pipeline(m_fsNuke, smallFormat(1)->vk, VK_SAMPLE_COUNT_1_BIT, BlendCloud);
+	if (!m_pDepth || !m_pMarch || !m_pBlast || !m_pNuke) {
 		*why = "pipelines";
 		return false;
 	}
@@ -410,7 +413,7 @@ bool GxFog::record(Rc::GxPacketWriter& w, R::GxResources& res, uint32_t slot, R:
 			int b = a + 1;
 			while (b < n && constants.clouds[b].c8[3] == kind)
 				++b;
-			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, kind == float(GX_FOG_KIND_BLAST) ? m_pBlast : m_pMarch);
+			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, kind == float(GX_FOG_KIND_BLAST) ? m_pBlast : kind == float(GX_FOG_KIND_NUKE) ? m_pNuke : m_pMarch);
 			vkCmdDraw(cmd, 6 * uint32_t(b - a), 1, 6 * uint32_t(a), 0);
 			a = b;
 		}
@@ -487,10 +490,10 @@ void GxFog::shutdown(Rc::GxPacketWriter& w, R::GxResources& res)
 		if (kv.second)
 			vkDestroyPipeline(dev, kv.second, nullptr);
 	m_up.clear();
-	for (VkPipeline p : { m_pDepth, m_pMarch, m_pBlast })
+	for (VkPipeline p : { m_pDepth, m_pMarch, m_pBlast, m_pNuke })
 		if (p)
 			vkDestroyPipeline(dev, p, nullptr);
-	for (VkShaderModule m : { m_vs, m_fsDepth, m_fsMarch, m_fsBlast, m_fsUp })
+	for (VkShaderModule m : { m_vs, m_fsDepth, m_fsMarch, m_fsBlast, m_fsNuke, m_fsUp })
 		if (m)
 			vkDestroyShaderModule(dev, m, nullptr);
 	if (m_pool)
@@ -510,8 +513,8 @@ void GxFog::shutdown(Rc::GxPacketWriter& w, R::GxResources& res)
 		vmaDestroyBuffer(a, m_staging, m_stagingMem);
 	if (m_ubo)
 		vmaDestroyBuffer(a, m_ubo, m_uboMem);
-	m_pDepth = m_pMarch = m_pBlast = VK_NULL_HANDLE;
-	m_vs = m_fsDepth = m_fsMarch = m_fsBlast = m_fsUp = VK_NULL_HANDLE;
+	m_pDepth = m_pMarch = m_pBlast = m_pNuke = VK_NULL_HANDLE;
+	m_vs = m_fsDepth = m_fsMarch = m_fsBlast = m_fsNuke = m_fsUp = VK_NULL_HANDLE;
 	m_pool = VK_NULL_HANDLE;
 	m_layout = VK_NULL_HANDLE;
 	m_setLayout = VK_NULL_HANDLE;

@@ -18,6 +18,7 @@
 
 // W3DRemasterBigBlast.h. Follows a bomb by its effect lists as 0 Hour Remastered does (its W3DRemasterFuelAir.cpp), with Chaos's own
 // lists: there the parachute opens the bomb (FX_FuelAirBombExplosion) and the MOAB goes off at once (WeaponFX_MOAB_Blast).
+// Ours: the nuclear missile's mushroom (BigNukes, GXNukeCloudMath.h), a switch of its own.
 
 #include <math.h>
 #include <unordered_map>
@@ -30,6 +31,7 @@
 #include "GameClient/ParticleSys.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/TerrainLogic.h"
+#include "W3DDevice/GameClient/GXNukeCloudMath.h"
 #include "W3DDevice/GameClient/GxFogPass.h"
 #include "W3DDevice/GameClient/W3DRemasterBigBlast.h"
 #include "W3DDevice/GameClient/W3DRemasterFuelAirMath.h"
@@ -39,6 +41,9 @@ namespace
 	const float SAME_BOMB = 60.0f;		///< the gas falls a little between a bomb's effects
 	const float FIRE_REACH = 340.0f;	///< a bomb's particles are never further from its middle
 	const float HIGHEST = 120.0f;		///< a bomb that goes off higher above the ground keeps its classic look
+	const float HIGHEST_NUKE = 200.0f;	///< Chaos lets the missile's gas go off up to 110 above the ground or a roof
+	const int PART_NUKE = 100;			///< beside ZHRFuelAir::Part
+	enum { BOMBS = 1, NUKES = 2 };		///< what is switched on
 	const size_t MOST = 8;				///< more at once stay classic
 
 	struct Bomb
@@ -46,16 +51,18 @@ namespace
 		float x, y, z, slopeX, slopeY, seed;
 		float open, ignite, blast;	///< logic frames; < 0 = not yet
 		unsigned int id;
+		float nuke;					///< a nuclear missile's size, 0 = a bomb
 		bool moab, ownClock;		///< ownClock: goes off OWN_BLAST after its ignition when nothing told it to
 	};
 	std::vector<Bomb> s_bombs;
 
-	struct Origin { float x, y, frame, lit; unsigned int id; };	///< where a cloud was: what its systems leave behind stays hidden; lit: the frame its gas caught fire, < 0 = not yet
+	struct Origin { float x, y, frame, lit; unsigned int id; bool nuke; };	///< where a cloud was: what its systems leave behind stays hidden; lit: the frame its gas caught fire, < 0 = not yet
 	std::vector<Origin> s_origins;
 	struct Owned { UnsignedInt start; unsigned int origin; };	///< origin: 0 = none of ours
 	std::unordered_map<UnsignedInt, Owned> s_owned;	///< by system id; only the systems partOf names
 	std::unordered_map<const ParticleSystemTemplate*, int> s_parts;	///< templates live as long as the game
-	std::unordered_map<UnsignedInt, ZHRFuelAir::Sign> s_signs;		///< by effect list
+	struct Meaning { ZHRFuelAir::Sign sign; float nuke; };
+	std::unordered_map<UnsignedInt, Meaning> s_signs;	///< by effect list
 
 	int s_mode = -1;
 	float s_now = 0.0f;
@@ -83,10 +90,10 @@ namespace
 		return s < -0.25f ? -0.25f : (s > 0.25f ? 0.25f : s);
 	}
 
-	Bomb* start(const Coord3D& pos, bool moab)
+	Bomb* start(const Coord3D& pos, bool moab, float nuke = 0.0f)
 	{
 		const float ground = TheTerrainLogic->getGroundHeight(pos.x, pos.y), reach = 80.0f;
-		if (s_bombs.size() >= MOST || pos.z - ground > HIGHEST)
+		if (s_bombs.size() >= MOST || pos.z - ground > (nuke > 0.0f ? HIGHEST_NUKE : HIGHEST))
 			return nullptr;
 		Bomb b;
 		b.x = pos.x;
@@ -98,12 +105,13 @@ namespace
 		b.open = s_now;
 		b.ignite = b.blast = -1.0f;
 		b.moab = moab;
+		b.nuke = nuke;
 		b.ownClock = false;
 		b.id = ++s_total;
 		s_bombs.push_back(b);
-		s_origins.push_back({ pos.x, pos.y, s_now, -1.0f, b.id });
+		s_origins.push_back({ pos.x, pos.y, s_now, -1.0f, b.id, nuke > 0.0f });
 		if (s_total <= 12)
-			gxLooksLog("BigBlasts: %u: %s at %.0f,%.0f, frame %.0f", s_total, moab ? "MOAB" : "fuel air bomb", b.x, b.y, s_now);
+			gxLooksLog("BigBlasts: %u: %s at %.0f,%.0f, frame %.0f", s_total, nuke > 0.0f ? "nuclear missile" : moab ? "MOAB" : "fuel air bomb", b.x, b.y, s_now);
 		return &s_bombs.back();
 	}
 
@@ -127,7 +135,7 @@ namespace
 	bool justGone(const Coord3D& pos)	///< a bomb may end with two effect lists at once
 	{
 		for (const Bomb& b : s_bombs)
-			if (b.blast >= 0.0f && seconds(s_now - b.blast) < 0.2f && distance2(b.x, b.y, pos.x, pos.y) < SAME_BOMB * SAME_BOMB)
+			if (b.nuke <= 0.0f && b.blast >= 0.0f && seconds(s_now - b.blast) < 0.2f && distance2(b.x, b.y, pos.x, pos.y) < SAME_BOMB * SAME_BOMB)
 				return true;
 		return false;
 	}
@@ -140,12 +148,24 @@ namespace
 			if (TheNameKeyGenerator == nullptr)
 				return;
 			const AsciiString name = TheNameKeyGenerator->keyToName((NameKeyType)nameKey);
-			it = s_signs.emplace(nameKey, ZHRFuelAir::signOf(name.str())).first;
+			Meaning m = { { ZHRFuelAir::STEP_NONE, false }, 0.0f };
+			if (s_mode & BOMBS)
+				m.sign = ZHRFuelAir::signOf(name.str());
+			if (s_mode & NUKES)
+				m.nuke = GXNuke::sizeOf(name.str());
+			it = s_signs.emplace(nameKey, m).first;
 		}
-		const ZHRFuelAir::Sign sign = it->second;
-		if (sign.step == ZHRFuelAir::STEP_NONE || pos == nullptr || TheGameLogic == nullptr || TheTerrainLogic == nullptr)
+		const ZHRFuelAir::Sign sign = it->second.sign;
+		const float nuke = it->second.nuke;
+		if ((sign.step == ZHRFuelAir::STEP_NONE && nuke <= 0.0f) || pos == nullptr || TheGameLogic == nullptr || TheTerrainLogic == nullptr)
 			return;
 		checkGame();
+		if (nuke > 0.0f)
+		{
+			if (Bomb* b = start(*pos, false, nuke))
+				b->blast = s_now;
+			return;
+		}
 		if (sign.step == ZHRFuelAir::STEP_OPEN || sign.step == ZHRFuelAir::STEP_OPEN_BURNING)
 		{
 			Bomb* opened = start(*pos, sign.moab);
@@ -176,8 +196,16 @@ namespace
 			bomb->blast = s_now;
 	}
 
-	unsigned int originAt(const Coord3D& pos, int part)	///< 0 = none
+	unsigned int originAt(const Coord3D& pos, int part, UnsignedInt born)	///< 0 = none
 	{
+		if (part == PART_NUKE)
+		{
+			// (the missile's hit, two seconds earlier, uses some of the same systems: those stay)
+			for (const Origin& o : s_origins)
+				if (o.nuke && (float)born + 1.0f >= o.frame && distance2(o.x, o.y, pos.x, pos.y) < 30.0f * 30.0f)
+					return o.id;
+			return 0;
+		}
 		if (part == ZHRFuelAir::PART_OPENING)
 		{
 			for (const Bomb& b : s_bombs)
@@ -188,7 +216,7 @@ namespace
 		unsigned int best = 0;
 		float bestDist = FIRE_REACH * FIRE_REACH;
 		for (const Origin& o : s_origins)
-			if (distance2(o.x, o.y, pos.x, pos.y) < bestDist)
+			if (!o.nuke && distance2(o.x, o.y, pos.x, pos.y) < bestDist)
 			{
 				best = o.id;
 				bestDist = distance2(o.x, o.y, pos.x, pos.y);
@@ -203,18 +231,21 @@ bool W3DRemasterBigBlast_On()
 	{
 		if (TheGlobalData == nullptr)
 			return false;
-		s_mode = !TheGlobalData->m_headless && gxLooksSetting("BigBlasts", 0) > 0 ? 1 : 0;
-		gxLooksLog("BigBlasts: %s", s_mode == 0 ? "off" : "on (fuel air bombs and MOABs are one 3D cloud; Native renderer only)");
-		if (s_mode == 1)
+		s_mode = 0;
+		if (!TheGlobalData->m_headless)
+			s_mode = (gxLooksSetting("BigBlasts", 0) > 0 ? BOMBS : 0) | (gxLooksSetting("BigNukes", 0) > 0 ? NUKES : 0);
+		gxLooksLog("BigNukes: %s", (s_mode & NUKES) == 0 ? "off" : "on (a nuclear missile raises a 3D mushroom; Native renderer only)");
+		gxLooksLog("BigBlasts: %s", (s_mode & BOMBS) == 0 ? "off" : "on (fuel air bombs and MOABs are one 3D cloud; Native renderer only)");
+		if (s_mode != 0)
 			FXList::s_gxBigBlastHook = effectShown;
 	}
-	return s_mode == 1;
+	return s_mode != 0;
 }
 
 unsigned int W3DRemasterBigBlast_Clouds(GxFogCloud* out, unsigned int room, bool& alive)
 {
 	alive = false;
-	if (s_mode != 1 || TheGameLogic == nullptr || (s_bombs.empty() && s_origins.empty()))
+	if (s_mode <= 0 || TheGameLogic == nullptr || (s_bombs.empty() && s_origins.empty()))
 		return 0;
 	checkGame();
 	const RGBColor& sun = TheGlobalData->m_terrainDiffuse[0];
@@ -224,6 +255,19 @@ unsigned int W3DRemasterBigBlast_Clouds(GxFogCloud* out, unsigned int room, bool
 	for (size_t i = 0; i < s_bombs.size(); )
 	{
 		Bomb& b = s_bombs[i];
+		if (b.nuke > 0.0f)
+		{
+			if (since(b.blast) >= GXNuke::LIFE)
+			{
+				s_bombs[i] = s_bombs.back();
+				s_bombs.pop_back();
+				continue;
+			}
+			if (n < room && GXNuke::cloudAt(since(b.blast), b.x, b.y, b.z, b.slopeX, b.slopeY, b.seed, night, b.nuke, out[n]))
+				++n;
+			++i;
+			continue;
+		}
 		if (b.ownClock && b.blast < 0.0f && seconds(s_now - b.ignite) >= ZHRFuelAir::OWN_BLAST)
 			b.blast = s_now;
 		if (b.ignite >= 0.0f || b.blast >= 0.0f)
@@ -243,7 +287,7 @@ unsigned int W3DRemasterBigBlast_Clouds(GxFogCloud* out, unsigned int room, bool
 	}
 	for (size_t i = 0; i < s_origins.size(); )
 	{
-		if (seconds(s_now - s_origins[i].frame) > ZHRFuelAir::BLAST_LIFE + 4.0f)	// the last smoke of its systems has gone
+		if (seconds(s_now - s_origins[i].frame) > (s_origins[i].nuke ? GXNuke::LIFE + 8.0f : ZHRFuelAir::BLAST_LIFE + 4.0f))	// the last smoke of its systems has gone
 		{
 			s_origins[i] = s_origins.back();
 			s_origins.pop_back();
@@ -274,7 +318,7 @@ float W3DRemasterBigBlast_Shows(ParticleSystem* sys)
 		return 1.0f;
 	auto part = s_parts.find(tmpl);
 	if (part == s_parts.end())
-		part = s_parts.emplace(tmpl, ZHRFuelAir::partOf(tmpl->getName().str())).first;
+		part = s_parts.emplace(tmpl, GXNuke::isPart(tmpl->getName().str()) ? PART_NUKE : ZHRFuelAir::partOf(tmpl->getName().str())).first;
 	if (part->second == ZHRFuelAir::PART_NONE)
 		return 1.0f;
 	const UnsignedInt id = (UnsignedInt)sys->getSystemID(), born = sys->getStartFrame();
@@ -284,9 +328,9 @@ float W3DRemasterBigBlast_Shows(ParticleSystem* sys)
 		// one that rides on another system's particle does not know its own place: its particles do
 		Coord3D pos;
 		sys->getPosition(&pos);
-		if (Particle* first = part->second != ZHRFuelAir::PART_OPENING ? sys->getFirstParticle() : nullptr)
+		if (Particle* first = part->second != ZHRFuelAir::PART_OPENING && part->second != PART_NUKE ? sys->getFirstParticle() : nullptr)
 			pos = *first->getPosition();
-		const Owned o = { born, originAt(pos, part->second) };
+		const Owned o = { born, originAt(pos, part->second, born) };
 		own = s_owned.insert_or_assign(id, o).first;
 	}
 	if (own->second.origin == 0 || !s_drawn)

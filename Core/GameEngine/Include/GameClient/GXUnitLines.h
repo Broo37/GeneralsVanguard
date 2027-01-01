@@ -2,7 +2,8 @@
 // shape; W3DDevice/GameClient/GXUnitLineDraw.h finds the units and draws.
 //
 //   BUILDER  dashes from a builder to the site it is on its way to, arched over what stands between; gone once it builds there
-//   AIR      straight down from an aircraft to the ground or water under it, with a small ring there
+//   AIR      straight down from an aircraft to the ground or water under it, with a mark there: AirLineLook = 0 a plain ring,
+//            1 scope (a broken ring that turns, with a cross), 2 brackets (a locked square), 3 arrow (where it is heading)
 //   ORDER    dashes along the ground from a selected unit to where its order takes it, coloured by the order
 //
 // The idea of the builder's and the order's lines is from Zero Hour Reforged (olcayseygan, GPL-3.0). The code is our own.
@@ -21,6 +22,7 @@ namespace GXUnitLines
 typedef unsigned int Colour;			///< 0xAARRGGBB
 
 enum { AIR_OFF, AIR_SELECTED, AIR_ALL };
+enum { LOOK_PLAIN, LOOK_SCOPE, LOOK_BRACKETS, LOOK_ARROW, LOOKS };
 enum { MAX_LINES = 120 };					///< of one kind: more than that says nothing any more
 
 enum Order { ORDER_NONE, ORDER_MOVE, ORDER_ATTACK, ORDER_ATTACK_MOVE, ORDER_GUARD, ORDER_ENTER };
@@ -38,6 +40,7 @@ inline Colour orderColour( Order order )
 	}
 }
 
+inline int airLook( int setting ) { return setting < 0 || setting >= LOOKS ? (int)LOOK_SCOPE : setting; }
 inline int airMode( int setting ) { return setting <= 0 ? AIR_OFF : setting >= 2 ? AIR_ALL : AIR_SELECTED; }
 
 struct Point
@@ -284,7 +287,114 @@ public:
 		line( way, colour );
 	}
 
+	/// The mark of an aircraft: its line from `top` down to `foot` and the shape on the ground there, `r` wide, turned to its
+	/// `heading`. `turn` is an angle that grows with time. `ground( x, y )` gives the ground, so the shape follows a slope.
+	template<class Ground>
+	void aircraft( int look, const Point &top, const Point &foot, float r, float heading, float turn, Colour colour, Ground ground )
+	{
+		const Colour soft = fade( colour, 0.75f );
+		if( look == LOOK_PLAIN )
+		{
+			straight( top, foot, colour );
+			arc( foot, r, 0.0f, TURN, colour, ground );
+			return;
+		}
+		ladder( top, foot, r, soft );
+		if( look == LOOK_SCOPE )
+		{
+			for( int i = 0; i < 4; ++i )
+			{
+				const float a = turn + TURN * 0.25f * (float)i;
+				arc( foot, r, a + 0.28f, a + TURN * 0.25f - 0.28f, colour, ground );
+				spoke( foot, a, r * 0.72f, r * 1.3f, colour, ground );
+			}
+			for( int i = 0; i < 4; ++i )
+				spoke( foot, heading + TURN * 0.25f * (float)i, r * 0.1f, r * 0.34f, colour, ground );
+		}
+		else if( look == LOOK_BRACKETS )
+		{
+			for( int i = 0; i < 4; ++i )
+			{
+				const float a = heading + TURN * 0.25f * (float)i;
+				const float cx = cosf( a ), cy = sinf( a );
+				// the corner at ( 1, 1 ) of the square that looks along a, with a leg along each side
+				flat( foot, r * ( cx - cy ), r * ( cy + cx ), r * ( 0.45f * cx - cy ), r * ( 0.45f * cy + cx ), colour, ground );
+				flat( foot, r * ( cx - cy ), r * ( cy + cx ), r * ( cx - 0.45f * cy ), r * ( cy + 0.45f * cx ), colour, ground );
+				// a small diamond in the middle
+				const float bx = -cy, by = cx, s = r * 0.3f;
+				flat( foot, s * cx, s * cy, s * bx, s * by, colour, ground );
+			}
+		}
+		else
+		{
+			const float cx = cosf( heading ), cy = sinf( heading );
+			const float nose = r * 1.25f, tail = -r * 0.75f, wing = r * 0.8f, notch = -r * 0.3f;
+			flat( foot, nose * cx, nose * cy, tail * cx - wing * cy, tail * cy + wing * cx, colour, ground );
+			flat( foot, nose * cx, nose * cy, tail * cx + wing * cy, tail * cy - wing * cx, colour, ground );
+			flat( foot, notch * cx, notch * cy, tail * cx - wing * cy, tail * cy + wing * cx, colour, ground );
+			flat( foot, notch * cx, notch * cy, tail * cx + wing * cy, tail * cy - wing * cx, colour, ground );
+			for( int i = 0; i < 3; ++i )
+			{
+				// chevrons ahead, each fainter: the way it is heading
+				const float at = r * ( 1.75f + 0.6f * (float)i ), back = at - r * 0.35f, half = r * 0.38f;
+				const Colour c = fade( colour, 0.85f - 0.25f * (float)i );
+				flat( foot, at * cx, at * cy, back * cx - half * cy, back * cy + half * cx, c, ground );
+				flat( foot, at * cx, at * cy, back * cx + half * cy, back * cy - half * cx, c, ground );
+			}
+		}
+	}
+
 private:
+	static constexpr float TURN = 6.2831853f;
+
+	void straight( const Point &a, const Point &b, Colour colour )
+	{
+		shade( colour );
+		strip( a, b, m_dark, 1.7f );
+		strip( a, b, colour, 1.0f );
+	}
+
+	/// A straight piece on the ground, given from the middle of the mark.
+	template<class Ground>
+	void flat( const Point &mid, float ax, float ay, float bx, float by, Colour colour, Ground ground )
+	{
+		straight( point( mid.x + ax, mid.y + ay, ground( mid.x + ax, mid.y + ay ) ), point( mid.x + bx, mid.y + by, ground( mid.x + bx, mid.y + by ) ), colour );
+	}
+
+	template<class Ground>
+	void spoke( const Point &mid, float angle, float from, float to, Colour colour, Ground ground )
+	{
+		flat( mid, from * cosf( angle ), from * sinf( angle ), to * cosf( angle ), to * sinf( angle ), colour, ground );
+	}
+
+	template<class Ground>
+	void arc( const Point &mid, float r, float from, float to, Colour colour, Ground ground )
+	{
+		const int parts = 2 + (int)( ( to - from ) * 3.0f );
+		for( int i = 0; i < parts; ++i )
+		{
+			const float a = from + ( to - from ) * (float)i / (float)parts, b = from + ( to - from ) * (float)( i + 1 ) / (float)parts;
+			flat( mid, r * cosf( a ), r * sinf( a ), r * cosf( b ), r * sinf( b ), colour, ground );
+		}
+	}
+
+	/// The line down, as the scale of a height meter: a step every 20 feet, every third one wider.
+	void ladder( const Point &top, const Point &foot, float r, Colour colour )
+	{
+		straight( top, foot, colour );
+		const float high = top.z - foot.z;
+		const float ex = m_eye.x - foot.x, ey = m_eye.y - foot.y, far2 = sqrtf( ex * ex + ey * ey );
+		if( far2 < 0.01f )
+			return;
+		const float sx = -ey / far2, sy = ex / far2;				// across the screen
+		for( int i = 1; i < 40 && (float)i * 20.0f < high - 6.0f; ++i )
+		{
+			const Point p = mix( foot, top, (float)i * 20.0f / high );
+			const float half = r * ( i % 3 == 0 ? 0.42f : 0.2f );
+			straight( point( p.x - sx * half, p.y - sy * half, p.z ), point( p.x + sx * half, p.y + sy * half, p.z ), colour );
+		}
+	}
+
 	void shade( Colour colour ) { m_dark = fade( 0x8C000000u, (float)( colour >> 24 ) / 255.0f ); }
 
 	void dashed( const std::vector<Point> &way, float step, float flow, Colour colour, float wide )

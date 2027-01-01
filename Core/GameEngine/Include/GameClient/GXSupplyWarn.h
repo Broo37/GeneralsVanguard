@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include <cstdlib>
+
 namespace GXSupplyWarnRule
 {
 
@@ -18,9 +20,15 @@ constexpr int SCAN_SECONDS = 2;
 enum State { FINE, LOW, EMPTY };
 enum Say { NOTHING, SAY_LOW, SAY_EMPTY };
 
-constexpr State stateOf( int money )
+inline int probeLow()		// PROBE ONLY: XX_SUPPLY_LOW moves the line, so a full pile counts as low in a test
 {
-	return money <= 0 ? EMPTY : money <= LOW_MONEY ? LOW : FINE;
+	static const char *const text = getenv( "XX_SUPPLY_LOW" );
+	return text != nullptr ? atoi( text ) : LOW_MONEY;
+}
+
+inline State stateOf( int money )
+{
+	return money <= 0 ? EMPTY : money <= probeLow() ? LOW : FINE;
 }
 
 /// What to say when a pile goes from one state to another. A pile that fills up again is told of anew when it sinks.

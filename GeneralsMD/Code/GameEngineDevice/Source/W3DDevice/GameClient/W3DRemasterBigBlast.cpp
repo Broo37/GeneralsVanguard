@@ -45,13 +45,14 @@ namespace
 	{
 		float x, y, z, slopeX, slopeY, seed;
 		float open, ignite, blast;	///< logic frames; < 0 = not yet
+		unsigned int id;
 		bool moab, ownClock;		///< ownClock: goes off OWN_BLAST after its ignition when nothing told it to
 	};
 	std::vector<Bomb> s_bombs;
 
-	struct Origin { float x, y, frame; };	///< where a cloud was: what its systems leave behind stays hidden
+	struct Origin { float x, y, frame, lit; unsigned int id; };	///< where a cloud was: what its systems leave behind stays hidden; lit: the frame its gas caught fire, < 0 = not yet
 	std::vector<Origin> s_origins;
-	struct Owned { UnsignedInt start; bool ours; };
+	struct Owned { UnsignedInt start; unsigned int origin; };	///< origin: 0 = none of ours
 	std::unordered_map<UnsignedInt, Owned> s_owned;	///< by system id; only the systems partOf names
 	std::unordered_map<const ParticleSystemTemplate*, int> s_parts;	///< templates live as long as the game
 	std::unordered_map<UnsignedInt, ZHRFuelAir::Sign> s_signs;		///< by effect list
@@ -98,22 +99,23 @@ namespace
 		b.ignite = b.blast = -1.0f;
 		b.moab = moab;
 		b.ownClock = false;
+		b.id = ++s_total;
 		s_bombs.push_back(b);
-		s_origins.push_back({ pos.x, pos.y, s_now });
-		if (++s_total <= 12)
+		s_origins.push_back({ pos.x, pos.y, s_now, -1.0f, b.id });
+		if (s_total <= 12)
 			gxLooksLog("BigBlasts: %u: %s at %.0f,%.0f, frame %.0f", s_total, moab ? "MOAB" : "fuel air bomb", b.x, b.y, s_now);
 		return &s_bombs.back();
 	}
 
-	/// The nearest bomb that has not gone off; lit: 0 = not burning yet, 1 = burning, -1 = either
-	Bomb* waiting(const Coord3D& pos, int lit)
+	/// The nearest bomb that has not gone off, burning already or not yet
+	Bomb* waiting(const Coord3D& pos, bool lit)
 	{
 		Bomb* best = nullptr;
 		float bestDist = SAME_BOMB * SAME_BOMB;
 		for (Bomb& b : s_bombs)
 		{
 			const float d = distance2(b.x, b.y, pos.x, pos.y);
-			if (d < bestDist && b.blast < 0.0f && (lit < 0 || (b.ignite >= 0.0f) == (lit == 1)))
+			if (d < bestDist && b.blast < 0.0f && (b.ignite >= 0.0f) == lit)
 			{
 				best = &b;
 				bestDist = d;
@@ -156,37 +158,42 @@ namespace
 		}
 		if (sign.step == ZHRFuelAir::STEP_IGNITE)
 		{
-			if (waiting(*pos, 1) != nullptr)
+			if (waiting(*pos, true) != nullptr)
 				return;	// it burns already
-			Bomb* bomb = waiting(*pos, 0);
+			Bomb* bomb = waiting(*pos, false);
 			if (bomb == nullptr)
 				bomb = start(*pos, sign.moab);	// its opening was not seen
 			if (bomb != nullptr)
 				bomb->ignite = s_now;
 			return;
 		}
-		Bomb* bomb = waiting(*pos, 1);
+		Bomb* bomb = waiting(*pos, true);
 		if (bomb == nullptr)
-			bomb = waiting(*pos, 0);
+			bomb = waiting(*pos, false);
 		if (bomb == nullptr && sign.step == ZHRFuelAir::STEP_BLAST_ALONE && !justGone(*pos))
 			bomb = start(*pos, sign.moab);
 		if (bomb != nullptr)
 			bomb->blast = s_now;
 	}
 
-	bool oursAt(const Coord3D& pos, int part)
+	unsigned int originAt(const Coord3D& pos, int part)	///< 0 = none
 	{
 		if (part == ZHRFuelAir::PART_OPENING)
 		{
 			for (const Bomb& b : s_bombs)
 				if (s_now - b.open < (float)LOGICFRAMES_PER_SECOND && distance2(b.x, b.y, pos.x, pos.y) < 1.0f)
-					return true;
-			return false;
+					return b.id;
+			return 0;
 		}
+		unsigned int best = 0;
+		float bestDist = FIRE_REACH * FIRE_REACH;
 		for (const Origin& o : s_origins)
-			if (distance2(o.x, o.y, pos.x, pos.y) < FIRE_REACH * FIRE_REACH)
-				return true;
-		return false;
+			if (distance2(o.x, o.y, pos.x, pos.y) < bestDist)
+			{
+				best = o.id;
+				bestDist = distance2(o.x, o.y, pos.x, pos.y);
+			}
+		return best;
 	}
 }
 
@@ -219,6 +226,10 @@ unsigned int W3DRemasterBigBlast_Clouds(GxFogCloud* out, unsigned int room, bool
 		Bomb& b = s_bombs[i];
 		if (b.ownClock && b.blast < 0.0f && seconds(s_now - b.ignite) >= ZHRFuelAir::OWN_BLAST)
 			b.blast = s_now;
+		if (b.ignite >= 0.0f || b.blast >= 0.0f)
+			for (Origin& o : s_origins)
+				if (o.id == b.id && o.lit < 0.0f)
+					o.lit = b.ignite >= 0.0f ? b.ignite : b.blast - ZHRFuelAir::OWN_BLAST * (float)LOGICFRAMES_PER_SECOND;
 		const ZHRFuelAir::Times t = { since(b.open), since(b.ignite), since(b.blast) };
 		if (ZHRFuelAir::over(t))
 		{
@@ -256,16 +267,16 @@ void W3DRemasterBigBlast_Drawn(bool drawn)
 	s_drawn = drawn && !s_probeOff;
 }
 
-bool W3DRemasterBigBlast_Hides(ParticleSystem* sys)
+float W3DRemasterBigBlast_Shows(ParticleSystem* sys)
 {
 	const ParticleSystemTemplate* tmpl = s_origins.empty() ? nullptr : sys->getTemplate();
 	if (tmpl == nullptr)
-		return false;
+		return 1.0f;
 	auto part = s_parts.find(tmpl);
 	if (part == s_parts.end())
 		part = s_parts.emplace(tmpl, ZHRFuelAir::partOf(tmpl->getName().str())).first;
 	if (part->second == ZHRFuelAir::PART_NONE)
-		return false;
+		return 1.0f;
 	const UnsignedInt id = (UnsignedInt)sys->getSystemID(), born = sys->getStartFrame();
 	auto own = s_owned.find(id);
 	if (own == s_owned.end() || own->second.start != born)
@@ -273,10 +284,16 @@ bool W3DRemasterBigBlast_Hides(ParticleSystem* sys)
 		// one that rides on another system's particle does not know its own place: its particles do
 		Coord3D pos;
 		sys->getPosition(&pos);
-		if (Particle* first = part->second == ZHRFuelAir::PART_FIRE ? sys->getFirstParticle() : nullptr)
+		if (Particle* first = part->second != ZHRFuelAir::PART_OPENING ? sys->getFirstParticle() : nullptr)
 			pos = *first->getPosition();
-		const Owned o = { born, oursAt(pos, part->second) };
+		const Owned o = { born, originAt(pos, part->second) };
 		own = s_owned.insert_or_assign(id, o).first;
 	}
-	return own->second.ours && s_drawn;
+	if (own->second.origin == 0 || !s_drawn)
+		return 1.0f;
+	if (part->second == ZHRFuelAir::PART_GAS)
+		for (const Origin& o : s_origins)
+			if (o.id == own->second.origin)
+				return ZHRFuelAir::gasLeft(o.lit < 0.0f ? -1.0f : seconds(s_now - o.lit));
+	return 0.0f;
 }

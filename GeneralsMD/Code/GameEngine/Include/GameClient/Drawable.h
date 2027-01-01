@@ -239,6 +239,8 @@ enum DrawableStatus CPP_11(: DrawableStatusBits)
 	DRAWABLE_STATUS_NO_STATE_PARTICLES		= 0x00000008,		///< do *not* auto-create particle systems based on model condition
 	DRAWABLE_STATUS_NO_SAVE								= 0x00000010,		///< do *not* save this drawable (UI fluff only). ignored (error, actually) if attached to an object
 
+	DRAWABLE_STATUS_GX_GHOST							= 0x00000020,		///< GeneralsX: the picture of a building that was lost (GXRebuildLost.inl): the mouse goes through it
+
 	DRAWABLE_STATUS_DEFAULT = DRAWABLE_STATUS_SHADOWS,
 };
 

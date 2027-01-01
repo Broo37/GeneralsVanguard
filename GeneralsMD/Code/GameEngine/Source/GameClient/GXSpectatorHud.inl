@@ -599,6 +599,9 @@ static void picksNewMatch();			// GXHudPicks.inl
 static void keysNewMatch();				// GXHudKeys.inl
 static void keysFreeFaces();
 static void tabsNewMatch();				// GXBuildTabs.inl
+static void lostNewMatch();				// GXRebuildLost.inl
+static void lostUpdate();
+static void drawLostTags();
 
 static void loadMatchState()
 {
@@ -614,6 +617,7 @@ static void loadMatchState()
 	picksNewMatch();
 	keysNewMatch();
 	tabsNewMatch();
+	lostNewMatch();
 	loadChords();
 	loadPlayerChords();
 	loadPlayerStages();
@@ -5287,6 +5291,7 @@ static void trackGeneralPointUpdate()
 	if (!s_loaded)
 		loadMatchState();
 	trackGeneralPoint();
+	lostUpdate();
 	GXHonorsBoard::update();		// the skirmish medals, read here for the same reason
 }
 
@@ -5314,6 +5319,8 @@ static void underWindows( Bool overlayHidden )
 	if (s_mode != MODE_LEGACY || s_set.generalsx)
 		sampleStatuses();
 	s_hitCount = 0;
+	if (!overlayHidden)
+		drawLostTags();
 	GameWindow *bar = barWindow();
 	if (s_mode == MODE_SPECTATOR)
 		gxControlBarArtOff = FALSE;		// the spectator HUD hides the bar itself
@@ -6577,6 +6584,7 @@ static void drawStrikeWarning()
 #include "GXHudKeys.inl"
 #include "GXHudPicks.inl"
 #include "GXBuildTabs.inl"
+#include "GXRebuildLost.inl"
 
 static Bool drawPlayerMode()
 {
@@ -6586,6 +6594,7 @@ static Bool drawPlayerMode()
 	drawAttackAlerts();
 	drawGirlCards();
 	drawObjectives();
+	drawLostLine();
 	fitAttackMark();
 	GameWindow *bar = barWindow();
 	if (s_boardHeld && IsInGameChatActive())
@@ -8274,6 +8283,10 @@ Object *gxTabBuilder( const Coord3D *spot, Bool queued )
 
 void gxTabOrderTo( const Object *builder ) { GXSpecHud::orderTo( builder->getID() ); }
 void gxTabOrderBack() { GXSpecHud::orderBack(); }
+
+// ---- rebuild what I lost (GameClient/GXRebuildLost.h) ------------------------------------------------------------------
+void gxRebuildDied( const Object *obj ) { GXSpecHud::lostTold( obj ); }
+const char *gxRebuildKey() { return GXSpecHud::lostKey(); }
 
 Bool gxTabsCoverMouse()
 {

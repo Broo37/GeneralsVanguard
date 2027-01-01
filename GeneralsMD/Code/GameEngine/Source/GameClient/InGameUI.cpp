@@ -140,6 +140,8 @@
 #include "GameClient/GXCaptureBar.h"
 #include "Common/GXKeptWrecks.h"
 #include "GameClient/GXAutoSave.h"			// the game saves itself
+#include "GameClient/GXRebuildLost.h"		// rebuild what I lost
+#include "GameLogic/Module/RebuildHoleBehavior.h"
 #include "GameClient/GXSceneSkip.h"			// Space skips a mission's scene
 #include "GameClient/GXHostCamera.h"
 #include "Common/GameEngine.h"

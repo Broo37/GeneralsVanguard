@@ -66,6 +66,7 @@
 #include "GameLogic/ExperienceTracker.h"
 #include "GameLogic/FiringTracker.h"
 #include "GameLogic/GameLogic.h"
+#include "GameClient/GXRebuildLost.h"	// GeneralsX: rebuild what I lost
 #include "GameLogic/GXFogOrder.h"	// GeneralsX: orders into the fog
 #include "GameLogic/Locomotor.h"
 
@@ -4904,6 +4905,9 @@ void Object::onDie( DamageInfo *damageInfo )
 		if (die)
 			die->onDie(damageInfo);
 	}
+
+	if (!selfInflicted)
+		gxRebuildDied( this );	// GeneralsX: rebuild what I lost; notes it, for the interface
 
 	// When objects die we remove from the radar as they're really not interesting anymore
 	if( m_radarData )

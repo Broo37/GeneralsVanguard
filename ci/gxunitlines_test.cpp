@@ -32,6 +32,9 @@ int main()
 	CHECK(crowdAlpha(1) == 1.0f); CHECK(crowdAlpha(10) == 1.0f); CHECK(crowdAlpha(30) < 1.0f); CHECK(crowdAlpha(500) == 0.45f);
 	for (int i = 1; i < 300; ++i) CHECK(crowdAlpha(i + 1) <= crowdAlpha(i));
 	CHECK(fade(0xFF123456u, 0.5f) == 0x80123456u); CHECK(fade(0xFF123456u, 2.0f) == 0xFF123456u); CHECK(fade(0xFF123456u, -1.0f) == 0x00123456u);
+	// dark players' colours get lighter, light ones stay
+	CHECK(clear(0xFFFFFF00u) == 0xFFFFFF00u); CHECK(clear(0xFF3333FFu) != 0xFF3333FFu);
+	CHECK((clear(0xFF3333FFu) & 255u) >= 254u); CHECK((clear(0xFF3333FFu) >> 16 & 255u) > 80u); CHECK((clear(0xFF000000u) >> 24) == 255u);
 	// the arch: ends where it should, highest in the middle
 	{
 		std::vector<Point> way;

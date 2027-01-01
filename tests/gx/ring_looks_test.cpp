@@ -357,6 +357,38 @@ int main()
 		CHECK( fillSteps( 1.0f ) >= 24 && fillSteps( 100000.0f ) == FILL_MAX_STEPS );
 	}
 
+	// which pictures to load before the first ring shows: every layer of the player's side, none without a side
+	{
+		static Layers layers;
+		layersIn(
+			"layer gla radar ground fill GXRing_gla_tac_beam.tga 0 250.5 4000 0 0 30 live\n"
+			"layer usa radar ground pattern GXRing_usa_tac_ring.tga 0 24 44 8 0 0\n"
+			"layer gla radar ground marks GXRing_gla_tac_card.tga 3.72 49.6 43.4 1 0 0\n"
+			"layer gla lite ground pattern GXRing_gla_barbed_lite.tga 0 33 262 4 0 0\n"
+			"layer gla radar air pattern GXRing_gla_tac_blip.tga 0 9 30 4 0 1\n"
+			"layer china radar air pattern GXRing_china_tac_blip.tga 0 9 30 4 0 1\n", layers, "radar" );
+		CHECK( layers.count == 5 );			// the lite line is not of the chosen look
+		int picks[8] = { -1, -1, -1, -1, -1, -1, -1, -1 };
+		CHECK( layersToPreload( layers, SIDE_GLA, picks, 8 ) == 3 );
+		CHECK( picks[0] == 0 && picks[1] == 2 && picks[2] == 3 && picks[3] == -1 );		// fill, live and air layers too
+		CHECK( layersToPreload( layers, SIDE_USA, picks, 8 ) == 1 && picks[0] == 1 );
+		CHECK( layersToPreload( layers, SIDE_CHINA, picks, 8 ) == 1 && picks[0] == 4 );
+		// the side is not known, or is none of the three: nothing, the first ring looks for its pictures itself
+		CHECK( layersToPreload( layers, SIDE_NONE, picks, 8 ) == 0 );
+		CHECK( layersToPreload( layers, SIDE_COUNT, picks, 8 ) == 0 && layersToPreload( layers, -7, picks, 8 ) == 0 );
+		// no more than there is room for, and never without a place to write
+		int two[2] = { -1, -1 };
+		CHECK( layersToPreload( layers, SIDE_GLA, two, 2 ) == 2 && two[0] == 0 && two[1] == 2 );
+		CHECK( layersToPreload( layers, SIDE_GLA, picks, 0 ) == 0 && layersToPreload( layers, SIDE_GLA, nullptr, 8 ) == 0 );
+		// the busy look keeps its lite lines: they are loaded with it
+		layersIn(
+			"layer gla busy ground pattern GXRing_gla_barbed.tga 0 33 262 4 0 0\n"
+			"layer gla lite ground pattern GXRing_gla_barbed_lite.tga 0 33 262 4 0 0\n", layers, "busy" );
+		CHECK( layersToPreload( layers, SIDE_GLA, picks, 8 ) == 2 && picks[0] == 0 && picks[1] == 1 );
+		layers.count = 0;
+		CHECK( layersToPreload( layers, SIDE_GLA, picks, 8 ) == 0 );
+	}
+
 	if( s_failed == 0 )
 		printf( "ring looks: all checks passed\n" );
 	return s_failed == 0 ? 0 : 1;

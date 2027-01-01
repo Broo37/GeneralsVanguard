@@ -49,6 +49,12 @@ int main()
 	CHECK( !waits( true, true, false, false, true ) );	// its builder is dead
 	CHECK( !waits( true, true, false, true, false ) );	// captured
 
+	// Shift let go: the building leaves the cursor, but a click that has begun still counts
+	CHECK( placingEnds( true, false, false ) );
+	CHECK( !placingEnds( true, true, false ) );
+	CHECK( !placingEnds( true, false, true ) );
+	CHECK( !placingEnds( false, false, false ) );
+
 	if( s_failed == 0 )
 		printf( "shift_build_test: all passed\n" );
 	return s_failed == 0 ? 0 : 1;

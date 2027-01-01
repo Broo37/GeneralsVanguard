@@ -29,6 +29,7 @@
 
 #include "Common/BuildAssistant.h"
 #include "Common/GXProRules.h"	// GeneralsX: SHIFT_PLACE_BUILDINGS
+#include "Common/GXShiftBuild.h"	// GeneralsX: letting go of Shift ends the placing
 #include "Common/GameAudio.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
@@ -50,6 +51,16 @@
 
 
 
+// GeneralsX: SHIFT_PLACE_BUILDINGS - the building is still on the cursor because Shift was held when the last one was placed; and
+// whether Shift was held when the button went down (let go before the button, it still is a Shift placement).
+static Bool s_gxKept = FALSE;
+static Bool s_gxShiftPress = FALSE;
+
+static Bool gxShiftHeld()
+{
+	return TheKeyboard != nullptr && TheKeyboard->isShift();
+}
+
 //-------------------------------------------------------------------------------------------------
 PlaceEventTranslator::PlaceEventTranslator() : m_frameOfUpButton(-1)
 {
@@ -66,6 +77,19 @@ PlaceEventTranslator::~PlaceEventTranslator()
 GameMessageDisposition PlaceEventTranslator::translateGameMessage(const GameMessage *msg)
 {
 	GameMessageDisposition disp = KEEP_MESSAGE;
+
+#if RTS_ZEROHOUR
+	// GeneralsX: SHIFT_PLACE_BUILDINGS - with Shift let go the building leaves the cursor: the next click would place one more without
+	// Shift, and that ends the builder's list.
+	if( s_gxKept )
+	{
+		const Bool pending = TheInGameUI->getPendingPlaceType() != nullptr;
+		if( GXShiftBuild::placingEnds( pending != FALSE, gxShiftHeld() != FALSE, TheInGameUI->isPlacementAnchored() != FALSE ) )
+			TheInGameUI->placeBuildAvailable( nullptr, nullptr );
+		if( TheInGameUI->getPendingPlaceType() == nullptr )
+			s_gxKept = FALSE;
+	}
+#endif
 
 	switch(msg->getType())
 	{
@@ -110,6 +134,7 @@ GameMessageDisposition PlaceEventTranslator::translateGameMessage(const GameMess
 
 				// set this location as the placement anchor
 				TheInGameUI->setPlacementStart( &mouse );
+				s_gxShiftPress = gxShiftHeld();	// GeneralsX: SHIFT_PLACE_BUILDINGS
 
 /*
 //
@@ -199,7 +224,7 @@ GameMessageDisposition PlaceEventTranslator::translateGameMessage(const GameMess
 				// on the cursor for the next spot. Otherwise the retail 3-argument order and the cursor ends.
 #if RTS_ZEROHOUR
 				const Bool gxKeepPlacing = !isLineBuild && TheGameLogic->isGxProRule( GXProRules::SHIFT_PLACE_BUILDINGS )
-					&& TheKeyboard != nullptr && TheKeyboard->isShift();
+					&& ( gxShiftHeld() || s_gxShiftPress );
 #else
 				const Bool gxKeepPlacing = FALSE;
 #endif
@@ -336,7 +361,10 @@ GameMessageDisposition PlaceEventTranslator::translateGameMessage(const GameMess
 
 					// get out of pending placement mode, this will also clear the arrow anchor status
 					if( gxKeepPlacing )
+					{
 						TheInGameUI->setPlacementStart( nullptr );	// GeneralsX: only unhook the anchor, as a refused spot below does
+						s_gxKept = TRUE;
+					}
 					else
 						TheInGameUI->placeBuildAvailable( nullptr, nullptr );
 

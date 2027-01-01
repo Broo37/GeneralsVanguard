@@ -525,6 +525,8 @@ struct LookFiles
 	TextureClass *picture[GXRingMath::MAX_LAYERS];
 	Bool looked[GXRingMath::MAX_LAYERS];
 	Bool read;
+	Bool preloaded;					///< `preloadedSide` is set
+	Int preloadedSide;			///< the side whose pictures preload() has loaded
 };
 
 inline LookFiles &lookFiles( void )
@@ -589,11 +591,56 @@ inline TextureClass *lookPicture( Int index )
 	return picture;
 }
 
+/// Loads the pictures of the local player's rings before a ring is seen: called every frame the rings' drawing runs,
+/// ring or no ring, so the work falls into the first frame of a match, and is done once for a side. Without this the
+/// first ring of a match read the list file and loaded its 4 to 8 pictures from disk in its own frame (6 to 24 ms,
+/// once; measured, the pictures are about three quarters of it). The game's Get_Texture reads the file at once
+/// (W3DAssetManager asks for foreground loading), so lookPicture is the load; Init only makes sure of it, should a
+/// texture come back not yet read (TextureClass::Apply would then read it at its first draw). Nothing happens for the
+/// classic look, and nothing while the side is not known or has no ring of its own (an observer): lookPicture still
+/// looks for a picture the first time a ring wants it. Another side later (the next match, a loaded save): its
+/// pictures are loaded then.
+inline void preload( void )
+{
+	if( GXRingMath::isClassic( settings().look ) || ThePlayerList == nullptr )
+		return;
+	const Int side = localSide( ThePlayerList->getLocalPlayer() );
+	if( side == GXRingMath::SIDE_NONE )
+		return;
+	LookFiles &files = lookFiles();
+	if( !files.read || ( files.preloaded && files.preloadedSide == side ) )
+		return;
+	files.preloaded = TRUE;
+	files.preloadedSide = side;
+
+	const std::chrono::steady_clock::time_point from = std::chrono::steady_clock::now();
+	static Int s_picks[GXRingMath::MAX_LAYERS];
+	const Int count = GXRingMath::layersToPreload( files.layers, side, s_picks, GXRingMath::MAX_LAYERS );
+	Int loaded = 0;		// layers whose picture the user has
+	for( Int i = 0; i < count; ++i )
+	{
+		TextureClass *picture = lookPicture( s_picks[i] );
+		if( picture == nullptr )
+			continue;
+		++loaded;
+		if( !picture->Is_Initialized() )
+			picture->Init();			// not read yet after all: read it now, on this thread
+	}
+	const double ms = (double)std::chrono::duration_cast<std::chrono::microseconds>( std::chrono::steady_clock::now() - from ).count() / 1000.0;
+	if( GXRecorder::on() )		// a line of its own: every time, and without the picture a first-time line asks for
+	{
+		fprintf( stderr, "[GXREC] f=%u ring.looks.preload look=%s side=%d layers=%d pictures=%d ms=%.2f\n",
+				TheGameLogic != nullptr ? (unsigned)TheGameLogic->getFrame() : 0u, settings().look, (int)side, (int)count, (int)loaded, ms );
+		fflush( stderr );
+	}
+}
+
 /// Lets go of the pictures. Called when the buffer that draws the rings goes.
 inline void shutdown( void )
 {
 	REF_PTR_RELEASE( dashPictureSlot() );
 	LookFiles &files = lookFiles();
+	files.preloaded = FALSE;
 	for( Int i = 0; i < GXRingMath::MAX_LAYERS; ++i )
 	{
 		REF_PTR_RELEASE( files.picture[i] );
@@ -830,6 +877,7 @@ inline void draw( SegmentedLineClass *line, RenderInfoClass &rinfo )
 {
 	GXRecorder::Timed timed( GXRecorder::SLOT_RINGS );
 	static Frame s_frame;
+	preload();		// the look's pictures, in the first frame of a match and not in the first ring's
 	collect( s_frame );
 	if( s_frame.count == 0 || line == nullptr )
 		return;

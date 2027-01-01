@@ -692,6 +692,22 @@ inline float markTurn( float radius, float length )
 	return turn > 1.5707963f ? 1.5707963f : turn;
 }
 
+/// Which layers' pictures to load before the player can see a ring, so the first ring of a match costs no more than
+/// any other: every layer of the local player's `side`, ground and air, still and live, in the order of their lines
+/// (`layers` holds only the chosen look's lines, and for the busy look the lite ones its faint rings need). Writes
+/// their indices to `out`, at most `room`, and returns how many. None while the side is not known, or is one without
+/// a ring of its own: those pictures are then looked for when a ring first wants them, as before.
+inline int layersToPreload( const Layers &layers, int side, int *out, int room )
+{
+	if( side <= SIDE_NONE || side >= SIDE_COUNT || out == nullptr )
+		return 0;
+	int n = 0;
+	for( int i = 0; i < layers.count && n < room; ++i )
+		if( layers.layers[i].side == side )
+			out[n++] = i;
+	return n;
+}
+
 /// Which look a ring is drawn in, by name. Only the local player's own rings have another than the classic; a faint
 /// ring (a neighbour while placing, the hold key's crowd) of the busy look is drawn lite, so a full screen stays
 /// readable. The other looks stay themselves when faint: what they leave out then is told by layerShown. The name

@@ -160,7 +160,7 @@ inline void builders( GXUnitLines::Builder &build, const Player *viewer, Real aw
 		s_builders.clear();
 		viewer->iterateObjects( keepBuilder, &s_builders );
 	}
-	const GXUnitLines::Colour colour = GXAimCircle::bright( (GXAimCircle::Colour)viewer->getPlayerColor() );
+	const GXUnitLines::Colour colour = GXUnitLines::clear( GXAimCircle::bright( (GXAimCircle::Colour)viewer->getPlayerColor() ) );
 	std::vector<Point> way;
 	Int shown = 0;
 	for( size_t i = 0; i < s_builders.size() && shown < GXUnitLines::MAX_LINES; ++i )
@@ -196,7 +196,7 @@ inline Bool plumb( GXUnitLines::Builder &build, const Object *obj, Real strength
 	if( at.z - ground < LOW )
 		return FALSE;
 	const Player *owner = obj->getControllingPlayer();
-	const GXUnitLines::Colour colour = GXUnitLines::fade( GXAimCircle::bright( owner != nullptr ? (GXAimCircle::Colour)owner->getPlayerColor() : 0u ), strength );
+	const GXUnitLines::Colour colour = GXUnitLines::fade( GXUnitLines::clear( GXAimCircle::bright( owner != nullptr ? (GXAimCircle::Colour)owner->getPlayerColor() : 0u ) ), strength );
 	const Point foot = GXUnitLines::point( at.x, at.y, ground );
 	std::vector<Point> way;
 	way.push_back( at );

@@ -473,6 +473,14 @@ inline void collect( Frame &frame )
 
 /// The dash picture: lit for the first half of its height, dark for the rest, soft at the sides like the line's own
 /// picture. The line is drawn additive, so the dark half shows nothing. Made once; null when it cannot be made.
+// PROBE, never merge: where the first ring frame's time goes
+struct ProbeClock
+{
+	std::chrono::steady_clock::time_point from;
+	ProbeClock() : from( std::chrono::steady_clock::now() ) {}
+	double ms( void ) const { return (double)std::chrono::duration_cast<std::chrono::nanoseconds>( std::chrono::steady_clock::now() - from ).count() / 1000000.0; }
+};
+
 inline TextureClass *&dashPictureSlot( void )
 {
 	static TextureClass *s_picture = nullptr;
@@ -486,6 +494,7 @@ inline TextureClass *dashPicture( void )
 	if( s_tried )
 		return picture;
 	s_tried = TRUE;
+	ProbeClock probeDash;
 
 	TextureClass *made = new TextureClass( DASH_PICTURE_WIDTH, DASH_PICTURE_HEIGHT, WW3D_FORMAT_A8R8G8B8, MIP_LEVELS_1 );
 	SurfaceClass *surface = made->Get_Surface_Level( 0 );
@@ -515,6 +524,7 @@ inline TextureClass *dashPicture( void )
 		REF_PTR_RELEASE( made );
 	}
 	REF_PTR_RELEASE( surface );
+	fprintf( stderr, "[GXPROBE] ring.dash made ms=%.3f\n", probeDash.ms() );
 	return picture;
 }
 
@@ -535,6 +545,7 @@ inline LookFiles &lookFiles( void )
 		return s_files;
 	s_files.read = TRUE;
 	s_files.layers.count = 0;
+	ProbeClock probeFile;
 	AsciiString path = TheGlobalData->getPath_UserData();
 	path.concat( "GXRingLooks.txt" );
 	FILE *file = fopen( path.str(), "rb" );
@@ -546,6 +557,7 @@ inline LookFiles &lookFiles( void )
 	text[got] = 0;
 	// only the chosen look's lines are kept, so a file with many looks never crowds them out
 	GXRingMath::layersIn( text, s_files.layers, settings().look );
+	fprintf( stderr, "[GXPROBE] ring.file read+parse ms=%.3f bytes=%d\n", probeFile.ms(), (int)got );
 	GXRecorder::note( "ring.looks.file", "look=%s layers=%d", settings().look, (int)s_files.layers.count );
 	return s_files;
 }
@@ -578,7 +590,18 @@ inline TextureClass *lookPicture( Int index )
 		GXRecorder::note( "ring.looks.nopicture", "%s", layer.picture );
 		return nullptr;
 	}
+	ProbeClock probeGet;
 	TextureClass *picture = WW3DAssetManager::Get_Instance()->Get_Texture( layer.picture, MIP_LEVELS_1 );
+	const double probeGetMs = probeGet.ms();
+	if( picture != nullptr )
+	{
+		// what TextureClass::Apply would do at this layer's first draw, a few lines later in the same frame
+		const int was = picture->Is_Initialized() ? 1 : 0;
+		ProbeClock probeInit;
+		picture->Init();
+		fprintf( stderr, "[GXPROBE] ring.picture %s get ms=%.3f init ms=%.3f loadedBefore=%d loadedAfter=%d %dx%d\n", layer.picture, probeGetMs,
+				probeInit.ms(), was, picture->Is_Initialized() ? 1 : 0, (int)picture->Get_Width(), (int)picture->Get_Height() );
+	}
 	if( picture != nullptr )
 	{
 		// one picture may be a pattern in one layer and a mark in another: it repeats along the ring for both, and a
@@ -831,6 +854,12 @@ inline void draw( SegmentedLineClass *line, RenderInfoClass &rinfo )
 {
 	GXRecorder::Timed timed( GXRecorder::SLOT_RINGS );
 	static Frame s_frame;
+	ProbeClock probeAll;
+	struct ProbeEnd
+	{
+		const ProbeClock &clock;
+		~ProbeEnd() { const double ms = clock.ms(); if( ms > 2.0 ) fprintf( stderr, "[GXPROBE] ring.draw whole ms=%.3f\n", ms ); }
+	} probeEnd = { probeAll };
 	collect( s_frame );
 	if( s_frame.count == 0 || line == nullptr )
 		return;

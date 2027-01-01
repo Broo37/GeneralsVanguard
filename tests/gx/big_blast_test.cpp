@@ -116,8 +116,8 @@ int main()
 			}
 			CHECK( fine && steady && lastTop > 140.0f );
 		}
-		CHECK( GXNuke::partOf( "PostNuclearBlastRadiationCore" ) == GXNuke::PART_HAZE && GXNuke::partOf( "MegaPostNuclearExplosionRadiationFloat" ) == GXNuke::PART_HAZE );
-		CHECK( GXNuke::hazeLeft( 3.0f ) == 0.0f && GXNuke::hazeLeft( 16.0f ) == 1.0f && GXNuke::hazeLeft( GXNuke::LIFE ) == 1.0f );
+		CHECK( GXNuke::partOf( "PostNuclearBlastRadiationCore" ) == GXNuke::PART_HAZE && GXNuke::partOf( "MegaPostNuclearExplosionRadiationFloat" ) == GXNuke::PART_HAZE && GXNuke::partOf( "RadiationFieldLarge" ) == GXNuke::PART_HAZE );
+		CHECK( GXNuke::hazeLeft( 3.0f ) == 0.0f && GXNuke::hazeLeft( 10.0f ) < 0.2f && GXNuke::hazeLeft( 17.0f ) == 1.0f && GXNuke::hazeLeft( GXNuke::LIFE ) == 1.0f );
 	}
 
 	// ---- a blast among two fogs: its own kind, steps and slope reach the shader, in the right order

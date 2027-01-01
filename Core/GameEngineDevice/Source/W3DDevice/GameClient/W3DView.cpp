@@ -2267,6 +2267,7 @@ void W3DView::stepView()
 #include "GameLogic/Module/PhysicsUpdate.h"
 #include "GameLogic/Module/ProductionUpdate.h"
 #include "GameLogic/Module/SpecialPowerModule.h"
+#include "GameLogic/Weapon.h"
 #include <algorithm>
 #include <string>
 #include <vector>

@@ -5323,6 +5323,10 @@ Object* AIUpdateInterface::getNextMoodTarget( Bool calledByAI, Bool calledDuring
 	{
 		flags |= AI::UNFOGGED;
 	}
+	else if (AI::gxFairEyes( obj ))
+	{
+		flags |= AI::GX_FAIR_EYES;	// GeneralsX: the enemy asks the fog too (GXHud.ini FairEyes)
+	}
 
 	Object *newVictim = TheAI->findClosestEnemy(obj, rangeToFindWithin, flags, getAttackInfo(), extraFilter);
 

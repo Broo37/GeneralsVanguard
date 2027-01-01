@@ -363,6 +363,10 @@ inline bool firstOfKind( Kinds &kinds, const void *kind )
 // A ring is MOVING when it belongs to something selected or being placed; the rings of a crowd (the hold key, the
 // neighbours while placing) stand still: no spin, no breathing, no fill and no live layer.
 //
+// A filled area covers ground, and many of them together hide it. So the moving rings have their filled areas (the
+// Radar's beam is one) only while at most MAX_FILLED_THINGS things have moving rings; with more, the lines, the
+// marks, the motion and the live layers that are not fills (the running light) stay and the fills go.
+//
 // Offset, width and length are in world units for a ring of radius SIZE_RADIUS; smaller and bigger rings shrink and
 // grow them, within limits.
 
@@ -718,10 +722,22 @@ inline float strengthOf( float breathe, unsigned int ms, bool moving )
 	return strength < 0.0f ? 0.0f : strength > 1.0f ? 1.0f : strength;
 }
 
-/// Is this layer drawn at all? On a ring that stands still the filled area and the live layers are left out.
-inline bool layerShown( const Layer &layer, bool moving )
+/// The most things with moving rings at once that still have their filled areas.
+const int MAX_FILLED_THINGS = 3;
+
+/// May the moving rings of this frame have their filled areas? `movingThings`: how many things have moving rings.
+inline bool fillsAllowed( int movingThings )
 {
-	return moving || !( layer.kind == KIND_FILL || layer.live );
+	return movingThings <= MAX_FILLED_THINGS;
+}
+
+/// Is this layer drawn at all? On a ring that stands still the filled area and the live layers are left out. A
+/// filled area (live or not) is also left out of a moving ring when `fills` says no: too many things have one.
+inline bool layerShown( const Layer &layer, bool moving, bool fills = true )
+{
+	if( layer.kind == KIND_FILL )
+		return moving && fills;
+	return moving || !layer.live;
 }
 
 /// How far round the ring a layer of `spin` turns a minute has got at the clock time `ms`: the part of a whole turn,

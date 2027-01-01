@@ -488,6 +488,7 @@ static Object *TunnelNetworkScan(Object *owner)
 		PartitionFilterRelationship					f1(owner, PartitionFilterRelationship::ALLOW_ENEMIES);
 		PartitionFilterPossibleToAttack			f2(ATTACK_NEW_TARGET, owner, CMD_FROM_AI);
 		PartitionFilterSameMapStatus				filterMapStatus(owner);
+		PartitionFilterGXSeen								fSeen(owner);	// GeneralsX: Common/GXFairEyes.h
 
 		PartitionFilter *filters[16];
 		Int count = 0;
@@ -495,6 +496,8 @@ static Object *TunnelNetworkScan(Object *owner)
 		filters[count++] = &f1;
 		filters[count++] = &f2;
 		filters[count++] = &filterMapStatus;
+		if (AI::gxFairEyes( owner ))
+			filters[count++] = &fSeen;
 
 		Real visionRange = AITNGuardMachine::getStdGuardRange(owner);
 

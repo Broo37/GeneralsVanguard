@@ -172,6 +172,8 @@ public:
 	virtual const UnsignedInt *getLastHealingTimestamp() const = 0;
 	virtual ObjectID getClearableLastAttacker() const = 0;
 	virtual void clearLastAttacker() = 0;
+	/// GeneralsX: who hit this object last, and when (Common/GXFairEyes.h). A repair does not wipe it, as it wipes getLastDamageInfo.
+	virtual ObjectID gxGetLastHitter( UnsignedInt &frame ) const { frame = 0xffffffff; return INVALID_ID; }
 	virtual Bool getFrontCrushed() const = 0;
 	virtual Bool getBackCrushed() const = 0;
 

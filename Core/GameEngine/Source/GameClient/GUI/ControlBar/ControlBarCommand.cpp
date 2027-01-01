@@ -55,6 +55,7 @@
 #include "GameClient/InGameUI.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/ControlBar.h"
+#include "GameClient/GXRepeatBuildShow.h"	// GeneralsX: repeat production
 #include "GameClient/GXShortcutPower.h"
 #include "GameClient/HintSpy.h"
 #include "GameClient/GameWindow.h"
@@ -1227,6 +1228,12 @@ CommandAvailability ControlBar::getCommandAvailability( const CommandButton *com
 				if (bStatus == BSTATUS_NO || (bStatus == BSTATUS_ONLY_BY_AI && obj->getControllingPlayer()->getPlayerType() != PLAYER_COMPUTER))
 					return COMMAND_HIDDEN;
 			}
+
+			// GeneralsX: repeat production (Common/GXRepeatBuild.h) - a unit this factory keeps making stays clickable with an
+			// empty bank, a full queue and full parking places: that is when it waits, and Alt + click must still end it. A plain
+			// click then gets the refusal the order itself gives (ControlBar::processCommandUI).
+			if( gxRepeatBuildOf( obj, command->getThingTemplate() ) )
+				break;
 
 			if( queueMaxed )
 			{

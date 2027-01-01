@@ -88,6 +88,23 @@ int main()
 		CHECK(many.isNew(ORDER_MOVE, point(0, 0, 0), point(0, 900, 0)));
 		CHECK(many.isNew(ORDER_MOVE, point(2000, 0, 0), point(900, 0, 0)));
 	}
+	// an aircraft's marks: every look draws, lies on the ground at its foot and stays near it; an unknown number is the scope
+	CHECK(airLook(0) == LOOK_PLAIN); CHECK(airLook(3) == LOOK_ARROW); CHECK(airLook(-1) == LOOK_SCOPE); CHECK(airLook(99) == LOOK_SCOPE);
+	for (int look = 0; look < LOOKS; ++look)
+		for (float high = 15.0f; high < 3000.0f; high *= 3.0f)
+		{
+			Verts v;
+			const auto slope = [](float x, float) { return x * 0.2f; };
+			Builder(v, point(0, -300, 300)).aircraft(look, point(100, 50, 20 + high), point(100, 50, 20), 12.0f, 1.0f, 2.0f, 0xFF00FF00u, slope);
+			CHECK(!v.empty() && v.size() % 8 == 0 && v.size() < 1200);
+			int low = 0;
+			for (const Vert &p : v)
+			{
+				CHECK(p.x == p.x && fabsf(p.x - 100) < 60 && fabsf(p.y - 50) < 60 && p.z < high + 30);
+				if (fabsf(p.z - p.x * 0.2f) < 3.0f) ++low;
+			}
+			CHECK(low >= 40);
+		}
 	// dashes: cover their part at every moment, over the corners too, and never run past the end
 	for (int parts = 1; parts <= 9; parts += 4)
 		for (int f = 0; f < 10; ++f)

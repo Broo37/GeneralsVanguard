@@ -2053,7 +2053,8 @@ void MetaMap::generateMetaMap()
 		}
 	}
 
-	gxWriteKeyList(getFirstMetaMapRec());	// last: every key above is final}
+	gxWriteKeyList(getFirstMetaMapRec());	// last: every key above is final
+}
 
 //-------------------------------------------------------------------------------------------------
 void MetaMap::verifyMetaMap()

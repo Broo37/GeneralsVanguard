@@ -29,14 +29,15 @@ int main()
 {
 	using namespace ZHRFuelAir;
 	// ---- Chaos's effect lists
-	CHECK( signOf( "FX_FuelAirBombExplosion" ).step == STEP_OPEN && !signOf( "FX_FuelAirBombExplosion" ).moab );
+	CHECK( signOf( "FX_FuelAirBombExplosion" ).step == STEP_OPEN_BURNING && OWN_BLAST < WAIT_BLAST && !signOf( "FX_FuelAirBombExplosion" ).moab );
 	CHECK( signOf( "FX_DaisyCutterIgnite" ).step == STEP_IGNITE && signOf( "FX_DaisyCutterFinalExplosion" ).step == STEP_BLAST );
 	CHECK( signOf( "WeaponFX_MOAB_Blast" ).step == STEP_BLAST_ALONE && signOf( "WeaponFX_MOAB_Blast" ).moab );
 	for( const char *other : { "", "FX_Nuke", "WeaponFX_NukeCannon", "FX_DaisyCutter", "AirF_FX_AuroraBombExplode" } )
 		CHECK( signOf( other ).step == STEP_NONE );
 	CHECK( signOf( nullptr ).step == STEP_NONE );
-	CHECK( partOf( "DaisyExplosion" ) == PART_FIRE && partOf( "MOABMushroomStem" ) == PART_FIRE && partOf( "BuggySubExplosion" ) == PART_OPENING );
-	for( const char *stays : { "DaisyExplosionGasSpray", "DaisyExplosionGas", "MOABsparks", "MOABRing", "NukeMushroomStem", "" } )
+	CHECK( partOf( "DaisyExplosion" ) == PART_FIRE && partOf( "MOABMushroomStem" ) == PART_FIRE && partOf( "MOABsparks" ) == PART_FIRE && partOf( "BuggySubExplosion" ) == PART_OPENING );
+	CHECK( partOf( "NukeCannonBlastWave" ) == PART_OPENING && partOf( "StructureTransitionLargeFlare" ) == PART_OPENING );
+	for( const char *stays : { "DaisyExplosionGasSpray", "DaisyExplosionGas", "NukeMushroomStem", "" } )
 		CHECK( partOf( stays ) == PART_NONE );
 
 	// ---- every moment of both bombs gives numbers the device takes, on a slope too, and each ends

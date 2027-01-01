@@ -72,12 +72,13 @@ namespace ZHRFuelAir
 	}
 
 	/// What an effect list of Chaos (and of the plain game) means for such a bomb
-	enum Step { STEP_NONE = 0, STEP_OPEN, STEP_IGNITE, STEP_BLAST, STEP_BLAST_ALONE };	///< BLAST: ends a bomb that burns; ALONE: also one of its own
+	enum Step { STEP_NONE = 0, STEP_OPEN, STEP_OPEN_BURNING, STEP_IGNITE, STEP_BLAST, STEP_BLAST_ALONE };	///< BURNING: lit as it opens, goes off by itself; BLAST: ends a bomb that is there; ALONE: also one of its own
+	const float OWN_BLAST = 1.1f;	///< Chaos's gas is lit the moment it is let out and goes off 1.0 to 1.1 s later; its own effects are not always shown
 	struct Sign { int step; bool moab; };
 	inline Sign signOf(const char* fx)
 	{
 		static const struct { const char* name; Sign sign; } KNOWN[] = {
-			{ "FX_FuelAirBombExplosion", { STEP_OPEN, false } }, { "FX_DaisyCutterExplode", { STEP_OPEN, false } }, { "FX_DaisyCutterIgnite", { STEP_IGNITE, false } },
+			{ "FX_FuelAirBombExplosion", { STEP_OPEN_BURNING, false } }, { "FX_DaisyCutterExplode", { STEP_OPEN, false } }, { "FX_DaisyCutterIgnite", { STEP_IGNITE, false } },
 			{ "FX_DaisyCutterFinalExplosion", { STEP_BLAST, false } }, { "FX_MOABExplode", { STEP_OPEN, true } }, { "FX_MOABIgnite", { STEP_IGNITE, true } },
 			{ "FX_MOABFinalExplosion", { STEP_BLAST, true } }, { "WeaponFX_MOAB_Blast", { STEP_BLAST_ALONE, true } } };
 		for (const auto& k : KNOWN)
@@ -86,16 +87,21 @@ namespace ZHRFuelAir
 		return { STEP_NONE, false };
 	}
 
-	/// The particle systems such a blast takes the place of. The vapour's spray, the sparks and the flares stay.
-	enum Part { PART_NONE = 0, PART_FIRE, PART_OPENING };	///< OPENING: a small burst many effects use, a bomb's only at its very spot
+	/// The particle systems such a blast takes the place of. The vapour's spray stays.
+	enum Part { PART_NONE = 0, PART_FIRE, PART_OPENING };	///< OPENING: many effects use it, a bomb's only at its very spot and time
 	inline int partOf(const char* system)
 	{
 		static const char* const FIRE[] = { "DaisyExplosionScatterIgnite1", "DaisyExplosionScatterIgnite2", "DaisyFlameShockwave", "DaisyFlameShockwaveSmoke",
-			"DaisyExplosion", "DaisyExplosionSmoke", "MOABMushroomStem", "MOABExplosionArms", "MOABDustWave" };
+			"DaisyExplosion", "DaisyExplosionSmoke", "MOABMushroomStem", "MOABExplosionArms", "MOABDustWave", "MOABsparks" };
 		for (const char* f : FIRE)
 			if (strcmp(system, f) == 0)
 				return PART_FIRE;
-		return strcmp(system, "BuggySubExplosion") == 0 ? PART_OPENING : PART_NONE;
+		// a MOAB's big flare, ring of flames and ring of light: flat pictures the ground cuts into stripes across the new fire
+		static const char* const OPENING[] = { "BuggySubExplosion", "StructureTransitionLargeFlare", "NukeCannonBlastWave", "MOABRing" };
+		for (const char* o : OPENING)
+			if (strcmp(system, o) == 0)
+				return PART_OPENING;
+		return PART_NONE;
 	}
 
 	const float MOAB_SIZE = 1.15f;	///< of the fuel air bomb's

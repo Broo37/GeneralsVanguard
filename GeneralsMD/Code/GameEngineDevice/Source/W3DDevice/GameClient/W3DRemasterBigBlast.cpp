@@ -45,7 +45,7 @@ namespace
 	{
 		float x, y, z, slopeX, slopeY, seed;
 		float open, ignite, blast;	///< logic frames; < 0 = not yet
-		bool moab;
+		bool moab, ownClock;		///< ownClock: goes off OWN_BLAST after its ignition when nothing told it to
 	};
 	std::vector<Bomb> s_bombs;
 
@@ -97,6 +97,7 @@ namespace
 		b.open = s_now;
 		b.ignite = b.blast = -1.0f;
 		b.moab = moab;
+		b.ownClock = false;
 		s_bombs.push_back(b);
 		s_origins.push_back({ pos.x, pos.y, s_now });
 		if (++s_total <= 12)
@@ -104,15 +105,15 @@ namespace
 		return &s_bombs.back();
 	}
 
-	/// The bomb that waits for this step, the nearest one
-	Bomb* waiting(const Coord3D& pos, int step)
+	/// The nearest bomb that has not gone off; lit: 0 = not burning yet, 1 = burning, -1 = either
+	Bomb* waiting(const Coord3D& pos, int lit)
 	{
 		Bomb* best = nullptr;
 		float bestDist = SAME_BOMB * SAME_BOMB;
 		for (Bomb& b : s_bombs)
 		{
 			const float d = distance2(b.x, b.y, pos.x, pos.y);
-			if (d < bestDist && b.blast < 0.0f && (step == ZHRFuelAir::STEP_IGNITE ? b.ignite < 0.0f : b.ignite >= 0.0f))
+			if (d < bestDist && b.blast < 0.0f && (lit < 0 || (b.ignite >= 0.0f) == (lit == 1)))
 			{
 				best = &b;
 				bestDist = d;
@@ -143,20 +144,30 @@ namespace
 		if (sign.step == ZHRFuelAir::STEP_NONE || pos == nullptr || TheGameLogic == nullptr || TheTerrainLogic == nullptr)
 			return;
 		checkGame();
-		if (sign.step == ZHRFuelAir::STEP_OPEN)
+		if (sign.step == ZHRFuelAir::STEP_OPEN || sign.step == ZHRFuelAir::STEP_OPEN_BURNING)
 		{
-			start(*pos, sign.moab);
+			Bomb* opened = start(*pos, sign.moab);
+			if (opened != nullptr && sign.step == ZHRFuelAir::STEP_OPEN_BURNING)
+			{
+				opened->ignite = s_now;
+				opened->ownClock = true;
+			}
 			return;
 		}
-		Bomb* bomb = waiting(*pos, sign.step);
 		if (sign.step == ZHRFuelAir::STEP_IGNITE)
 		{
+			if (waiting(*pos, 1) != nullptr)
+				return;	// it burns already
+			Bomb* bomb = waiting(*pos, 0);
 			if (bomb == nullptr)
 				bomb = start(*pos, sign.moab);	// its opening was not seen
 			if (bomb != nullptr)
 				bomb->ignite = s_now;
 			return;
 		}
+		Bomb* bomb = waiting(*pos, 1);
+		if (bomb == nullptr)
+			bomb = waiting(*pos, 0);
 		if (bomb == nullptr && sign.step == ZHRFuelAir::STEP_BLAST_ALONE && !justGone(*pos))
 			bomb = start(*pos, sign.moab);
 		if (bomb != nullptr)
@@ -205,7 +216,9 @@ unsigned int W3DRemasterBigBlast_Clouds(GxFogCloud* out, unsigned int room, bool
 	unsigned int n = 0;
 	for (size_t i = 0; i < s_bombs.size(); )
 	{
-		const Bomb& b = s_bombs[i];
+		Bomb& b = s_bombs[i];
+		if (b.ownClock && b.blast < 0.0f && seconds(s_now - b.ignite) >= ZHRFuelAir::OWN_BLAST)
+			b.blast = s_now;
 		const ZHRFuelAir::Times t = { since(b.open), since(b.ignite), since(b.blast) };
 		if (ZHRFuelAir::over(t))
 		{

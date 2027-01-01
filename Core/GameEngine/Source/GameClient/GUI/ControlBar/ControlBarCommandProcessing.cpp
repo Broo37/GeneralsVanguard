@@ -540,8 +540,9 @@ CBCommandStatus ControlBar::processCommandUI( GameWindow *control,
 			DEBUG_ASSERTCRASH( whatToBuild, ("Undefined BUILD command for object '%s'",
 												 commandButton->getThingTemplate()->getName().str()) );
 
-			// GeneralsX: repeat production (Common/GXRepeatBuild.h) - Alt + click is the switch, not an order: it works with an
-			// empty bank and a full queue too, so it stands before their refusals
+			// GeneralsX: repeat production (Common/GXRepeatBuild.h) - Alt + click is the switch, not an order. Switching it off
+			// works with an empty bank and a full queue too (getCommandAvailability keeps a repeating unit's button alive), so it
+			// stands before their refusals
 			if( whatToBuild != nullptr && factory->isLocallyControlled() && factory->getProductionUpdateInterface() != nullptr
 					&& gxRepeatBuildClick() )
 			{

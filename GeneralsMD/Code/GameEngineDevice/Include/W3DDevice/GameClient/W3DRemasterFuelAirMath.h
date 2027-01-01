@@ -87,8 +87,8 @@ namespace ZHRFuelAir
 		return { STEP_NONE, false };
 	}
 
-	/// The particle systems such a blast takes the place of. The vapour's spray stays.
-	enum Part { PART_NONE = 0, PART_FIRE, PART_OPENING };	///< OPENING: many effects use it, a bomb's only at its very spot and time
+	/// The particle systems such a blast takes the place of; its gas stays until the flames have run through it
+	enum Part { PART_NONE = 0, PART_FIRE, PART_OPENING, PART_GAS };	///< OPENING: many effects use it, a bomb's only at its very spot and time
 	inline int partOf(const char* system)
 	{
 		static const char* const FIRE[] = { "DaisyExplosionScatterIgnite1", "DaisyExplosionScatterIgnite2", "DaisyFlameShockwave", "DaisyFlameShockwaveSmoke",
@@ -101,8 +101,14 @@ namespace ZHRFuelAir
 		for (const char* o : OPENING)
 			if (strcmp(system, o) == 0)
 				return PART_OPENING;
+		static const char* const GAS[] = { "DaisyExplosionGasSpray", "DaisyExplosionScatter", "DaisyExplosionGas" };
+		for (const char* g : GAS)
+			if (strcmp(system, g) == 0)
+				return PART_GAS;
 		return PART_NONE;
 	}
+	/// How much of the gas is left, seconds after the ignition (negative = not lit)
+	inline float gasLeft(float ignite) { return ignite < 0.0f ? 1.0f : 1.0f - smooth(FRONT_START - 0.05f, FRONT_START + 0.22f, ignite); }
 
 	const float MOAB_SIZE = 1.15f;	///< of the fuel air bomb's
 

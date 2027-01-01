@@ -30,5 +30,5 @@ bool W3DRemasterBigBlast_On();
 unsigned int W3DRemasterBigBlast_Clouds(GxFogCloud* out, unsigned int room, bool& alive);
 /// Were they drawn in this picture? False = the classic particles as always.
 void W3DRemasterBigBlast_Drawn(bool drawn);
-/// True = the cloud is drawn instead of this system.
-bool W3DRemasterBigBlast_Hides(ParticleSystem* sys);
+/// How much of this system to draw, 0..1: 0 = the cloud is drawn instead.
+float W3DRemasterBigBlast_Shows(ParticleSystem* sys);

@@ -37,8 +37,10 @@ int main()
 	CHECK( signOf( nullptr ).step == STEP_NONE );
 	CHECK( partOf( "DaisyExplosion" ) == PART_FIRE && partOf( "MOABMushroomStem" ) == PART_FIRE && partOf( "MOABsparks" ) == PART_FIRE && partOf( "BuggySubExplosion" ) == PART_OPENING );
 	CHECK( partOf( "NukeCannonBlastWave" ) == PART_OPENING && partOf( "StructureTransitionLargeFlare" ) == PART_OPENING );
-	for( const char *stays : { "DaisyExplosionGasSpray", "DaisyExplosionGas", "NukeMushroomStem", "" } )
+	for( const char *stays : { "GasSpray", "NukeMushroomStem", "" } )
 		CHECK( partOf( stays ) == PART_NONE );
+
+	CHECK( partOf( "DaisyExplosionGas" ) == PART_GAS && gasLeft( -1.0f ) == 1.0f && gasLeft( 0.5f ) == 1.0f && gasLeft( OWN_BLAST ) == 0.0f );
 
 	// ---- every moment of both bombs gives numbers the device takes, on a slope too, and each ends
 	for( int moab = 0; moab < 2; ++moab )

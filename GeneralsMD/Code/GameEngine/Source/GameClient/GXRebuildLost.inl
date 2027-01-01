@@ -734,11 +734,11 @@ static void drawLostLine()
 	fill( r.x, r.y, S( 3.0f ), r.h, s_lostWorks ? green() : accent() );
 	box( r, over ? white() : steelDim() );
 	const Int top = r.y + S( 5 ), low = top + th( 14 ) + S( 2 ), left = r.x + pad, right = r.x + r.w - pad;
-	const Int all = waiting + sites + s_lostDone, up = sites + s_lostDone;
+	const Int all = waiting + sites + s_lostDone, up = s_lostDone;
 	if (s_lostWorks)
 		put( txt( "lost.work", 0, 14, TRUE, up * 1000 + all, [up, all]() {
 			UnicodeString u;
-			u.format( L"REBUILDING  %d of %d", up, all );
+			u.format( L"REBUILT  %d of %d", up, all );
 			return u;
 		} ), left, top, white() );
 	else

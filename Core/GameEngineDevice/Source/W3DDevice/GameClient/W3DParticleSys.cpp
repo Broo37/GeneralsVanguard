@@ -36,6 +36,7 @@
 #include "W3DDevice/GameClient/W3DSmudge.h"
 #include "W3DDevice/GameClient/W3DSnow.h"
 #include "W3DDevice/GameClient/W3DRemasterGroundParticles.h"	// GeneralsX: battlefield looks
+#include "W3DDevice/GameClient/W3DRemasterBigBlast.h"
 #include "W3DDevice/GameClient/W3DRemasterGasFog.h"
 #include "GameClient/RemasterNewFire.h"
 #include "WW3D2/camera.h"
@@ -238,6 +239,8 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 				m_fieldParticleCount += particleCount;
 			continue;
 		}
+		if (W3DRemasterBigBlast_Hides(sys))	// GeneralsX: battlefield looks (big blasts): one 3D cloud is drawn instead
+			continue;
 		const Bool puddlesAdd = sys->getShaderType() == ParticleSystemInfo::ADDITIVE;
 
 		// Handle smudge type particles

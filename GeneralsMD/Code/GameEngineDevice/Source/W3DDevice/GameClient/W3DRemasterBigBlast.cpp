@@ -1,0 +1,264 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2026 0 Hour Remastered contributors
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+// W3DRemasterBigBlast.h. Follows a bomb by its effect lists as 0 Hour Remastered does (its W3DRemasterFuelAir.cpp), with Chaos's own
+// lists: there the parachute opens the bomb (FX_FuelAirBombExplosion) and the MOAB goes off at once (WeaponFX_MOAB_Blast).
+
+#include <math.h>
+#include <unordered_map>
+#include <vector>
+
+#include "Common/GlobalData.h"
+#include "Common/NameKeyGenerator.h"
+#include "GameClient/FXList.h"
+#include "GameClient/GXBattlefieldLooks.h"
+#include "GameClient/ParticleSys.h"
+#include "GameLogic/GameLogic.h"
+#include "GameLogic/TerrainLogic.h"
+#include "W3DDevice/GameClient/GxFogPass.h"
+#include "W3DDevice/GameClient/W3DRemasterBigBlast.h"
+#include "W3DDevice/GameClient/W3DRemasterFuelAirMath.h"
+
+namespace
+{
+	const float SAME_BOMB = 60.0f;		///< the gas falls a little between a bomb's effects
+	const float FIRE_REACH = 340.0f;	///< a bomb's particles are never further from its middle
+	const float HIGHEST = 120.0f;		///< a bomb that goes off higher above the ground keeps its classic look
+	const size_t MOST = 8;				///< more at once stay classic
+
+	struct Bomb
+	{
+		float x, y, z, slopeX, slopeY, seed;
+		float open, ignite, blast;	///< logic frames; < 0 = not yet
+		bool moab;
+	};
+	std::vector<Bomb> s_bombs;
+
+	struct Origin { float x, y, frame; };	///< where a cloud was: what its systems leave behind stays hidden
+	std::vector<Origin> s_origins;
+	struct Owned { UnsignedInt start; bool ours; };
+	std::unordered_map<UnsignedInt, Owned> s_owned;	///< by system id; only the systems partOf names
+	std::unordered_map<const ParticleSystemTemplate*, int> s_parts;	///< templates live as long as the game
+	std::unordered_map<UnsignedInt, ZHRFuelAir::Sign> s_signs;		///< by effect list
+
+	int s_mode = -1;
+	float s_now = 0.0f;
+	bool s_drawn = false;
+	unsigned int s_total = 0;
+
+	float distance2(float ax, float ay, float bx, float by) { return (ax - bx) * (ax - bx) + (ay - by) * (ay - by); }
+	float seconds(float frames) { return frames / (float)LOGICFRAMES_PER_SECOND; }
+
+	void checkGame()	///< the clock went back: another game
+	{
+		const float now = (float)TheGameLogic->getFrame();
+		if (now + 2.0f < s_now)
+		{
+			s_bombs.clear();
+			s_origins.clear();
+			s_owned.clear();
+		}
+		s_now = now;
+	}
+
+	float slopeAt(float x0, float y0, float x1, float y1, float across)
+	{
+		const float s = (TheTerrainLogic->getGroundHeight(x1, y1) - TheTerrainLogic->getGroundHeight(x0, y0)) / across;
+		return s < -0.25f ? -0.25f : (s > 0.25f ? 0.25f : s);
+	}
+
+	Bomb* start(const Coord3D& pos, bool moab)
+	{
+		const float ground = TheTerrainLogic->getGroundHeight(pos.x, pos.y), reach = 80.0f;
+		if (s_bombs.size() >= MOST || pos.z - ground > HIGHEST)
+			return nullptr;
+		Bomb b;
+		b.x = pos.x;
+		b.y = pos.y;
+		b.z = ground;
+		b.slopeX = slopeAt(pos.x - reach, pos.y, pos.x + reach, pos.y, 2.0f * reach);
+		b.slopeY = slopeAt(pos.x, pos.y - reach, pos.x, pos.y + reach, 2.0f * reach);
+		b.seed = fmodf(fabsf(pos.x * 0.37f + pos.y * 0.73f), 1000.0f);
+		b.open = s_now;
+		b.ignite = b.blast = -1.0f;
+		b.moab = moab;
+		s_bombs.push_back(b);
+		s_origins.push_back({ pos.x, pos.y, s_now });
+		if (++s_total <= 12)
+			gxLooksLog("BigBlasts: %u: %s at %.0f,%.0f, frame %.0f", s_total, moab ? "MOAB" : "fuel air bomb", b.x, b.y, s_now);
+		return &s_bombs.back();
+	}
+
+	/// The bomb that waits for this step, the nearest one
+	Bomb* waiting(const Coord3D& pos, int step)
+	{
+		Bomb* best = nullptr;
+		float bestDist = SAME_BOMB * SAME_BOMB;
+		for (Bomb& b : s_bombs)
+		{
+			const float d = distance2(b.x, b.y, pos.x, pos.y);
+			if (d < bestDist && b.blast < 0.0f && (step == ZHRFuelAir::STEP_IGNITE ? b.ignite < 0.0f : b.ignite >= 0.0f))
+			{
+				best = &b;
+				bestDist = d;
+			}
+		}
+		return best;
+	}
+
+	bool justGone(const Coord3D& pos)	///< a bomb may end with two effect lists at once
+	{
+		for (const Bomb& b : s_bombs)
+			if (b.blast >= 0.0f && seconds(s_now - b.blast) < 0.2f && distance2(b.x, b.y, pos.x, pos.y) < SAME_BOMB * SAME_BOMB)
+				return true;
+		return false;
+	}
+
+	void effectShown(UnsignedInt nameKey, Real, Int, const Coord3D* pos)	///< FXList: only where the watching player can see it
+	{
+		auto it = s_signs.find(nameKey);
+		if (it == s_signs.end())
+		{
+			if (TheNameKeyGenerator == nullptr)
+				return;
+			const AsciiString name = TheNameKeyGenerator->keyToName((NameKeyType)nameKey);
+			it = s_signs.emplace(nameKey, ZHRFuelAir::signOf(name.str())).first;
+		}
+		const ZHRFuelAir::Sign sign = it->second;
+		if (sign.step == ZHRFuelAir::STEP_NONE || pos == nullptr || TheGameLogic == nullptr || TheTerrainLogic == nullptr)
+			return;
+		checkGame();
+		if (sign.step == ZHRFuelAir::STEP_OPEN)
+		{
+			start(*pos, sign.moab);
+			return;
+		}
+		Bomb* bomb = waiting(*pos, sign.step);
+		if (sign.step == ZHRFuelAir::STEP_IGNITE)
+		{
+			if (bomb == nullptr)
+				bomb = start(*pos, sign.moab);	// its opening was not seen
+			if (bomb != nullptr)
+				bomb->ignite = s_now;
+			return;
+		}
+		if (bomb == nullptr && sign.step == ZHRFuelAir::STEP_BLAST_ALONE && !justGone(*pos))
+			bomb = start(*pos, sign.moab);
+		if (bomb != nullptr)
+			bomb->blast = s_now;
+	}
+
+	bool oursAt(const Coord3D& pos, int part)
+	{
+		if (part == ZHRFuelAir::PART_OPENING)
+		{
+			for (const Bomb& b : s_bombs)
+				if (s_now - b.open < (float)LOGICFRAMES_PER_SECOND && distance2(b.x, b.y, pos.x, pos.y) < 1.0f)
+					return true;
+			return false;
+		}
+		for (const Origin& o : s_origins)
+			if (distance2(o.x, o.y, pos.x, pos.y) < FIRE_REACH * FIRE_REACH)
+				return true;
+		return false;
+	}
+}
+
+bool W3DRemasterBigBlast_On()
+{
+	if (s_mode < 0)
+	{
+		if (TheGlobalData == nullptr)
+			return false;
+		s_mode = !TheGlobalData->m_headless && gxLooksSetting("BigBlasts", 0) > 0 ? 1 : 0;
+		gxLooksLog("BigBlasts: %s", s_mode == 0 ? "off" : "on (fuel air bombs and MOABs are one 3D cloud; Native renderer only)");
+		if (s_mode == 1)
+			FXList::s_gxBigBlastHook = effectShown;
+	}
+	return s_mode == 1;
+}
+
+unsigned int W3DRemasterBigBlast_Clouds(GxFogCloud* out, unsigned int room, bool& alive)
+{
+	alive = false;
+	if (s_mode != 1 || TheGameLogic == nullptr || (s_bombs.empty() && s_origins.empty()))
+		return 0;
+	checkGame();
+	const RGBColor& sun = TheGlobalData->m_terrainDiffuse[0];
+	const float night = ZHRFuelAir::nightAmount(sun.red, sun.green, sun.blue, TheGlobalData->m_timeOfDay == TIME_OF_DAY_NIGHT);
+	const auto since = [](float frame) { return frame < 0.0f ? -1.0f : seconds(s_now - frame); };
+	unsigned int n = 0;
+	for (size_t i = 0; i < s_bombs.size(); )
+	{
+		const Bomb& b = s_bombs[i];
+		const ZHRFuelAir::Times t = { since(b.open), since(b.ignite), since(b.blast) };
+		if (ZHRFuelAir::over(t))
+		{
+			s_bombs[i] = s_bombs.back();
+			s_bombs.pop_back();
+			continue;
+		}
+		if (n < room && ZHRFuelAir::cloudAt(t, b.x, b.y, b.z, b.slopeX, b.slopeY, b.seed, night, b.moab ? ZHRFuelAir::MOAB_SIZE : 1.0f, out[n]))
+			++n;
+		++i;
+	}
+	for (size_t i = 0; i < s_origins.size(); )
+	{
+		if (seconds(s_now - s_origins[i].frame) > ZHRFuelAir::BLAST_LIFE + 4.0f)	// the last smoke of its systems has gone
+		{
+			s_origins[i] = s_origins.back();
+			s_origins.pop_back();
+		}
+		else
+			++i;
+	}
+	if (s_origins.empty())
+		s_owned.clear();
+	alive = !s_bombs.empty();
+	return n;
+}
+
+void W3DRemasterBigBlast_Drawn(bool drawn)
+{
+	s_drawn = drawn;
+}
+
+bool W3DRemasterBigBlast_Hides(ParticleSystem* sys)
+{
+	const ParticleSystemTemplate* tmpl = s_origins.empty() ? nullptr : sys->getTemplate();
+	if (tmpl == nullptr)
+		return false;
+	auto part = s_parts.find(tmpl);
+	if (part == s_parts.end())
+		part = s_parts.emplace(tmpl, ZHRFuelAir::partOf(tmpl->getName().str())).first;
+	if (part->second == ZHRFuelAir::PART_NONE)
+		return false;
+	const UnsignedInt id = (UnsignedInt)sys->getSystemID(), born = sys->getStartFrame();
+	auto own = s_owned.find(id);
+	if (own == s_owned.end() || own->second.start != born)
+	{
+		// one that rides on another system's particle does not know its own place: its particles do
+		Coord3D pos;
+		sys->getPosition(&pos);
+		if (Particle* first = part->second == ZHRFuelAir::PART_FIRE ? sys->getFirstParticle() : nullptr)
+			pos = *first->getPosition();
+		const Owned o = { born, oursAt(pos, part->second) };
+		own = s_owned.insert_or_assign(id, o).first;
+	}
+	return own->second.ours && s_drawn;
+}

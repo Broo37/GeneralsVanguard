@@ -16,6 +16,8 @@ struct TestCloud	// GxFogCloud's fields
 {
 	float x, y, z, radius, height, opacity, density, noiseScale, churn, shadow, seed;
 	float lit[3], shade[3], glow[3], glowZ, glowRadius, shape[6], ground[36];
+	unsigned kind;
+	float slopeX, slopeY, scroll;
 };
 struct TestFrame
 {

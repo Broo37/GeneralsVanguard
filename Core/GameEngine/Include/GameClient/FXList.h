@@ -176,6 +176,7 @@ public:
 	typedef void (*BlastHook)(UnsignedInt nameKey, Real scorchRadius, Int shake, const Coord3D *pos);
 	static BlastHook s_remasterBlastHook;		///< set by W3DRemasterCraters when it is on
 	static BlastHook s_remasterShockwaveHook;	///< set by W3DRemasterShockwaves when it is on
+	static BlastHook s_gxBigBlastHook;			///< set by W3DRemasterBigBlast when it is on
 
 protected:
 

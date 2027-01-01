@@ -38,6 +38,7 @@ inline int lightSteps(unsigned q) { return q ? 4 : 2; }
 inline int shadowSteps(unsigned q) { return q ? 4 : 0; }
 inline float minStep(unsigned q) { return q ? 0.06f : 0.1f; }	// the shortest step, x the fog's height
 inline float scale(unsigned q) { return q ? 0.5f : 0.375f; }	// the small picture's side / the target's
+const int kBlastSteps = 48;	// a blast's own number (gx_fog_blast.frag jumps over empty space)
 inline float budget(unsigned q) { return q ? 2.0f : 1.5f; }		// small pictures marched at full steps; the rest get half
 
 struct Cloud	// std140: every member a vec4
@@ -48,10 +49,10 @@ struct Cloud	// std140: every member a vec4
 	float c2[4];		// lit colour, 1 / noise scale
 	float c3[4];		// shade colour, churn
 	float c4[4];		// glow colour, 1 / glow radius
-	float c5[4];		// glow position, ground shadow
+	float c5[4];		// glow position (a blast: the ground's slope x, y, its burning), ground shadow
 	float c6[4];		// noise offset, density
 	float c7[4];		// shape 0..3
-	float c8[4];		// shape 4..5, light march length, 0
+	float c8[4];		// shape 4..5, light march length, kind
 	float boxMin[4], boxMax[4];
 	float terrain[kGroundVec][4];
 };
@@ -192,7 +193,8 @@ template <class C> inline bool usable(const C& c)
 {
 	bool good = ok(c.radius, 1.0f, 5000.0f) && ok(c.height, 1.0f, 5000.0f) && ok(c.density, 0.001f, 8.0f) && ok(c.opacity, 0.002f, 1.0f)
 		&& ok(c.noiseScale, 4.0f, 5000.0f) && ok(c.churn, 0.0f, 8.0f) && ok(c.shadow, 0.0f, 1.0f) && ok(c.seed, 0.0f, 1000.0f)
-		&& ok(c.x, -1e6f, 1e6f) && ok(c.y, -1e6f, 1e6f) && ok(c.z, -1e6f, 1e6f) && ok(c.glowZ, -1e6f, 1e6f) && ok(c.glowRadius, 0.0f, 5000.0f);
+		&& ok(c.x, -1e6f, 1e6f) && ok(c.y, -1e6f, 1e6f) && ok(c.z, -1e6f, 1e6f) && ok(c.glowZ, -1e6f, 1e6f) && ok(c.glowRadius, 0.0f, 5000.0f)
+		&& c.kind <= 1u && ok(c.slopeX, -1.0f, 1.0f) && ok(c.slopeY, -1.0f, 1.0f) && ok(c.scroll, -1e6f, 1e6f);
 	for (int k = 0; k < 3; ++k)
 		good = good && ok(c.lit[k], 0.0f, 4.0f) && ok(c.shade[k], 0.0f, 4.0f) && ok(c.glow[k], 0.0f, 64.0f);
 	for (int k = 0; k < 6; ++k)
@@ -277,9 +279,21 @@ template <class F> inline int build(const F& f, const View& v, Constants& c)
 		it.mx[0] = cl.x + r;
 		it.mx[1] = cl.y + r;
 		it.mx[2] = cl.z + gHi + cl.height * 1.06f;
+		const bool blast = cl.kind == 1u;
+		if (blast)	// as far as its light reaches; on a hillside the ground lies lower on one side
+		{
+			const float slope = 0.6f * cl.radius * (fabsf(cl.slopeX) + fabsf(cl.slopeY));
+			for (int k = 0; k < 2; ++k)
+			{
+				it.mn[k] = (k ? cl.y : cl.x) - cl.radius;
+				it.mx[k] = (k ? cl.y : cl.x) + cl.radius;
+			}
+			it.mn[2] = cl.z - 30.0f - slope;
+			it.mx[2] = cl.z + cl.height + 60.0f + slope;
+		}
 		// what is drawn includes the ground shadow, away from the sun
 		float smn[3] = { it.mn[0], it.mn[1], it.mn[2] }, smx[3] = { it.mx[0], it.mx[1], it.mx[2] };
-		if (cl.shadow > 0.0f && shadowSteps(q) > 0)
+		if (!blast && cl.shadow > 0.0f && shadowSteps(q) > 0)
 		{
 			const float reach = cl.height * 1.06f / sun[2], ox = -sun[0] * reach, oy = -sun[1] * reach;
 			if (ox < 0.0f) smn[0] += ox; else smx[0] += ox;
@@ -348,8 +362,9 @@ template <class F> inline int build(const F& f, const View& v, Constants& c)
 		o.rect[2] = (float)(it.x1 / v.width * 2.0 - 1.0);
 		o.rect[3] = (float)(1.0 - it.y1 / v.height * 2.0);
 		const float narrow = cl.radius < cl.height ? cl.radius : cl.height;
-		const float pos[3] = { cl.x, cl.y, cl.z }, glowAt[3] = { cl.x, cl.y, cl.glowZ };
-		const float place[3] = { cl.seed * 37.0f, cl.seed * 53.0f, 0.0f };	// another place in the noise per seed
+		const bool blast = cl.kind == 1u;
+		const float pos[3] = { cl.x, cl.y, cl.z }, glowAt[3] = { blast ? cl.slopeX : cl.x, blast ? cl.slopeY : cl.y, cl.glowZ };
+		const float place[3] = { cl.seed * 37.0f, cl.seed * 53.0f, cl.scroll };	// another place in the noise per seed
 		for (int k = 0; k < 3; ++k)
 		{
 			o.c0[k] = pos[k];
@@ -375,10 +390,12 @@ template <class F> inline int build(const F& f, const View& v, Constants& c)
 		o.c8[0] = cl.shape[4];
 		o.c8[1] = cl.shape[5];
 		o.c8[2] = narrow * 0.8f;
+		o.c8[3] = (float)cl.kind;
 		for (int g = 0; g < kGroundN * kGroundN; ++g)
 			o.terrain[g / 4][g % 4] = cl.ground[g];
 		const double area = (double)(it.x1 - it.x0) * (it.y1 - it.y0) / (sx * sy);
-		const int take = spent + area * full <= most ? full : cheap;
+		const int want = blast ? kBlastSteps : full;
+		const int take = spent + area * want <= most ? want : (blast ? kBlastSteps / 2 : cheap);
 		spent += area * take;
 		o.c1[3] = (float)take;
 		if (it.x0 < fx0) fx0 = it.x0;

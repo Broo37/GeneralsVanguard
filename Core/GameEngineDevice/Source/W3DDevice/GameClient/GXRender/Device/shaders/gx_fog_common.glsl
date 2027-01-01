@@ -35,7 +35,7 @@ struct Cloud
 	vec4 c5;		// glow position, ground shadow
 	vec4 c6;		// noise offset, density
 	vec4 c7;		// shape 0..3
-	vec4 c8;		// shape 4..5, light march length
+	vec4 c8;		// shape 4..5, light march length, kind (1 = gx_fog_blast.frag's)
 	vec4 boxMin, boxMax;
 	vec4 terrain[9];
 };

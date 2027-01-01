@@ -23,6 +23,7 @@
 #include "GxFormat.h"
 #include "VkAllocPolicy.h"
 #include "shaders/gx_fog.vert.h"
+#include "shaders/gx_fog_blast.frag.h"
 #include "shaders/gx_fog_depth.frag.h"
 #include "shaders/gx_fog_march.frag.h"
 #include "shaders/gx_fog_up.frag.h"
@@ -92,8 +93,9 @@ bool GxFog::make(std::string* why)
 	m_vs = module(spv_gx_fog_vert, sizeof(spv_gx_fog_vert));
 	m_fsDepth = module(spv_gx_fog_depth_frag, sizeof(spv_gx_fog_depth_frag));
 	m_fsMarch = module(spv_gx_fog_march_frag, sizeof(spv_gx_fog_march_frag));
+	m_fsBlast = module(spv_gx_fog_blast_frag, sizeof(spv_gx_fog_blast_frag));
 	m_fsUp = module(spv_gx_fog_up_frag, sizeof(spv_gx_fog_up_frag));
-	if (!m_vs || !m_fsDepth || !m_fsMarch || !m_fsUp) {
+	if (!m_vs || !m_fsDepth || !m_fsMarch || !m_fsBlast || !m_fsUp) {
 		*why = "shader modules";
 		return false;
 	}
@@ -195,7 +197,8 @@ bool GxFog::make(std::string* why)
 	}
 	m_pDepth = pipeline(m_fsDepth, smallFormat(0)->vk, VK_SAMPLE_COUNT_1_BIT, BlendNone);
 	m_pMarch = pipeline(m_fsMarch, smallFormat(1)->vk, VK_SAMPLE_COUNT_1_BIT, BlendCloud);
-	if (!m_pDepth || !m_pMarch) {
+	m_pBlast = pipeline(m_fsBlast, smallFormat(1)->vk, VK_SAMPLE_COUNT_1_BIT, BlendCloud);
+	if (!m_pDepth || !m_pMarch || !m_pBlast) {
 		*why = "pipelines";
 		return false;
 	}
@@ -384,10 +387,21 @@ bool GxFog::record(Rc::GxPacketWriter& w, R::GxResources& res, uint32_t slot, R:
 		const VkViewport view = { 0.f, 0.f, float(tw), float(th), 0.f, 1.f };
 		vkCmdSetViewport(cmd, 0, 1, &view);
 		vkCmdSetScissor(cmd, 0, 1, &scissor);
-		vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
+		if (p)
+			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
 		vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_layout, 0, 1, &m_sets[slot], 0, nullptr);
 		vkCmdPushConstants(cmd, m_layout, VK_SHADER_STAGE_VERTEX_BIT, 0, 4, &whole);
-		vkCmdDraw(cmd, vertices, 1, 0, 0);
+		if (p)
+			vkCmdDraw(cmd, vertices, 1, 0, 0);
+		for (int a = 0; !p && a < n; ) {   // the clouds, back to front, in runs of one kind
+			const float kind = constants.clouds[a].c8[3];
+			int b = a + 1;
+			while (b < n && constants.clouds[b].c8[3] == kind)
+				++b;
+			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, kind == float(GX_FOG_KIND_BLAST) ? m_pBlast : m_pMarch);
+			vkCmdDraw(cmd, 6 * uint32_t(b - a), 1, 6 * uint32_t(a), 0);
+			a = b;
+		}
 		vkCmdEndRendering(cmd);
 	};
 	R::GxImage* touched[1] = { &colour };
@@ -431,7 +445,7 @@ bool GxFog::record(Rc::GxPacketWriter& w, R::GxResources& res, uint32_t slot, R:
 		tr.need(m_low[0], Rc::Use::sampled());
 		tr.need(m_low[1], Rc::Use::colorAttachment(true));
 		tr.flush(cmd);
-		pass(cmd, m_lowView[1], lw, lh, VK_ATTACHMENT_LOAD_OP_CLEAR, m_pMarch, whole, 0, 6 * uint32_t(n));
+		pass(cmd, m_lowView[1], lw, lh, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_NULL_HANDLE, whole, 0, 0);
 		tr.need(m_low[1], Rc::Use::sampled());
 		tr.need(colour, Rc::Use::colorAttachment(false));
 		tr.flush(cmd);
@@ -461,10 +475,10 @@ void GxFog::shutdown(Rc::GxPacketWriter& w, R::GxResources& res)
 		if (kv.second)
 			vkDestroyPipeline(dev, kv.second, nullptr);
 	m_up.clear();
-	for (VkPipeline p : { m_pDepth, m_pMarch })
+	for (VkPipeline p : { m_pDepth, m_pMarch, m_pBlast })
 		if (p)
 			vkDestroyPipeline(dev, p, nullptr);
-	for (VkShaderModule m : { m_vs, m_fsDepth, m_fsMarch, m_fsUp })
+	for (VkShaderModule m : { m_vs, m_fsDepth, m_fsMarch, m_fsBlast, m_fsUp })
 		if (m)
 			vkDestroyShaderModule(dev, m, nullptr);
 	if (m_pool)
@@ -484,8 +498,8 @@ void GxFog::shutdown(Rc::GxPacketWriter& w, R::GxResources& res)
 		vmaDestroyBuffer(a, m_staging, m_stagingMem);
 	if (m_ubo)
 		vmaDestroyBuffer(a, m_ubo, m_uboMem);
-	m_pDepth = m_pMarch = VK_NULL_HANDLE;
-	m_vs = m_fsDepth = m_fsMarch = m_fsUp = VK_NULL_HANDLE;
+	m_pDepth = m_pMarch = m_pBlast = VK_NULL_HANDLE;
+	m_vs = m_fsDepth = m_fsMarch = m_fsBlast = m_fsUp = VK_NULL_HANDLE;
 	m_pool = VK_NULL_HANDLE;
 	m_layout = VK_NULL_HANDLE;
 	m_setLayout = VK_NULL_HANDLE;

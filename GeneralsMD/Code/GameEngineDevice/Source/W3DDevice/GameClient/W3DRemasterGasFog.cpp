@@ -31,6 +31,7 @@
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/TerrainLogic.h"
 #include "W3DDevice/GameClient/GxFogPass.h"
+#include "W3DDevice/GameClient/W3DRemasterBigBlast.h"
 #include "W3DDevice/GameClient/W3DRemasterGasFog.h"
 #include "W3DDevice/GameClient/W3DRemasterGasMath.h"
 #include "W3DDevice/GameClient/W3DRemasterWind.h"
@@ -93,7 +94,7 @@ namespace
 		if (dev != nullptr && SUCCEEDED(dev->QueryInterface(IID_GxFogPass, &p)))
 			s_pass = static_cast<IGxFogPass*>(p);
 		if (s_pass == nullptr)
-			gxLooksLog("ToxinFog: not on this renderer (Native only): the classic puddles stay");
+			gxLooksLog("ToxinFog, BigBlasts: not on this renderer (Native only): the classic puddles and blasts stay");
 		else if (FAILED(s_pass->Prepare()))
 			s_dead = true;
 		return s_pass;
@@ -191,6 +192,7 @@ namespace
 	void toCloud(const Field& f, float strength, float sunMax, GxFogCloud& c)
 	{
 		const ZHRGas::DensityLook look = ZHRGas::densityLook(s_thickness);
+		memset(&c, 0, sizeof(c));
 		c.x = f.x;
 		c.y = f.y;
 		c.z = f.z;
@@ -269,7 +271,7 @@ namespace
 				return false;
 			resolve();
 		}
-		if (s_mode == 0 || s_dead || TheGameLogic == nullptr || TheParticleSystemManager == nullptr || pass() == nullptr)
+		if ((s_mode == 0 && !W3DRemasterBigBlast_On()) || s_dead || TheGameLogic == nullptr || TheParticleSystemManager == nullptr || pass() == nullptr)
 			return false;
 		const int now = (int)(TheGameLogic->getFrame() / (UnsignedInt)(LOGICFRAMES_PER_SECOND / BaseFps));	// 30 a second at any rate
 		if (now < s_lastFrame || now > s_lastFrame + 300)	// another game
@@ -368,7 +370,7 @@ void W3DRemasterGasFog_NewFrame()
 
 bool W3DRemasterGasFog_Drawn()
 {
-	return s_drawn;
+	return s_drawn && s_mode > 0;	// (the pass may have drawn blasts only)
 }
 
 float W3DRemasterGasFog_Puddles(ParticleSystem* sys)
@@ -408,13 +410,17 @@ void W3DRemasterGasFog_Draw(RenderInfoClass& rinfo)
 		return;
 	s_armed = false;
 	s_drawn = false;
+	W3DRemasterBigBlast_Drawn(false);
 	if (!begin())
 		return;
-	for (ParticleSystem* sys : TheParticleSystemManager->getRenderableSystems())	// on the screen or not
-		if (sys != nullptr)
-			follow(sys);
-	drift();
-	forget();
+	if (s_mode != 0)
+	{
+		for (ParticleSystem* sys : TheParticleSystemManager->getRenderableSystems())	// on the screen or not
+			if (sys != nullptr)
+				follow(sys);
+		drift();
+		forget();
+	}
 	const RGBColor& a = TheGlobalData->m_terrainAmbient[0];
 	const RGBColor& d = TheGlobalData->m_terrainDiffuse[0];
 	const float amb[3] = { a.red, a.green, a.blue }, dif[3] = { d.red, d.green, d.blue };
@@ -441,7 +447,10 @@ void W3DRemasterGasFog_Draw(RenderInfoClass& rinfo)
 		if (s > 0.004f)
 			toCloud(f, s, sunMax, clouds[frame.count++]);
 	}
-	if (any != s_wanted)	// the depth copy costs a little every frame: only while there is a field
+	bool blasts = false;
+	frame.count += W3DRemasterBigBlast_Clouds(clouds + frame.count, GX_FOG_MAX - frame.count, blasts);
+	any = any || blasts;
+	if (any != s_wanted)	// the depth copy costs a little every frame: only while there is a field or a blast
 	{
 		s_wanted = any;
 		DX8Ring::Drain();
@@ -449,7 +458,8 @@ void W3DRemasterGasFog_Draw(RenderInfoClass& rinfo)
 	}
 	if (frame.count == 0)
 	{
-		s_drawn = true;	// nothing to draw is no failure: what is left of a field that ended does not come back
+		s_drawn = true;	// nothing to draw is no failure: what is left of a field or a blast that ended does not come back
+		W3DRemasterBigBlast_Drawn(true);
 		return;
 	}
 
@@ -482,6 +492,7 @@ void W3DRemasterGasFog_Draw(RenderInfoClass& rinfo)
 	if (hr != S_OK)	// not ready yet, or no depth this time: the puddles stay
 		return;
 	s_drawn = true;
+	W3DRemasterBigBlast_Drawn(true);
 	for (Field& f : s_fields)
 	{
 		const float s = f.used ? ZHRGas::strength(s_lastFrame, f.firstFrame, f.lastNewFrame) : 0.0f;

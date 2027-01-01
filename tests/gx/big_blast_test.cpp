@@ -1,0 +1,119 @@
+// Host test for the big blasts' own rules (which effects, how a bomb grows and ends, where on the screen). No engine needed:
+//   cl /std:c++17 /EHsc /nologo tests\gx\big_blast_test.cpp && big_blast_test.exe
+// Exit code 0 = all checks passed; each failed check prints its line.
+
+#include "../../Core/GameEngineDevice/Source/W3DDevice/GameClient/GXRender/Device/GxFogMath.h"
+#include "../../GeneralsMD/Code/GameEngineDevice/Include/W3DDevice/GameClient/W3DRemasterFuelAirMath.h"
+
+#include <cstdio>
+
+static int s_failed = 0;
+#define CHECK( what ) do { if( !( what ) ) { ++s_failed; printf( "FAILED line %d: %s\n", __LINE__, #what ); } } while( 0 )
+
+struct TestCloud	// GxFogCloud's fields
+{
+	float x, y, z, radius, height, opacity, density, noiseScale, churn, shadow, seed;
+	float lit[3], shade[3], glow[3], glowZ, glowRadius, shape[6], ground[36];
+	unsigned kind;
+	float slopeX, slopeY, scroll;
+};
+struct TestFrame
+{
+	unsigned count, quality;
+	float time, view[12], sunTowards[3], sunColor[3], skyColor[3], groundColor[3];
+	const TestCloud *clouds;
+};
+
+int main()
+{
+	using namespace ZHRFuelAir;
+	// ---- Chaos's effect lists
+	CHECK( signOf( "FX_FuelAirBombExplosion" ).step == STEP_OPEN && !signOf( "FX_FuelAirBombExplosion" ).moab );
+	CHECK( signOf( "FX_DaisyCutterIgnite" ).step == STEP_IGNITE && signOf( "FX_DaisyCutterFinalExplosion" ).step == STEP_BLAST );
+	CHECK( signOf( "WeaponFX_MOAB_Blast" ).step == STEP_BLAST_ALONE && signOf( "WeaponFX_MOAB_Blast" ).moab );
+	for( const char *other : { "", "FX_Nuke", "WeaponFX_NukeCannon", "FX_DaisyCutter", "AirF_FX_AuroraBombExplode" } )
+		CHECK( signOf( other ).step == STEP_NONE );
+	CHECK( signOf( nullptr ).step == STEP_NONE );
+	CHECK( partOf( "DaisyExplosion" ) == PART_FIRE && partOf( "MOABMushroomStem" ) == PART_FIRE && partOf( "BuggySubExplosion" ) == PART_OPENING );
+	for( const char *stays : { "DaisyExplosionGasSpray", "DaisyExplosionGas", "MOABsparks", "MOABRing", "NukeMushroomStem", "" } )
+		CHECK( partOf( stays ) == PART_NONE );
+
+	// ---- every moment of both bombs gives numbers the device takes, on a slope too, and each ends
+	for( int moab = 0; moab < 2; ++moab )
+	{
+		bool drawn = false, ended = false;
+		float widest = 0.0f, last = 0.0f, jump = 0.0f;
+		for( int i = 0; i < 15 * 60; ++i )
+		{
+			const float s = i / 60.0f;
+			Times t = { s, s - 1.0f / 30.0f, s - 1.1f };
+			if( moab )
+				t = { s, -1.0f, s };
+			if( t.ignite < 0.0f ) t.ignite = -1.0f;
+			if( t.blast < 0.0f ) t.blast = -1.0f;
+			TestCloud c;
+			const bool any = cloudAt( t, 500.0f, 400.0f, 20.0f, 0.2f, -0.25f, 431.0f, 0.5f, moab ? MOAB_SIZE : 1.0f, c );
+			ended = over( t );
+			CHECK( !( any && ended ) );
+			if( !any )
+				continue;
+			drawn = true;
+			if( !GXRender::FogMath::usable( c ) )
+			{
+				CHECK( !"a number out of range" );
+				printf( "  moab %d at %.2f s\n", moab, s );
+				break;
+			}
+			const float r = c.shape[0];
+			if( t.blast > 0.6f )
+				jump = fabsf( r - last ) > jump ? fabsf( r - last ) : jump;
+			last = r;
+			widest = r > widest ? r : widest;
+		}
+		CHECK( drawn && ended && widest > 1.2f && widest < 1.5f && jump < 0.02f );
+	}
+	{
+		// a step that is never told (the fog of war): the vapour and the flames go by themselves
+		CHECK( over( Times{ WAIT_IGNITE + 1.1f, -1.0f, -1.0f } ) && over( Times{ 5.0f, WAIT_BLAST + 1.1f, -1.0f } ) && !over( Times{ 2.0f, 1.0f, -1.0f } ) );
+		CHECK( frontAt( -1.0f ) == 0.0f && crawlAt( -1.0f ) == 0.0f && frontAt( 1.05f ) > 100.0f );
+		CHECK( nightAmount( 1, 1, 1, false ) == 0.0f && nightAmount( 1, 1, 1, true ) == 1.0f && nightAmount( 0.1f, 0.1f, 0.1f, false ) == 1.0f );
+	}
+
+	// ---- a blast among two fogs: its own kind, steps and slope reach the shader, in the right order
+	{
+		using namespace GXRender::FogMath;
+		TestCloud c[3] = {};
+		for( int i = 0; i < 3; i += 2 )
+		{
+			c[i].radius = 80.0f; c[i].height = 25.0f; c[i].opacity = 0.7f; c[i].density = 0.5f; c[i].noiseScale = 40.0f; c[i].shadow = 0.2f; c[i].glowRadius = 100.0f;
+		}
+		c[0].y = 200.0f;	// further away
+		c[2].y = -200.0f;	// nearer
+		CHECK( cloudAt( Times{ 2.0f, 2.0f, 1.0f }, 0.0f, 0.0f, 0.0f, 0.1f, -0.2f, 3.0f, 0.0f, 1.0f, c[1] ) );
+		TestFrame f = {};
+		f.count = 3;
+		f.clouds = c;
+		// from the south, 45 degrees down, 900 away: right = x, up = (0, s, s), back = (0, -s, s)
+		const float s = 0.70710678f, d = 900.0f;
+		const float view[12] = { 1, 0, 0, 0, 0, s, s, 0, 0, -s, s, -d };
+		memcpy( f.view, view, sizeof( view ) );
+		f.sunTowards[2] = 1.0f;
+		View v = {};
+		v.p11 = 1.2f; v.p22 = 1.9f; v.p33 = -1.001f; v.p34 = -1.0f; v.p43 = -10.0f;
+		v.maxZ = 1.0f;
+		v.vw = v.width = 1920; v.vh = v.height = 1080;
+		v.lowW = 721; v.lowH = 406;
+		static Constants k;
+		CHECK( build( f, v, k ) == 3 );
+		CHECK( k.clouds[0].c8[3] == 0.0f && k.clouds[1].c8[3] == 1.0f && k.clouds[2].c8[3] == 0.0f );
+		CHECK( k.clouds[1].c1[3] == (float)kBlastSteps && k.clouds[1].c5[0] == 0.1f && k.clouds[1].c5[1] == -0.2f && k.clouds[1].c6[2] == c[1].scroll );
+		CHECK( k.clouds[1].boxMax[2] > c[1].height && k.clouds[1].boxMin[0] == -c[1].radius );
+		CHECK( k.clouds[0].c5[1] == 200.0f && k.clouds[0].c6[2] == 0.0f );	// a fog's glow stands where it did
+		c[1].kind = 2;
+		CHECK( build( f, v, k ) == 2 );
+	}
+
+	if( s_failed == 0 )
+		printf( "all checks passed\n" );
+	return s_failed != 0;
+}

@@ -31,6 +31,9 @@ static const GUID IID_GxFogPass = { 0x6d0c5e2b, 0x3e6a, 0x4b57, { 0x9a, 0x3c, 0x
 const uint32_t GX_FOG_MAX = 96;			// clouds in one frame
 const uint32_t GX_FOG_GROUND_N = 6;		// the ground grid's side
 
+const uint32_t GX_FOG_KIND_FOG = 0;		// ground fog
+const uint32_t GX_FOG_KIND_BLAST = 1;	// a fuel air bomb or a MOAB (gx_fog_blast.frag; W3DRemasterFuelAirMath.h fills it in)
+
 struct GxFogCloud
 {
 	float x, y, z;				// the fog's foot (world)
@@ -42,6 +45,9 @@ struct GxFogCloud
 	float glowZ, glowRadius;
 	float shape[6];				// top softness, edge softness, heaviness, see-through, bottom clearing, that band's height
 	float ground[GX_FOG_GROUND_N * GX_FOG_GROUND_N];	// the ground minus z over the box (x fastest)
+	uint32_t kind;				// GX_FOG_KIND_*: a blast reads most of the above its own way
+	float slopeX, slopeY;		// a blast: the ground's rise per unit
+	float scroll;				// a blast: how far its billows have climbed
 };
 
 struct GxFogFrame

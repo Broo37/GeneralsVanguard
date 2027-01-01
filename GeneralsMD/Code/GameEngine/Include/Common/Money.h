@@ -86,6 +86,9 @@ public:
 
 	void setPlayerIndex(Int ndx) { m_playerIndex = ndx; }
 
+	Bool gxIsFree() const;	///< GeneralsX: unlimited money is on for this purse (Common/GXFreeMoney.h)
+	void gxTopUp();					///< GeneralsX: fill a free purse up to its floor
+
   static void parseMoneyAmount( INI *ini, void *instance, void *store, const void* userData );
 
   // Does the amount of this == the amount of that (compare everything except m_playerIndex)

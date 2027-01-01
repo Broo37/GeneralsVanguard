@@ -678,6 +678,8 @@ BuildListInfo *Player::addToPriorityBuildList(AsciiString templateName, Coord3D 
 //=============================================================================
 void Player::update()
 {
+	m_money.gxTopUp();	// GeneralsX: unlimited money, see Common/GXFreeMoney.h
+
 	if (m_ai)
 		m_ai->update();
 

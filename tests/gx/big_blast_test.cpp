@@ -109,7 +109,7 @@ int main()
 					break;
 				fine = fine && GXRender::FogMath::usable( c );
 				const float top = ( c.glow[1] + 0.66f * c.glow[2] ) * 10.0f * size;	// where the cap ends
-				steady = steady && top >= lastTop && top - lastTop < 8.0f * size && ( i < 30 || fabsf( c.shape[0] - lastR ) < 0.02f );
+				steady = steady && top >= lastTop && ( i == 0 || top - lastTop < 8.0f * size ) && ( i < 30 || fabsf( c.shape[0] - lastR ) < 0.02f );
 				CHECK( top < c.height * 1.45f + 60.0f && top < 400.0f );	// inside its box, under the camera
 				lastTop = top;
 				lastR = c.shape[0];

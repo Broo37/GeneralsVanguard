@@ -2660,7 +2660,7 @@ static void play(const std::string &line)
 		const Object *by = made(0);
 		if (ocl == nullptr || by == nullptr) { fprintf(stderr, "[STEPS] FAILED: cannot drop %s\n", s); return; }
 		const Coord3D to = onGround(a, b), from = onGround(fx, fy);
-		const Object *o = ObjectCreationList::create(ocl, by, &from, &to, FALSE);
+		const Object *o = ObjectCreationList::create(ocl, by, &from, &to, TRUE);
 		fprintf(stderr, "[STEPS] drop %s: %s\n", s, o ? o->getTemplate()->getName().str() : "-");
 	}
 	else if (cmd == "bench")		// frames and time since the last bench, under that one's name

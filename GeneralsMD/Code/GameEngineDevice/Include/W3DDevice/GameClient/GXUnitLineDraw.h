@@ -56,6 +56,7 @@ enum
 };
 
 const Real LIFT = 1.5f;
+const Real MARK_LIFT = 3.0f;			///< the aircraft marks are wide: more, so that no bump of the ground cuts them
 const Real LOW = 12.0f;						///< an aircraft lower than this needs no line
 const Real NEAR_ENOUGH = 12.0f;		///< nor does an order that is as good as done
 const Real FAINT = 0.28f;					///< of a line's strength behind what hides it
@@ -201,24 +202,31 @@ inline Bool isFlyer( const Object *obj )
 			&& !obj->isEffectivelyDead() && !obj->isContained();
 }
 
-/// The plumb line of one aircraft. FALSE when it is too low for one.
-inline Bool plumb( GXUnitLines::Builder &build, const Object *obj, Real strength, unsigned now )
+/// The plumb line of one aircraft, unless it is too low for one.
+inline void plumb( GXUnitLines::Builder &build, const Object *obj, Real strength, unsigned now )
 {
 	const Point at = drawnAt( obj );
 	const Real ground = surfaceAt( at.x, at.y, now ) + LIFT;
 	if( at.z - ground < LOW )
-		return FALSE;
+		return;
 	const Player *owner = obj->getControllingPlayer();
 	const GXUnitLines::Colour colour = GXUnitLines::fade( GXUnitLines::clear( GXAimCircle::bright( owner != nullptr ? (GXAimCircle::Colour)owner->getPlayerColor() : 0u ) ), strength );
 	const Point foot = GXUnitLines::point( at.x, at.y, ground );
-	const Real r = sizeOf( obj ) * 0.6f;
-	const auto onGround = [now]( float x, float y ) { return surfaceAt( x, y, now ) + LIFT; };
-	build.aircraft( modes().airLook, at, foot, r < 9.0f ? 9.0f : r > 18.0f ? 18.0f : r, obj->getOrientation(),
+	const Real r = sizeOf( obj ) * 0.8f;
+	const auto onGround = [now]( float x, float y ) { return surfaceAt( x, y, now ) + MARK_LIFT; };
+	build.aircraft( modes().airLook, at, foot, r < 12.0f ? 12.0f : r > 22.0f ? 22.0f : r, obj->getOrientation(),
 			(Real)( now % 18000u ) * ( 6.2831853f / 18000.0f ), colour, onGround );
-	return TRUE;
 }
 
-inline void aircraft( GXUnitLines::Builder &build, const Player *viewer, Int mode, unsigned now, Bool lookAgain )
+/// Is any of it on the screen: the aircraft, its line, its mark?
+inline Bool inSight( const CameraClass &camera, const Object *obj )
+{
+	const Point at = drawnAt( obj );
+	const Real high = at.z - TheTerrainLogic->getGroundHeight( at.x, at.y );
+	return !camera.Cull_Sphere( SphereClass( Vector3( at.x, at.y, at.z - high * 0.5f ), fabsf( high ) * 0.5f + 80.0f ) );
+}
+
+inline void aircraft( GXUnitLines::Builder &build, const CameraClass &camera, const Player *viewer, Int mode, unsigned now, Bool lookAgain )
 {
 	static std::vector<ObjectID> s_flyers;
 	if( mode == GXUnitLines::AIR_ALL )
@@ -243,14 +251,16 @@ inline void aircraft( GXUnitLines::Builder &build, const Player *viewer, Int mod
 		if( under != nullptr && !under->isSelected() && isFlyer( under->getObject() ) )
 			s_flyers.push_back( under->getObject()->getID() );
 	}
-	const Real strength = 0.85f * GXUnitLines::crowdAlpha( (Int)s_flyers.size() );
-	Int shown = 0;
-	for( size_t i = 0; i < s_flyers.size() && shown < GXUnitLines::MAX_LINES; ++i )
+	std::vector<const Object *> seen;
+	for( size_t i = 0; i < s_flyers.size() && (Int)seen.size() < GXUnitLines::MAX_LINES; ++i )
 	{
 		const Object *obj = TheGameLogic->findObjectByID( s_flyers[i] );
-		if( isFlyer( obj ) && mayShow( obj, viewer ) && plumb( build, obj, strength, now ) )
-			++shown;
+		if( isFlyer( obj ) && mayShow( obj, viewer ) && inSight( camera, obj ) )
+			seen.push_back( obj );
 	}
+	const Real strength = 0.95f * GXUnitLines::crowdAlpha( (Int)seen.size() );		// only those on the screen count
+	for( size_t i = 0; i < seen.size(); ++i )
+		plumb( build, seen[i], strength, now );
 }
 
 // ---- the selected units' orders -------------------------------------------------------------------------------------
@@ -497,7 +507,7 @@ inline void draw( RenderInfoClass &rinfo )
 	if( on.builders )
 		builders( build, viewer, away, now, lookAgain );
 	if( on.air != GXUnitLines::AIR_OFF )
-		aircraft( build, viewer, on.air, now, lookAgain );
+		aircraft( build, rinfo.Camera, viewer, on.air, now, lookAgain );
 	if( s_verts.empty() )
 		return;
 

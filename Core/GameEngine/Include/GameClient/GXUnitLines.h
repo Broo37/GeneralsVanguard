@@ -292,7 +292,7 @@ public:
 	template<class Ground>
 	void aircraft( int look, const Point &top, const Point &foot, float r, float heading, float turn, Colour colour, Ground ground )
 	{
-		const Colour soft = fade( colour, 0.75f );
+		const Colour soft = fade( colour, 0.85f ), edge = pale( colour );
 		if( look == LOOK_PLAIN )
 		{
 			straight( top, foot, colour );
@@ -329,17 +329,23 @@ public:
 		{
 			const float cx = cosf( heading ), cy = sinf( heading );
 			const float nose = r * 1.25f, tail = -r * 0.75f, wing = r * 0.8f, notch = -r * 0.3f;
-			flat( foot, nose * cx, nose * cy, tail * cx - wing * cy, tail * cy + wing * cx, colour, ground );
-			flat( foot, nose * cx, nose * cy, tail * cx + wing * cy, tail * cy - wing * cx, colour, ground );
-			flat( foot, notch * cx, notch * cy, tail * cx - wing * cy, tail * cy + wing * cx, colour, ground );
-			flat( foot, notch * cx, notch * cy, tail * cx + wing * cy, tail * cy - wing * cx, colour, ground );
+			const Point tip = on( foot, nose * cx, nose * cy, ground ), back = on( foot, notch * cx, notch * cy, ground );
+			const Point left = on( foot, tail * cx - wing * cy, tail * cy + wing * cx, ground );
+			const Point right = on( foot, tail * cx + wing * cy, tail * cy - wing * cx, ground );
+			const Colour body = fade( colour, 0.6f );
+			fill( tip, left, back, body );
+			fill( tip, back, right, body );
+			straight( tip, left, edge, 1.25f );
+			straight( tip, right, edge, 1.25f );
+			straight( back, left, edge, 1.25f );
+			straight( back, right, edge, 1.25f );
 			for( int i = 0; i < 3; ++i )
 			{
 				// chevrons ahead, each fainter: the way it is heading
-				const float at = r * ( 1.75f + 0.6f * (float)i ), back = at - r * 0.35f, half = r * 0.38f;
-				const Colour c = fade( colour, 0.85f - 0.25f * (float)i );
-				flat( foot, at * cx, at * cy, back * cx - half * cy, back * cy + half * cx, c, ground );
-				flat( foot, at * cx, at * cy, back * cx + half * cy, back * cy - half * cx, c, ground );
+				const float at = r * ( 1.75f + 0.6f * (float)i ), behind = at - r * 0.35f, half = r * 0.38f;
+				const Colour c = fade( edge, 1.0f - 0.28f * (float)i );
+				flat( foot, at * cx, at * cy, behind * cx - half * cy, behind * cy + half * cx, c, ground, 1.25f );
+				flat( foot, at * cx, at * cy, behind * cx + half * cy, behind * cy - half * cx, c, ground, 1.25f );
 			}
 		}
 	}
@@ -347,18 +353,38 @@ public:
 private:
 	static constexpr float TURN = 6.2831853f;
 
-	void straight( const Point &a, const Point &b, Colour colour )
+	/// Half way to white: the edge of a filled shape.
+	static Colour pale( Colour c )
+	{
+		const unsigned r = ( c >> 16 & 255u ) / 2u + 127u, g = ( c >> 8 & 255u ) / 2u + 127u, b = ( c & 255u ) / 2u + 127u;
+		return ( c & 0xFF000000u ) | r << 16 | g << 8 | b;
+	}
+
+	template<class Ground>
+	static Point on( const Point &mid, float x, float y, Ground ground ) { return point( mid.x + x, mid.y + y, ground( mid.x + x, mid.y + y ) ); }
+
+	/// A filled three-cornered piece: four corners as all the others, the last one twice.
+	void fill( const Point &a, const Point &b, const Point &c, Colour colour )
+	{
+		const Point none = point( 0.0f, 0.0f, 0.0f );
+		put( a, none, 0.0f, 0.5f, colour );
+		put( b, none, 0.0f, 0.5f, colour );
+		put( c, none, 0.0f, 0.5f, colour );
+		put( c, none, 0.0f, 0.5f, colour );
+	}
+
+	void straight( const Point &a, const Point &b, Colour colour, float wide = 1.0f )
 	{
 		shade( colour );
-		strip( a, b, m_dark, 1.7f );
-		strip( a, b, colour, 1.0f );
+		strip( a, b, m_dark, 1.7f * wide );
+		strip( a, b, colour, wide );
 	}
 
 	/// A straight piece on the ground, given from the middle of the mark.
 	template<class Ground>
-	void flat( const Point &mid, float ax, float ay, float bx, float by, Colour colour, Ground ground )
+	void flat( const Point &mid, float ax, float ay, float bx, float by, Colour colour, Ground ground, float wide = 1.0f )
 	{
-		straight( point( mid.x + ax, mid.y + ay, ground( mid.x + ax, mid.y + ay ) ), point( mid.x + bx, mid.y + by, ground( mid.x + bx, mid.y + by ) ), colour );
+		straight( point( mid.x + ax, mid.y + ay, ground( mid.x + ax, mid.y + ay ) ), point( mid.x + bx, mid.y + by, ground( mid.x + bx, mid.y + by ) ), colour, wide );
 	}
 
 	template<class Ground>

@@ -1,0 +1,233 @@
+// GeneralsX: three thin lines on the map that say where things are and where they go. This header has their rules and their
+// shape; W3DDevice/GameClient/GXUnitLineDraw.h finds the units and draws.
+//
+//   BUILDER  dashes from a builder to the site it is on its way to, arched over what stands between; gone once it builds there
+//   AIR      straight down from an aircraft to the ground or water under it, with a small ring there
+//   ORDER    dashes along the ground from a selected unit to where its order takes it, coloured by the order
+//
+// The idea of the builder's and the order's lines is from Zero Hour Reforged (olcayseygan, GPL-3.0). The code is our own.
+//
+// GXHud.ini: BuilderLines = 0|1, AirLines = 0 off | 1 selected and under the mouse | 2 all you can see, OrderLines = 0|1.
+// Display only. Nothing of the game is used here, so this header can be built and tested on its own.
+
+#pragma once
+
+#include <math.h>
+#include <vector>
+
+namespace GXUnitLines
+{
+
+typedef unsigned int Colour;			///< 0xAARRGGBB
+
+enum { AIR_OFF, AIR_SELECTED, AIR_ALL };
+enum { MAX_LINES = 120 };					///< of one kind: more than that says nothing any more
+
+enum Order { ORDER_NONE, ORDER_MOVE, ORDER_ATTACK, ORDER_ATTACK_MOVE, ORDER_GUARD, ORDER_ENTER };
+
+inline Colour orderColour( Order order )
+{
+	switch( order )
+	{
+		case ORDER_MOVE:				return 0xFF5CF06Eu;		// green
+		case ORDER_ATTACK:			return 0xFFFF4A3Cu;		// red
+		case ORDER_ATTACK_MOVE:	return 0xFFFF9A2Eu;		// orange
+		case ORDER_GUARD:				return 0xFFFFC43Cu;		// gold, as the guard circle
+		case ORDER_ENTER:				return 0xFF55B8FFu;		// blue: getting in, docking, repairs
+		default:								return 0u;
+	}
+}
+
+inline int airMode( int setting ) { return setting <= 0 ? AIR_OFF : setting >= 2 ? AIR_ALL : AIR_SELECTED; }
+
+struct Point
+{
+	float x, y, z;
+};
+
+inline Point point( float x, float y, float z ) { const Point p = { x, y, z }; return p; }
+inline Point mix( const Point &a, const Point &b, float t ) { return point( a.x + ( b.x - a.x ) * t, a.y + ( b.y - a.y ) * t, a.z + ( b.z - a.z ) * t ); }
+inline float flatLength( const Point &a, const Point &b ) { return sqrtf( ( b.x - a.x ) * ( b.x - a.x ) + ( b.y - a.y ) * ( b.y - a.y ) ); }
+inline float length( const Point &a, const Point &b )
+{
+	return sqrtf( ( b.x - a.x ) * ( b.x - a.x ) + ( b.y - a.y ) * ( b.y - a.y ) + ( b.z - a.z ) * ( b.z - a.z ) );
+}
+
+/// How strong each line is when `count` are shown: a big group must not paint the map.
+inline float crowdAlpha( int count )
+{
+	if( count <= 10 )
+		return 1.0f;
+	const float a = 1.0f - (float)( count - 10 ) * 0.012f;
+	return a < 0.45f ? 0.45f : a;
+}
+
+inline Colour fade( Colour c, float by )
+{
+	const float a = (float)( c >> 24 ) * ( by < 0.0f ? 0.0f : by > 1.0f ? 1.0f : by );
+	return ( (unsigned)( a + 0.5f ) << 24 ) | ( c & 0xFFFFFFu );
+}
+
+/// Half the width of a line `away` from the eye, in map feet: about the same on the screen at every zoom, never fat up close.
+inline float halfWidth( float away )
+{
+	const float w = away * 0.0012f;
+	return w < 0.3f ? 0.3f : w > 2.4f ? 2.4f : w;
+}
+
+/// One dash and the gap after it, in map feet, for a camera this far away.
+inline float dashStep( float away )
+{
+	const float s = away * 0.045f;
+	return s < 10.0f ? 10.0f : s > 40.0f ? 40.0f : s;
+}
+
+const float DASH_PART = 0.6f;			///< of a step is drawn
+const float FLOW = 0.9f;					///< steps the dashes go forward in a second
+
+/// Where the dashes stand now, 0 to 1 of a step. The clock may be any size.
+inline float flowAt( unsigned ms )
+{
+	const unsigned turn = (unsigned)( 1000.0f / FLOW );
+	return (float)( ms % turn ) / (float)turn;
+}
+
+/// How high the builder's line rises over its two ends.
+inline float archHeight( float flat )
+{
+	const float h = flat * 0.16f;
+	return h < 8.0f ? 8.0f : h > 70.0f ? 70.0f : h;
+}
+
+/// The points of an arch from a to b.
+inline void arch( std::vector<Point> &out, const Point &a, const Point &b )
+{
+	const float flat = flatLength( a, b );
+	const float high = archHeight( flat );
+	int parts = (int)( flat / 12.0f );
+	parts = parts < 12 ? 12 : parts > 64 ? 64 : parts;
+	for( int i = 0; i <= parts; ++i )
+	{
+		const float t = (float)i / (float)parts;
+		Point p = mix( a, b, t );
+		p.z += 4.0f * high * t * ( 1.0f - t );
+		out.push_back( p );
+	}
+}
+
+/// The points from a to b laid on the ground, which `ground( x, y )` gives. a itself only when asked: the second leg of a way
+/// starts where the first one ended.
+template<class Ground>
+inline void lay( std::vector<Point> &out, const Point &a, const Point &b, float lift, bool withFirst, Ground ground )
+{
+	const float flat = flatLength( a, b );
+	int parts = (int)( flat / 10.0f ) + 1;
+	parts = parts > 200 ? 200 : parts;
+	for( int i = withFirst ? 0 : 1; i <= parts; ++i )
+	{
+		Point p = mix( a, b, (float)i / (float)parts );
+		p.z = ground( p.x, p.y ) + lift;
+		out.push_back( p );
+	}
+}
+
+struct Vert
+{
+	float x, y, z, across;
+	Colour colour;
+};
+
+typedef std::vector<Vert> Verts;
+
+/// Turns ways into flat strips that face the eye, four corners each: a dark one under, the coloured one over.
+class Builder
+{
+public:
+	Builder( Verts &out, const Point &eye ) : m_out( out ), m_eye( eye ) { }
+
+	/// A whole line along the way.
+	void line( const std::vector<Point> &way, Colour colour )
+	{
+		shade( colour );
+		for( size_t i = 0; i + 1 < way.size(); ++i )
+			strip( way[i], way[i + 1], m_dark, 1.7f );
+		for( size_t i = 0; i + 1 < way.size(); ++i )
+			strip( way[i], way[i + 1], colour, 1.0f );
+	}
+
+	/// Dashes along the way, moving to its end. `flow` is flowAt().
+	void dashes( const std::vector<Point> &way, float step, float flow, Colour colour )
+	{
+		shade( colour );
+		dashed( way, step, flow, m_dark, 1.7f );
+		dashed( way, step, flow, colour, 1.0f );
+	}
+
+	/// A small flat ring.
+	void ring( const Point &at, float radius, Colour colour )
+	{
+		enum { PARTS = 20 };
+		std::vector<Point> way;
+		for( int i = 0; i <= PARTS; ++i )
+		{
+			const float a = 6.2831853f * (float)i / (float)PARTS;
+			way.push_back( point( at.x + radius * cosf( a ), at.y + radius * sinf( a ), at.z ) );
+		}
+		line( way, colour );
+	}
+
+private:
+	void shade( Colour colour ) { m_dark = fade( 0x8C000000u, (float)( colour >> 24 ) / 255.0f ); }
+
+	void dashed( const std::vector<Point> &way, float step, float flow, Colour colour, float wide )
+	{
+		if( step < 1.0f )
+			step = 1.0f;
+		float done = 0.0f;
+		for( size_t i = 0; i + 1 < way.size(); ++i )
+		{
+			const float len = length( way[i], way[i + 1] );
+			if( len <= 0.001f )
+				continue;
+			// the dashes start at ( n + flow ) * step along the whole way
+			for( int n = (int)floorf( done / step - flow ) ; ; ++n )
+			{
+				const float from = ( (float)n + flow ) * step, to = from + step * DASH_PART;
+				if( from >= done + len )
+					break;
+				const float a = from > done ? from - done : 0.0f, b = to < done + len ? to - done : len;
+				if( b > a )
+					strip( mix( way[i], way[i + 1], a / len ), mix( way[i], way[i + 1], b / len ), colour, wide );
+			}
+			done += len;
+		}
+	}
+
+	void strip( const Point &a, const Point &b, Colour colour, float wide )
+	{
+		const Point d = point( b.x - a.x, b.y - a.y, b.z - a.z ), mid = mix( a, b, 0.5f );
+		const Point e = point( m_eye.x - mid.x, m_eye.y - mid.y, m_eye.z - mid.z );
+		Point s = point( d.y * e.z - d.z * e.y, d.z * e.x - d.x * e.z, d.x * e.y - d.y * e.x );
+		const float big = sqrtf( s.x * s.x + s.y * s.y + s.z * s.z );
+		if( big < 0.0001f )							// right at the eye
+			return;
+		const float half = halfWidth( sqrtf( e.x * e.x + e.y * e.y + e.z * e.z ) ) * wide / big;
+		s = point( s.x * half, s.y * half, s.z * half );
+		put( a, s, -1.0f, 0.0f, colour );
+		put( a, s, 1.0f, 1.0f, colour );
+		put( b, s, 1.0f, 1.0f, colour );
+		put( b, s, -1.0f, 0.0f, colour );
+	}
+
+	void put( const Point &p, const Point &s, float side, float across, Colour colour )
+	{
+		const Vert v = { p.x + s.x * side, p.y + s.y * side, p.z + s.z * side, across, colour };
+		m_out.push_back( v );
+	}
+
+	Verts &m_out;
+	Point m_eye;
+	Colour m_dark = 0u;
+};
+
+}	// namespace GXUnitLines

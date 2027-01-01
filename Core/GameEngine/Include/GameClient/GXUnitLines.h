@@ -143,6 +143,102 @@ inline void lay( std::vector<Point> &out, const Point &a, const Point &b, float 
 	}
 }
 
+/// The heights the lines lie on, kept in squares of 10 map feet: asking the map for the water and the bridges at every point of
+/// every line in every picture is dear. A square is asked again after some seconds (a bridge may fall), not all in one picture.
+class Heights
+{
+public:
+	enum { SQUARE = 10, KEEP_MS = 4000, MOST = 1200 };
+
+	/// The map's far corner. Another size forgets everything.
+	void size( float x, float y )
+	{
+		const int w = side( x ), h = side( y );
+		if( w == m_wide && h == m_high )
+			return;
+		m_wide = w;
+		m_high = h;
+		forget();
+	}
+
+	void forget( void ) { m_squares.assign( (size_t)m_wide * (size_t)m_high, Square() ); }
+
+	/// The height at a spot, between the four corners round it. `ask( x, y )` gives the real one.
+	template<class Ask>
+	float at( float x, float y, unsigned now, Ask ask )
+	{
+		if( m_squares.empty() )
+			return ask( x, y );
+		const float fx = within( x / (float)SQUARE, m_wide ), fy = within( y / (float)SQUARE, m_high );
+		const int ix = (int)fx, iy = (int)fy;
+		const float tx = fx - (float)ix, ty = fy - (float)iy;
+		const float low = corner( ix, iy, now, ask ) * ( 1.0f - tx ) + corner( ix + 1, iy, now, ask ) * tx;
+		const float high = corner( ix, iy + 1, now, ask ) * ( 1.0f - tx ) + corner( ix + 1, iy + 1, now, ask ) * tx;
+		return low * ( 1.0f - ty ) + high * ty;
+	}
+
+private:
+	struct Square
+	{
+		float z = 0.0f;
+		unsigned until = 0u;
+		bool known = false;
+	};
+
+	static int side( float feet )
+	{
+		const int n = (int)( feet / (float)SQUARE ) + 2;
+		return n < 2 ? 2 : n > (int)MOST ? (int)MOST : n;
+	}
+
+	static float within( float v, int n ) { const float top = (float)( n - 1 ) - 0.001f; return v < 0.0f ? 0.0f : v > top ? top : v; }
+
+	template<class Ask>
+	float corner( int ix, int iy, unsigned now, Ask ask )
+	{
+		const size_t i = (size_t)iy * (size_t)m_wide + (size_t)ix;
+		Square &s = m_squares[i];
+		if( !s.known || (int)( now - s.until ) >= 0 )
+		{
+			s.z = ask( (float)( ix * SQUARE ), (float)( iy * SQUARE ) );
+			s.until = now + KEEP_MS + (unsigned)( i * 37u % KEEP_MS );
+			s.known = true;
+		}
+		return s.z;
+	}
+
+	std::vector<Square> m_squares;
+	int m_wide = 0, m_high = 0;
+};
+
+/// The orders' lines drawn so far. In a big group most lines run side by side to nearly the same spot: one of them says it.
+class Drawn
+{
+public:
+	explicit Drawn( int selected ) : m_near( selected <= 12 ? 0.0f : selected <= 30 ? 30.0f : 60.0f ) { }
+
+	/// TRUE, and remembered, when this line says something new.
+	bool isNew( Order order, const Point &from, const Point &to )
+	{
+		if( m_near > 0.0f )
+			for( size_t i = 0; i < m_lines.size(); ++i )
+				if( m_lines[i].order == order && flatLength( m_lines[i].to, to ) < m_near && flatLength( m_lines[i].from, from ) < 250.0f )
+					return false;
+		const Line line = { order, from, to };
+		m_lines.push_back( line );
+		return true;
+	}
+
+private:
+	struct Line
+	{
+		Order order;
+		Point from, to;
+	};
+	std::vector<Line> m_lines;
+	float m_near;
+};
+
 struct Vert
 {
 	float x, y, z, across;

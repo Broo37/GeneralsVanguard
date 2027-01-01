@@ -79,14 +79,14 @@ inline const Modes &modes( void )
 	return s_modes;
 }
 
-/// The top of what one sees at a spot: the ground, the water, or a bridge when the map has any and it is asked for.
-inline Real surfaceAt( Real x, Real y, Bool bridges )
+/// The top of what one sees at a spot: the ground, the water or a bridge.
+inline Real askSurface( Real x, Real y )
 {
 	Real water = 0.0f, ground = 0.0f;
 	Real z = TheTerrainLogic->getGroundHeight( x, y );
 	if( TheTerrainLogic->isUnderwater( x, y, &water, &ground ) && water > z )
 		z = water;
-	if( bridges && TheTerrainLogic->getFirstBridge() != nullptr )
+	if( TheTerrainLogic->getFirstBridge() != nullptr )
 	{
 		Coord3D at;
 		at.set( x, y, z + 500.0f );
@@ -99,6 +99,18 @@ inline Real surfaceAt( Real x, Real y, Bool bridges )
 		}
 	}
 	return z;
+}
+
+inline GXUnitLines::Heights &heights( void )
+{
+	static GXUnitLines::Heights s_heights;
+	return s_heights;
+}
+
+/// The same, from the heights kept (GXUnitLines::Heights).
+inline Real surfaceAt( Real x, Real y, unsigned now )
+{
+	return heights().at( x, y, now, askSurface );
 }
 
 /// Where a unit is drawn in this picture.
@@ -189,10 +201,10 @@ inline Bool isFlyer( const Object *obj )
 }
 
 /// The plumb line of one aircraft. FALSE when it is too low for one.
-inline Bool plumb( GXUnitLines::Builder &build, const Object *obj, Real strength )
+inline Bool plumb( GXUnitLines::Builder &build, const Object *obj, Real strength, unsigned now )
 {
 	const Point at = drawnAt( obj );
-	const Real ground = surfaceAt( at.x, at.y, TRUE ) + LIFT;
+	const Real ground = surfaceAt( at.x, at.y, now ) + LIFT;
 	if( at.z - ground < LOW )
 		return FALSE;
 	const Player *owner = obj->getControllingPlayer();
@@ -207,7 +219,7 @@ inline Bool plumb( GXUnitLines::Builder &build, const Object *obj, Real strength
 	return TRUE;
 }
 
-inline void aircraft( GXUnitLines::Builder &build, const Player *viewer, Int mode, Bool lookAgain )
+inline void aircraft( GXUnitLines::Builder &build, const Player *viewer, Int mode, unsigned now, Bool lookAgain )
 {
 	static std::vector<ObjectID> s_flyers;
 	if( mode == GXUnitLines::AIR_ALL )
@@ -216,7 +228,7 @@ inline void aircraft( GXUnitLines::Builder &build, const Player *viewer, Int mod
 		{
 			s_flyers.clear();
 			for( Drawable *draw = TheGameClient->firstDrawable(); draw != nullptr; draw = draw->getNextDrawable() )
-				if( isFlyer( draw->getObject() ) )
+				if( isFlyer( draw->getObject() ) && !draw->getObject()->isKindOf( KINDOF_DRONE ) )		// not the little helpers
 					s_flyers.push_back( draw->getObject()->getID() );
 		}
 	}
@@ -237,7 +249,7 @@ inline void aircraft( GXUnitLines::Builder &build, const Player *viewer, Int mod
 	for( size_t i = 0; i < s_flyers.size() && shown < GXUnitLines::MAX_LINES; ++i )
 	{
 		const Object *obj = TheGameLogic->findObjectByID( s_flyers[i] );
-		if( isFlyer( obj ) && mayShow( obj, viewer ) && plumb( build, obj, strength ) )
+		if( isFlyer( obj ) && mayShow( obj, viewer ) && plumb( build, obj, strength, now ) )
 			++shown;
 	}
 }
@@ -324,7 +336,8 @@ inline void orders( GXUnitLines::Builder &build, const Player *viewer, Real away
 		return;
 	const Real strength = 0.9f * GXUnitLines::crowdAlpha( (Int)selected->size() );
 	const Real step = GXUnitLines::dashStep( away ), flow = GXUnitLines::flowAt( now );
-	const auto ground = []( float x, float y ) { return surfaceAt( x, y, TRUE ); };
+	const auto ground = [now]( float x, float y ) { return surfaceAt( x, y, now ); };
+	GXUnitLines::Drawn drawn( (Int)selected->size() );
 	std::vector<Point> way;
 	Int shown = 0;
 	for( DrawableListCIt it = selected->begin(); it != selected->end() && shown < GXUnitLines::MAX_LINES; ++it )
@@ -363,6 +376,8 @@ inline void orders( GXUnitLines::Builder &build, const Player *viewer, Real away
 		const Point first = GXUnitLines::point( stops[0].x, stops[0].y, stops[0].z );
 		const Real gone = GXUnitLines::flatLength( from, first ), edge = sizeOf( obj );
 		if( stops.size() == 1 && gone < edge + NEAR_ENOUGH )
+			continue;
+		if( !drawn.isNew( order, from, GXUnitLines::point( stops.back().x, stops.back().y, stops.back().z ) ) )
 			continue;
 		if( gone > edge )
 			from = GXUnitLines::mix( from, first, edge / gone );			// from the unit's edge, not its middle
@@ -464,6 +479,15 @@ inline void draw( RenderInfoClass &rinfo )
 		s_viewer = viewer;
 	}
 
+	// a new match or a load has another map
+	static UnsignedInt s_frame = 0;
+	if( TheGameLogic->getFrame() < s_frame )
+		heights().forget();
+	s_frame = TheGameLogic->getFrame();
+	Region3D map;
+	TheTerrainLogic->getExtent( &map );
+	heights().size( map.hi.x, map.hi.y );
+
 	const Vector3 eye = rinfo.Camera.Get_Position();
 	const Real away = eye.Z - TheTerrainLogic->getGroundHeight( eye.X, eye.Y );		// the zoom: one dash length for the whole picture
 	static GXUnitLines::Verts s_verts;
@@ -474,7 +498,7 @@ inline void draw( RenderInfoClass &rinfo )
 	if( on.builders )
 		builders( build, viewer, away, now, lookAgain );
 	if( on.air != GXUnitLines::AIR_OFF )
-		aircraft( build, viewer, on.air, lookAgain );
+		aircraft( build, viewer, on.air, now, lookAgain );
 	if( s_verts.empty() )
 		return;
 

@@ -34,7 +34,7 @@ layout(set = 0, binding = 3) uniform sampler2D uLowDepth;
 layout(location = 0) flat in int iCloud;
 layout(location = 0) out vec4 oColour;	// premultiplied colour, what stays of the scene; blended: colour + below x alpha
 
-#define C u.clouds[iCloud]
+#define CLOUD u.clouds[iCloud]
 
 struct MarchResult
 {
@@ -135,25 +135,25 @@ MarchResult FuelAir(vec2 px, float tScene, float jit, float steps)
 	res.groundKeep = 1.0;
 	const vec3 D = (px.x * u.k.x + u.k.y) * u.right.xyz + (px.y * u.k.z + u.k.w) * u.up.xyz + u.fwd.xyz;
 	const float lenW = length(D);
-	const vec2 slope = C.c5.xy;
+	const vec2 slope = CLOUD.c5.xy;
 	// everything relative to the foot, the ground's slope taken out
-	const float size = C.c1.x * 0.005;
-	vec3 O = (u.camPos.xyz - C.c0.xyz) / size;
+	const float size = CLOUD.c1.x * 0.005;
+	vec3 O = (u.camPos.xyz - CLOUD.c0.xyz) / size;
 	O.z -= dot(O.xy, slope);
 	vec3 dir = D / lenW;
 	dir.z -= dot(dir.xy, slope);
-	const float reach = C.c0.w / size, opacity = C.c1.y;
-	const float heat = C.c7.z, cover = C.c7.w, gone = sat(C.c8.y);
-	const float flash = C.c3.x, mist = C.c3.z, roll = C.c3.w, burn = C.c5.z, front = C.c4.x * 10.0;
-	const float ringR = C.c8.x * 100.0, ring = C.c3.y;
+	const float reach = CLOUD.c0.w / size, opacity = CLOUD.c1.y;
+	const float heat = CLOUD.c7.z, cover = CLOUD.c7.w, gone = sat(CLOUD.c8.y);
+	const float flash = CLOUD.c3.x, mist = CLOUD.c3.z, roll = CLOUD.c3.w, burn = CLOUD.c5.z, front = CLOUD.c4.x * 10.0;
+	const float ringR = CLOUD.c8.x * 100.0, ring = CLOUD.c3.y;
 	const bool lit = ringR > 1.0;
-	const float crawl = lit ? 0.0 : C.c5.w * 80.0, scorch = lit ? C.c5.w : 0.0;
+	const float crawl = lit ? 0.0 : CLOUD.c5.w * 80.0, scorch = lit ? CLOUD.c5.w : 0.0;
 	const float clock = u.camPos.w;
 	FuelShape f;
-	f.R = max(C.c7.x * 100.0, 1.0);
-	f.H = max(C.c7.y * 100.0, 1.0);
-	f.zp = C.c4.y * 10.0;
-	f.Rp = C.c4.z * 10.0;
+	f.R = max(CLOUD.c7.x * 100.0, 1.0);
+	f.H = max(CLOUD.c7.y * 100.0, 1.0);
+	f.zp = CLOUD.c4.y * 10.0;
+	f.Rp = CLOUD.c4.z * 10.0;
 	f.tube = 0.36 * f.H + 0.05 * f.R;
 	f.rc = max(f.R - 0.75 * f.tube, 1.0);
 	f.zc = 0.75 * f.tube;
@@ -169,8 +169,8 @@ MarchResult FuelAir(vec2 px, float tScene, float jit, float steps)
 	}
 	const vec3 P = O + dir * tEnd;
 	const float pr = length(P.xy);
-	const float nk = C.c2.w * 0.25;
-	const vec3 off = C.c6.xyz;
+	const float nk = CLOUD.c2.w * 0.25;
+	const vec3 off = CLOUD.c6.xyz;
 	const float flatRay = ramp(-0.42, -0.24, dir.z);	// > 0 = a camera lower than the game's own: long ways through the flat layers, so their steps are scattered
 	const float fresh = ramp(3.0, 26.0, front);	// the front's own light comes up as it sets off: no step
 	const float flicker = 0.86 + 0.14 * sin(clock * 11.0) * sin(clock * 17.3 + 1.0);
@@ -353,7 +353,7 @@ MarchResult FuelAir(vec2 px, float tScene, float jit, float steps)
 				float sw, cw;
 				sinCos(off.z * 0.0045 * exp(-r * r / 5200.0), sw, cw);
 				const vec2 qt = vec2(cw * q.x - sw * q.y, sw * q.x + cw * q.y);
-				vec3 nq = vec3(qt / r * (pr0 + mr.x), f.zc + mr.y) * C.c6.w;
+				vec3 nq = vec3(qt / r * (pr0 + mr.x), f.zc + mr.y) * CLOUD.c6.w;
 				// it boils: the whole pattern climbs through the dome, so new billows swell out of it and swallow the old ones (all at one
 				// speed, a little quicker in the middle: nothing is smeared)
 				nq.z += off.z * (0.72 + 0.28 * exp(-r * r / 9000.0));
@@ -398,7 +398,7 @@ MarchResult FuelAir(vec2 px, float tScene, float jit, float steps)
 						const vec3 sun = mix(u.sunColor.rgb, vec3(dot(u.sunColor.rgb, vec3(0.35, 0.45, 0.2))), 0.55);
 						const vec3 sky = mix(u.sky.rgb, vec3(dot(u.sky.rgb, vec3(0.3333))), 0.4);
 						const float low = sat(1.0 - 1.6 * up);
-						const vec3 smoke = C.c2.rgb * (sun * (0.30 + 1.50 * relief + 1.9 * relief * relief * relief) * (0.50 + 0.50 * fold) * (0.60 + 0.40 * up)
+						const vec3 smoke = CLOUD.c2.rgb * (sun * (0.30 + 1.50 * relief + 1.9 * relief * relief * relief) * (0.50 + 0.50 * fold) * (0.60 + 0.40 * up)
 							+ sky * (0.24 + 0.50 * fold * (0.4 + 0.6 * up)))
 							+ (fireLight * 0.17 + vec3(0.95, 0.36, 0.08) * (0.12 * burn * (1.0 - gone) * flicker)) * (low * low * (0.35 + 1.5 * crack));
 						const vec3 L = mix(FuelFire(hot), smoke, soot) + FuelFire(ember * 0.74) * soot;
@@ -484,9 +484,9 @@ MarchResult FuelAir(vec2 px, float tScene, float jit, float steps)
 		col += FuelEmbers(O, dir, tEnd, 90.0 + 110.0 * cover, sat(burn * 1.5)) * (0.35 + 0.65 * T);
 
 	// the pressure wave: a thin shell of squeezed air
-	if (C.c4.w > 0.0)
+	if (CLOUD.c4.w > 0.0)
 	{
-		const float Ra = 1.0 / C.c4.w, Ri = Ra * 0.955;
+		const float Ra = 1.0 / CLOUD.c4.w, Ri = Ra * 0.955;
 		const float strength = 0.55 * sat(1.0 - Ra / 330.0);
 		const float A = dot(dir, dir), B = dot(O, dir), c0 = dot(O, O);
 		const float da = B * B - A * (c0 - Ra * Ra), di = B * B - A * (c0 - Ri * Ri);
@@ -509,7 +509,7 @@ MarchResult FuelAir(vec2 px, float tScene, float jit, float steps)
 void main()
 {
 	const vec2 q = gl_FragCoord.xy;
-	const MarchResult m = FuelAir(q * u.low.xy, texelFetch(uLowDepth, ivec2(q), 0).r, jitter(q), C.c1.w);
+	const MarchResult m = FuelAir(q * u.low.xy, texelFetch(uLowDepth, ivec2(q), 0).r, jitter(q), CLOUD.c1.w);
 	if (m.cover <= 0.0005 && abs(m.groundKeep - 1.0) <= 0.001 && dot(m.col, vec3(1.0)) <= 0.0003)
 		discard;
 	// this target holds no more than full white: the brightest fire bends towards it with its colour kept, else all of it is one pale patch

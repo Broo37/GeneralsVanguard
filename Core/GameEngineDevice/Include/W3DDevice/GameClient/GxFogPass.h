@@ -33,6 +33,7 @@ const uint32_t GX_FOG_GROUND_N = 6;		// the ground grid's side
 
 const uint32_t GX_FOG_KIND_FOG = 0;		// ground fog
 const uint32_t GX_FOG_KIND_BLAST = 1;	// a fuel air bomb or a MOAB (gx_fog_blast.frag; W3DRemasterFuelAirMath.h fills it in)
+const uint32_t GX_FOG_KIND_NUKE = 2;	// a nuclear missile (gx_fog_nuke.frag; GXNukeCloudMath.h fills it in), read as a blast is
 
 struct GxFogCloud
 {

@@ -194,7 +194,7 @@ template <class C> inline bool usable(const C& c)
 	bool good = ok(c.radius, 1.0f, 5000.0f) && ok(c.height, 1.0f, 5000.0f) && ok(c.density, 0.001f, 8.0f) && ok(c.opacity, 0.002f, 1.0f)
 		&& ok(c.noiseScale, 4.0f, 5000.0f) && ok(c.churn, 0.0f, 8.0f) && ok(c.shadow, 0.0f, 1.0f) && ok(c.seed, 0.0f, 1000.0f)
 		&& ok(c.x, -1e6f, 1e6f) && ok(c.y, -1e6f, 1e6f) && ok(c.z, -1e6f, 1e6f) && ok(c.glowZ, -1e6f, 1e6f) && ok(c.glowRadius, 0.0f, 5000.0f)
-		&& c.kind <= 1u && ok(c.slopeX, -1.0f, 1.0f) && ok(c.slopeY, -1.0f, 1.0f) && ok(c.scroll, -1e6f, 1e6f);
+		&& c.kind <= 2u && ok(c.slopeX, -1.0f, 1.0f) && ok(c.slopeY, -1.0f, 1.0f) && ok(c.scroll, -1e6f, 1e6f);
 	for (int k = 0; k < 3; ++k)
 		good = good && ok(c.lit[k], 0.0f, 4.0f) && ok(c.shade[k], 0.0f, 4.0f) && ok(c.glow[k], 0.0f, 64.0f);
 	for (int k = 0; k < 6; ++k)
@@ -279,7 +279,7 @@ template <class F> inline int build(const F& f, const View& v, Constants& c)
 		it.mx[0] = cl.x + r;
 		it.mx[1] = cl.y + r;
 		it.mx[2] = cl.z + gHi + cl.height * 1.06f;
-		const bool blast = cl.kind == 1u;
+		const bool blast = cl.kind != 0u;
 		if (blast)	// as far as its light reaches; on a hillside the ground lies lower on one side
 		{
 			const float slope = 0.6f * cl.radius * (fabsf(cl.slopeX) + fabsf(cl.slopeY));
@@ -289,7 +289,7 @@ template <class F> inline int build(const F& f, const View& v, Constants& c)
 				it.mx[k] = (k ? cl.y : cl.x) + cl.radius;
 			}
 			it.mn[2] = cl.z - 30.0f - slope;
-			it.mx[2] = cl.z + cl.height + 60.0f + slope;
+			it.mx[2] = cl.z + cl.height * (cl.kind == 2u ? 1.45f : 1.0f) + 60.0f + slope;	// (a mushroom stands higher)
 		}
 		// what is drawn includes the ground shadow, away from the sun
 		float smn[3] = { it.mn[0], it.mn[1], it.mn[2] }, smx[3] = { it.mx[0], it.mx[1], it.mx[2] };
@@ -363,7 +363,7 @@ template <class F> inline int build(const F& f, const View& v, Constants& c)
 		o.rect[2] = (float)(it.x1 / v.width * 2.0 - 1.0);
 		o.rect[3] = (float)(1.0 - it.y1 / v.height * 2.0);
 		const float narrow = cl.radius < cl.height ? cl.radius : cl.height;
-		const bool blast = cl.kind == 1u;
+		const bool blast = cl.kind != 0u;
 		const float pos[3] = { cl.x, cl.y, cl.z }, glowAt[3] = { blast ? cl.slopeX : cl.x, blast ? cl.slopeY : cl.y, cl.glowZ };
 		const float place[3] = { cl.seed * 37.0f, cl.seed * 53.0f, cl.scroll };	// another place in the noise per seed
 		for (int k = 0; k < 3; ++k)

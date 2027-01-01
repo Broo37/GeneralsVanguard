@@ -16,7 +16,8 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// The fuel air bomb and the MOAB as one rolling cloud of fire, dust and smoke (GXHud.ini BigBlasts = 1; 0 = off, the default).
+// The fuel air bomb and the MOAB as one rolling cloud of fire, dust and smoke (GXHud.ini BigBlasts = 1; 0 = off, the default), and
+// the nuclear missile as a mushroom (BigNukes = 1; 0 = off, the default).
 // Native renderer only, drawn by the toxin fog's pass (W3DRemasterGasFog.cpp, GxFogPass.h). DRAWING ONLY: told which effect lists were
 // shown, looks at the particle systems while they are drawn; no random numbers, nothing the simulation reads.
 #pragma once

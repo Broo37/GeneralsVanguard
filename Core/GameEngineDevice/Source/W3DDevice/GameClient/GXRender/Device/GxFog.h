@@ -77,8 +77,8 @@ private:
 	VkPipelineLayout m_layout = VK_NULL_HANDLE;
 	VkDescriptorPool m_pool = VK_NULL_HANDLE;
 	std::vector<VkDescriptorSet> m_sets;
-	VkShaderModule m_vs = VK_NULL_HANDLE, m_fsDepth = VK_NULL_HANDLE, m_fsMarch = VK_NULL_HANDLE, m_fsBlast = VK_NULL_HANDLE, m_fsUp = VK_NULL_HANDLE;
-	VkPipeline m_pDepth = VK_NULL_HANDLE, m_pMarch = VK_NULL_HANDLE, m_pBlast = VK_NULL_HANDLE;
+	VkShaderModule m_vs = VK_NULL_HANDLE, m_fsDepth = VK_NULL_HANDLE, m_fsMarch = VK_NULL_HANDLE, m_fsBlast = VK_NULL_HANDLE, m_fsNuke = VK_NULL_HANDLE, m_fsUp = VK_NULL_HANDLE;
+	VkPipeline m_pDepth = VK_NULL_HANDLE, m_pMarch = VK_NULL_HANDLE, m_pBlast = VK_NULL_HANDLE, m_pNuke = VK_NULL_HANDLE;
 	std::map<uint64_t, VkPipeline> m_up;   // by the world's format and sample count
 
 	Res::GxImage m_low[2];                 // view depth (R32F), fog (RGBA16F)

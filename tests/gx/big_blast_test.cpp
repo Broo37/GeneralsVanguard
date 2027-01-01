@@ -87,14 +87,14 @@ int main()
 	// ---- the nuclear missile
 	{
 		using GXNuke::sizeOf;
-		using GXNuke::isPart;
+		using GXNuke::partOf;
 		CHECK( sizeOf( "FX_ChappoNuke" ) > 1.0f && sizeOf( "FX_MegaChappoNuke" ) > sizeOf( "FX_ChappoNuke" ) );
 		for( const char *other : { "", "FX_NukeInitial", "FX_Nuke", "WeaponFX_NukeCannon", "WeaponFX_MOAB_Blast" } )
 			CHECK( sizeOf( other ) == 0.0f );
 		CHECK( sizeOf( nullptr ) == 0.0f );
-		CHECK( isPart( "NewNukeMushroomStem" ) && isPart( "MegaNewNukeMushroomStem" ) && isPart( "NukeDustShockwave" ) && isPart( "MegaNukeBlastWaveMidAir" ) );
+		CHECK( partOf( "NewNukeMushroomStem" ) == GXNuke::PART_CLOUD && partOf( "MegaNewNukeMushroomStem" ) == GXNuke::PART_CLOUD && partOf( "NukeDustShockwave" ) == GXNuke::PART_CLOUD && partOf( "MegaNukeBlastWaveMidAir" ) == GXNuke::PART_CLOUD );
 		for( const char *stays : { "", "Mega", "NukeRadiationInitial", "ChinaNukeInitialHeatRing", "NukeMushroomStem", "DaisyExplosion" } )
-			CHECK( !isPart( stays ) );
+			CHECK( partOf( stays ) == GXNuke::PART_NONE );
 		for( const float size : { GXNuke::SIZE, GXNuke::MEGA_SIZE } )
 		{
 			float lastTop = 0.0f, lastR = 0.0f;
@@ -114,9 +114,10 @@ int main()
 				lastTop = top;
 				lastR = c.shape[0];
 			}
-			CHECK( fine && steady && lastTop > 200.0f );
+			CHECK( fine && steady && lastTop > 140.0f );
 		}
-		CHECK( !GXNuke::isPart( "MegaMega" ) );
+		CHECK( GXNuke::partOf( "PostNuclearBlastRadiationCore" ) == GXNuke::PART_HAZE && GXNuke::partOf( "MegaPostNuclearExplosionRadiationFloat" ) == GXNuke::PART_HAZE );
+		CHECK( GXNuke::hazeLeft( 3.0f ) == 0.0f && GXNuke::hazeLeft( 16.0f ) == 1.0f && GXNuke::hazeLeft( GXNuke::LIFE ) == 1.0f );
 	}
 
 	// ---- a blast among two fogs: its own kind, steps and slope reach the shader, in the right order

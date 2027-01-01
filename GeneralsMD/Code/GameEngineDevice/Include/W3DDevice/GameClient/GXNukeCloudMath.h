@@ -32,7 +32,7 @@ namespace GXNuke
 	using ZHRFuelAir::rise;
 
 	const float LIFE = 18.0f;	///< seconds until the last glow in the ground has gone (the smoke: 16.5)
-	const float SIZE = 1.2f, MEGA_SIZE = 1.5f;	///< (Chaos's own climbs out of the picture: this cap stays in it)
+	const float SIZE = 1.0f, MEGA_SIZE = 1.3f;	///< (Chaos's own climbs out of the picture: this cap stays in it)
 
 	/// The effect list that raises the mushroom, two seconds after the missile hits: its size, 0 = not one
 	inline float sizeOf(const char* fx)
@@ -42,8 +42,11 @@ namespace GXNuke
 		return strcmp(fx, "FX_ChappoNuke") == 0 ? SIZE : (strcmp(fx, "FX_MegaChappoNuke") == 0 ? MEGA_SIZE : 0.0f);
 	}
 
-	/// The particle systems it takes the place of (the mega missile's have the same names behind "Mega")
-	inline bool isPart(const char* system)
+	/// The particle systems it takes the place of (the mega missile's have the same names behind "Mega"), and the orange haze of the radiation
+	/// that comes half way through: it marks a deadly place, so it is only let in as the smoke goes
+	enum Part { PART_NONE = 0, PART_CLOUD, PART_HAZE };
+	inline float hazeLeft(float b) { return 0.15f * smooth(7.0f, 9.0f, b) + 0.85f * smooth(10.0f, 16.0f, b); }
+	inline Part partOf(const char* system)
 	{
 		static const char* const PARTS[] = { "NewNukeFlash", "NewNukeFlashGroundAligned", "NewNukeFlashGroundAlignedCritical", "NewNukeFlare", "NewNukeMushroomStem",
 			"NewNukeMushroomCloudRing", "NewNukeMushroomRing", "NewNukeMushroomRingSlow", "NewNukeMushroomExplosion", "NewNukeShockwave", "NewNukeShockwaveInverted",
@@ -52,8 +55,8 @@ namespace GXNuke
 			system += 4;
 		for (const char* p : PARTS)
 			if (strcmp(system, p) == 0)
-				return true;
-		return false;
+				return PART_CLOUD;
+		return strncmp(system, "PostNuclear", 11) == 0 ? PART_HAZE : PART_NONE;
 	}
 
 	/// Fills d; false = nothing to draw. b = seconds since the blast
@@ -65,11 +68,11 @@ namespace GXNuke
 		d.kind = 2;	// GX_FOG_KIND_NUKE
 		// the fireball on the ground; what it leaves is drawn in to low smoke round the foot
 		const float in = smooth(0.9f, 4.5f, b);
-		const float R = (12.0f + 96.0f * rise(b, 0.22f)) * (1.0f - 0.28f * in), H = (10.0f + 66.0f * rise(b, 0.25f)) * (1.0f - 0.66f * in);
+		const float R = (12.0f + 84.0f * rise(b, 0.22f)) * (1.0f - 0.34f * in), H = (10.0f + 56.0f * rise(b, 0.25f)) * (1.0f - 0.66f * in);
 		// the cap leaves it, quick at first
 		const float up = b > 0.3f ? b - 0.3f : 0.0f;
-		const float zp = 22.0f + 24.0f * smooth(0.0f, 0.7f, b) + 96.0f * rise(up, 3.0f);
-		const float Rp = 4.0f + 54.0f * rise(b, 0.55f) + 30.0f * smooth(1.0f, 8.0f, b);
+		const float zp = 18.0f + 20.0f * smooth(0.0f, 0.7f, b) + 84.0f * rise(up, 2.8f);
+		const float Rp = 4.0f + 40.0f * rise(b, 0.55f) + 22.0f * smooth(1.0f, 8.0f, b);
 		const float stem = (0.16f + 0.16f * smooth(0.6f, 3.0f, b)) * Rp;
 		const float dustR = 84.0f + 178.0f * rise(b, 1.0f);
 		const float burn = smooth(0.4f, 1.5f, b) * (1.0f - smooth(9.0f, 14.0f, b));
@@ -84,7 +87,6 @@ namespace GXNuke
 		d.shape[5] = smooth(9.5f, 16.5f, b);	// torn apart
 		d.shade[0] = 1.6f * expf(-b / 0.28f);	// the flash
 		d.shade[1] = smooth(0.0f, 0.2f, b) * (1.0f - 0.60f * smooth(1.6f, 4.0f, b)) * (1.0f - smooth(3.5f, 7.0f, b));	// dust
-		d.churn = 0.3f + 1.9f * rise(b, 2.5f);	// how far the cap has rolled
 		d.glow[0] = stem * 0.1f;
 		d.glow[1] = zp * 0.1f;
 		d.glow[2] = Rp * 0.1f;
@@ -92,7 +94,7 @@ namespace GXNuke
 		d.slopeX = slopeX; d.slopeY = slopeY; d.glowZ = burn;
 		// earth and ash, browner than burnt oil
 		const float dark = 1.0f - 0.35f * night;
-		d.lit[0] = 0.245f * dark; d.lit[1] = 0.212f * dark; d.lit[2] = 0.186f * dark;
+		d.lit[0] = 0.215f * dark; d.lit[1] = 0.196f * dark; d.lit[2] = 0.180f * dark;
 		d.density = 0.85f;	// wider billows than a bomb's
 		d.opacity = 1.0f;
 		d.noiseScale = 58.0f;

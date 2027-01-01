@@ -35,17 +35,83 @@ static const wchar_t *orderWord( GameMessage::Type type )
 	}
 }
 
+static Bool orderSees( const Object *target )
+{
+	Drawable *draw = target != nullptr ? const_cast<Object *>( target )->getDrawable() : nullptr;
+	return draw != nullptr && !draw->getFullyObscuredByShroud()
+		&& ( target->isLocallyControlled() || !target->testStatus( OBJECT_STATUS_STEALTHED ) || target->testStatus( OBJECT_STATUS_DETECTED ) );
+}
+
 /// Where its mark goes: on the target as long as the player sees it, else where it was when the order was given.
 static Coord3D orderSpot( const GXWaitingOrder &o )
 {
 	Coord3D at = o.at;
 	const Object *target = o.target != INVALID_ID ? TheGameLogic->findObjectByID( o.target ) : nullptr;
-	const Drawable *draw = target != nullptr ? target->getDrawable() : nullptr;
-	if (draw != nullptr && !const_cast<Drawable *>( draw )->getFullyObscuredByShroud()
-			&& ( target->isLocallyControlled() || !target->testStatus( OBJECT_STATUS_STEALTHED ) || target->testStatus( OBJECT_STATUS_DETECTED ) ))
+	if (orderSees( target ))
 		at = *target->getPosition();
 	at.z = TheTerrainLogic->getGroundHeight( at.x, at.y ) + 1.0f;
 	return at;
+}
+
+struct OrderMark
+{
+	const GXWaitingOrder *order;	///< null = what the units do now
+	GXOrderQueue::Kind kind;
+	GameMessage::Type type;
+	Coord3D at;
+	Int number;
+};
+
+/// What a unit does now, as a mark. FALSE = nothing that has a place on the ground.
+static Bool orderNow( const Object *unit, OrderMark *m )
+{
+	AIUpdateInterface *ai = const_cast<Object *>( unit )->getAIUpdateInterface();
+	const Object *target = nullptr;
+	m->order = nullptr;
+	m->number = 1;
+	switch (ai->getAIStateType())
+	{
+		case AI_MOVE_TO:
+			m->kind = GXOrderQueue::KIND_MOVE;
+			m->type = GameMessage::MSG_DO_MOVETO;
+			break;
+		case AI_ATTACK_MOVE_TO:
+			m->kind = GXOrderQueue::KIND_MOVE;
+			m->type = GameMessage::MSG_DO_ATTACKMOVETO;
+			break;
+		case AI_ATTACK_OBJECT:
+		case AI_FORCE_ATTACK_OBJECT:
+		case AI_ATTACK_AND_FOLLOW_OBJECT:
+			m->kind = GXOrderQueue::KIND_FIGHT;
+			m->type = GameMessage::MSG_DO_ATTACK_OBJECT;
+			target = ai->getGoalObject();
+			break;
+		case AI_ENTER:
+			m->kind = GXOrderQueue::KIND_WORK;
+			m->type = GameMessage::MSG_ENTER;
+			target = ai->getGoalObject();
+			break;
+		case AI_GET_REPAIRED:
+			m->kind = GXOrderQueue::KIND_WORK;
+			m->type = GameMessage::MSG_GET_REPAIRED;
+			target = ai->getGoalObject();
+			break;
+		default:
+			return FALSE;
+	}
+	if (m->kind == GXOrderQueue::KIND_MOVE)
+	{
+		const Coord3D *goal = ai->getGoalPosition();
+		if (goal == nullptr || ( goal->x == 0.0f && goal->y == 0.0f ))
+			return FALSE;
+		m->at = *goal;
+	}
+	else if (orderSees( target ))
+		m->at = *target->getPosition();
+	else
+		return FALSE;
+	m->at.z = TheTerrainLogic->getGroundHeight( m->at.x, m->at.y ) + 1.0f;
+	return TRUE;
 }
 
 static void orderLine( const Coord3D &a, const Coord3D &b, Color colour )
@@ -76,8 +142,7 @@ static void drawOrderMarks()
 	if (list.empty() || !gxOrderQueueOn() || TheTacticalView == nullptr || TheTerrainLogic == nullptr || TheInGameUI->isQuitMenuVisible()
 			|| gxPhotoOn() || girlFilm())
 		return;
-	struct Mark { const GXWaitingOrder *o; Coord3D at; Int number; };
-	std::vector<Mark> marks;
+	std::vector<OrderMark> marks;
 	for (const GXWaitingOrder &o : list)
 	{
 		const Object *lead = nullptr;
@@ -89,26 +154,30 @@ static void drawOrderMarks()
 		}
 		if (lead == nullptr || marks.size() >= ORDER_MARKS_MOST)
 			continue;
-		const Mark *before = nullptr;
-		for (const Mark &m : marks)
-			if (std::find( m.o->units.begin(), m.o->units.end(), lead->getID() ) != m.o->units.end())
+		const OrderMark *before = nullptr;
+		for (const OrderMark &m : marks)
+			if (m.order != nullptr && std::find( m.order->units.begin(), m.order->units.end(), lead->getID() ) != m.order->units.end())
 				before = &m;
 		Coord3D from = before != nullptr ? before->at : *lead->getPosition();
-		if (before == nullptr)
+		Int number = before != nullptr ? before->number + 1 : 1;
+		if (before == nullptr && lead->getAIUpdateInterface() != nullptr && gxOrderQueueBusy( lead ))
 		{
-			// what it does now comes first
-			AIUpdateInterface *ai = const_cast<Object *>( lead )->getAIUpdateInterface();
-			const Coord3D *goal = ai != nullptr && gxOrderQueueBusy( lead ) && ai->getAIStateType() == AI_MOVE_TO ? ai->getGoalPosition() : nullptr;
-			if (goal != nullptr && ( goal->x != 0.0f || goal->y != 0.0f ))
+			// 1 is what it does now
+			number = 2;
+			OrderMark now;
+			if (orderNow( lead, &now ))
 			{
-				orderLine( from, *goal, orderColour( GXOrderQueue::KIND_MOVE, 120 ) );
-				from = *goal;
+				orderLine( from, now.at, orderColour( now.kind, 170 ) );
+				from = now.at;
+				marks.push_back( now );
 			}
 		}
-		Mark m;
-		m.o = &o;
+		OrderMark m;
+		m.order = &o;
+		m.kind = o.kind;
+		m.type = o.type;
 		m.at = orderSpot( o );
-		m.number = before != nullptr ? before->number + 1 : 1;
+		m.number = number;
 		orderLine( from, m.at, orderColour( o.kind, 170 ) );
 		marks.push_back( m );
 	}
@@ -116,16 +185,16 @@ static void drawOrderMarks()
 	std::vector<Rect> used;
 	for (size_t i = 0; i < marks.size(); ++i)
 	{
-		const Mark &m = marks[i];
+		const OrderMark &m = marks[i];
 		ICoord2D at;
 		if (TheTacticalView->worldToScreenTriReturn( &m.at, &at ) != View::WTS_INSIDE_FRUSTUM)
 			continue;
-		const Color colour = orderColour( m.o->kind, 255 );
+		const Color colour = orderColour( m.kind, 255 );
 		const Int dot = S( 4 );
 		fill( at.x - dot, at.y - dot, 2 * dot, 2 * dot, colour );
 		const Int number = m.number;
-		const wchar_t *const word = orderWord( m.o->type );
-		DisplayString *text = txt( "orders.mark", (Int)i, 13, TRUE, (long long)m.o->type * 100 + number, [number, word]() {
+		const wchar_t *const word = orderWord( m.type );
+		DisplayString *text = txt( "orders.mark", (Int)i, 13, TRUE, (long long)m.type * 100 + number, [number, word]() {
 			UnicodeString u;
 			u.format( L"%d  %ls", number, word );
 			return u;

@@ -2270,7 +2270,7 @@ void W3DView::stepView()
 #include <string>
 #include <vector>
 
-int XX_ringKeys = 0;		// PROBE: 1 = Caps Lock held, 2 = Ctrl held, for GXRangeRings.h (a hidden desktop has no keyboard)
+namespace gxrings { int XX_ringKeys = 0; }		// PROBE: 1 = Caps Lock held, 2 = Ctrl held, for GXRangeRings.h (a hidden desktop has no keyboard)
 
 namespace XXSteps
 {
@@ -2637,7 +2637,7 @@ static void play(const std::string &line)
 		const Player *p = ThePlayerList->getLocalPlayer();
 		fprintf(stderr, "[STEPS] points %d rank %d limit %d\n", p->getSkillPoints(), p->getRankLevel(), TheGameLogic->getRankLevelLimit());
 	}
-	else if (cmd == "ringkeys") { sscanf(rest, "%d", &n); XX_ringKeys = n; fprintf(stderr, "[STEPS] ringkeys %d\n", n); }
+	else if (cmd == "ringkeys") { sscanf(rest, "%d", &n); gxrings::XX_ringKeys = n; fprintf(stderr, "[STEPS] ringkeys %d\n", n); }
 	else if (cmd == "place")		// place Template: the building's ghost at the mouse, built by the first selected thing (a dozer)
 	{
 		const ThingTemplate *t = TheThingFactory->findTemplate(s);

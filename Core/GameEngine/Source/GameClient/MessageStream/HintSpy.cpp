@@ -194,6 +194,8 @@ GameMessageDisposition HintSpyTranslator::translateGameMessage(const GameMessage
 
 		//-----------------------------------------------------------------------------
 		case GameMessage::MSG_SET_RALLY_POINT:
+			if( msg->getArgumentCount() >= 3 )	// GeneralsX: the order that takes a rally point away (Common/GXRallyRemove.h) shows no flag
+				break;
 			gxPendingRallySent( msg->getArgument( 0 )->objectID, msg->getArgument( 1 )->location );
 			break;
 

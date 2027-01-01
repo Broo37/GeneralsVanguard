@@ -104,6 +104,10 @@
 // GeneralsX: isSystemMessage() tells a kick's surrender from a player's by the
 // ticket the order carries; GX_KICK_BYTES_MAX sizes the buffer it unpacks into.
 #include "Common/GXKickTicket.h"
+#include "Common/GXRallyRemove.h"	// GeneralsX: a rally point can be taken away
+#include "GameClient/GXBattlefieldLooks.h"	// gxLooksSetting
+#include "GameClient/Keyboard.h"
+#include "GameLogic/Module/UpdateModule.h"	// ExitInterface
 #include "GameClient/GXKick.h"
 #include "GameClient/GXPickProbe.h"
 #if RTS_ZEROHOUR
@@ -1897,6 +1901,26 @@ static Bool gxOrderInFog( Bool teamExists, const ICoord2D *pixel, const Coord3D 
 	* command would be if clicked
 	* NOTE: draw can be null, in which case we give a hint for the location */
 // ------------------------------------------------------------------------------------------------
+#if RTS_ZEROHOUR
+/// GeneralsX: is this order click the one that takes a rally point away (Common/GXRallyRemove.h)?
+static Bool gxRallyRemoveClick( Drawable *draw )
+{
+	static Int s_on = -1;		// GXHud.ini RallyRemove, read once: Field Desk writes it while the game is closed
+	if( s_on < 0 )
+	{
+		s_on = gxLooksSetting( "RallyRemove", 1 ) != 0 ? 1 : 0;
+		fprintf( stderr, "[GXRALLY] rally point removal %d\n", s_on );
+	}
+	Object *obj = draw != nullptr ? draw->getObject() : nullptr;
+	if( obj == nullptr || TheKeyboard == nullptr )
+		return FALSE;
+	ExitInterface *exitInterface = obj->getObjectExitInterface();
+	return GXRallyRemove::clickRemoves( s_on == 1, TheNetwork != nullptr, TheKeyboard->isCtrl(), TheKeyboard->isAlt(),
+		TheKeyboard->isShift(), draw->isSelected() && obj->isLocallyControlled(),
+		exitInterface != nullptr && exitInterface->getRallyPoint() != nullptr );
+}
+#endif
+
 GameMessage::Type CommandTranslator::evaluateContextCommand( Drawable *draw,
 																														 const Coord3D *pos,
 																														 CommandEvaluateType type )
@@ -1959,6 +1983,31 @@ GameMessage::Type CommandTranslator::evaluateContextCommand( Drawable *draw,
 			|| (command && command->getCommandType() == GUI_COMMAND_SPECIAL_POWER_FROM_SHORTCUT))
 	{
 		GameMessage *hintMessage;
+
+#if RTS_ZEROHOUR
+		// GeneralsX: Ctrl + the order click on a selected building of one's own takes its rally point away
+		// (Common/GXRallyRemove.h). Before everything else: Ctrl is force attack, and a building does not attack itself.
+		if( gxRallyRemoveClick( draw ) )
+		{
+			msgType = GameMessage::MSG_SET_RALLY_POINT;
+			if( type == DO_COMMAND )
+			{
+				const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
+				for( DrawableList::const_iterator it = selected->begin(); it != selected->end(); ++it )
+				{
+					Object *building = (*it) != nullptr ? (*it)->getObject() : nullptr;
+					ExitInterface *exitInterface = building != nullptr ? building->getObjectExitInterface() : nullptr;
+					if( exitInterface == nullptr || exitInterface->getRallyPoint() == nullptr || !building->isLocallyControlled() )
+						continue;
+					GameMessage *removeMsg = TheMessageStream->appendMessage( msgType );
+					removeMsg->appendObjectIDArgument( building->getID() );
+					removeMsg->appendLocationArgument( *building->getPosition() );
+					removeMsg->appendIntegerArgument( GXRallyRemove::REMOVE );
+				}
+			}
+			return msgType;
+		}
+#endif
 
 		if( TheInGameUI->isInWaypointMode() )
 		{

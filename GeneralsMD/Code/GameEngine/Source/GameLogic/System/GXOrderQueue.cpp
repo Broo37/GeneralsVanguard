@@ -201,8 +201,14 @@ Bool gxOrderQueueBusy( const Object *unit )
 	const Bool itsOwn = ai->getLastCommandSource() != CMD_FROM_PLAYER;
 	switch( ai->getAIStateType() )
 	{
-		// what never ends holds nobody back
+		// a guard never ends. In the middle of a list it is a walk to its spot
 		case AI_GUARD:
+		{
+			const Object *whom = ai->getGuardObject() != INVALID_ID ? TheGameLogic->findObjectByID( ai->getGuardObject() ) : nullptr;
+			const Coord3D *post = whom != nullptr ? whom->getPosition() : ai->getGuardLocation();
+			const Coord3D *at = unit->getPosition();
+			return ai->isMoving() && post != nullptr && hypotf( post->x - at->x, post->y - at->y ) > 120.0f;
+		}
 		case AI_GUARD_TUNNEL_NETWORK:
 		case AI_GUARD_RETALIATE:
 			return FALSE;

@@ -48,6 +48,7 @@
 #include "Common/KindOf.h"
 #include "GameClient/ParticleSys.h"
 #include "GameLogic/GXEmpSparks.h"
+#include "GameClient/GXBattlefieldLooks.h"
 
 static GXEmpSparks::Book s_gxSparks;		///< GeneralsX: which sparks a shut down unit wears
 
@@ -316,6 +317,8 @@ void EMPUpdate::doDisableAttack()
 					const UnsignedInt sparksLast = data->m_disabledDuration > aSecond ? data->m_disabledDuration - aSecond : 0;
 					const UnsignedInt sparksUntil = TheGameLogic->getFrame() + sparksLast;
 					GXEmpSparks::Set &worn = s_gxSparks.worn( curVictim->getID(), tmp, TheGameLogic->getFrame(), TheParticleSystemManager->gxEpoch() );
+					static const Bool s_probeOld = gxLooksSetting( "ProbeOldSparks", 0 ) != 0;		// PROBE: the old way, to compare
+					if (s_probeOld) worn.ids.clear();
 					size_t kept = 0;
 					for (size_t k = 0; k < worn.ids.size(); ++k)
 					{

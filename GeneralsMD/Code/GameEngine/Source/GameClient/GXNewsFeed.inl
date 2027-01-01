@@ -199,6 +199,27 @@ static void drawNews()
 	if (!inMatch() || TheDisplay == nullptr || !newsOn())
 		return;
 	const UnsignedInt now = timeGetTime();
+	{
+		// PROBE ONLY: XX_NEWS_DEMO=1 tells three made-up lines, two and four seconds after the first frame
+		static const Bool demo = getenv( "XX_NEWS_DEMO" ) != nullptr;
+		static UnsignedInt first = 0;
+		static Int told = 0;
+		if (first == 0)
+			first = now;
+		if (demo && told == 0 && now - first > 2000)
+		{
+			told = 1;
+			gxNewsLine( L"Supplies are running low: $2900 left in a pile at your supply centre.", false, 0 );
+			gxNewsSpot( 3275.0f, 300.0f, false );
+			gxNewsLine( L"Rally point removed: War Factory", false, 0 );
+		}
+		if (demo && told == 1 && now - first > 4000)
+		{
+			told = 2;
+			gxNewsLine( L"Quick save 96:47  (Ctrl+L goes back to it)", false, 0 );
+			gxNewsLine( L"Rally point removed: War Factory", false, 0 );
+		}
+	}
 	GXNewsFeed::tick( s_news, now );
 	s_newsDrawnMs = now;
 	if (TheInGameUI != nullptr && TheInGameUI->isQuitMenuVisible())

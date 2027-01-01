@@ -47,6 +47,9 @@
 #include "GameClient/Drawable.h"
 #include "Common/KindOf.h"
 #include "GameClient/ParticleSys.h"
+#include "GameLogic/GXEmpSparks.h"
+
+static GXEmpSparks::Book s_gxSparks;		///< GeneralsX: which sparks a shut down unit wears
 
 
 
@@ -307,6 +310,26 @@ void EMPUpdate::doDisableAttack()
 
 					UnsignedInt emitterCount = MAX(15, REAL_TO_INT_CEIL(data->m_sparksPerCubicFoot * victimVolume));
 
+					// GeneralsX @bugfix a unit that still wears sparks keeps them, longer, instead of getting a whole set more (GXEmpSparks.h)
+					// A shut down of less than a second has none: the subtraction went below 0 there, which is four billion frames.
+					const UnsignedInt aSecond = GX_FRAMES30(30);
+					const UnsignedInt sparksLast = data->m_disabledDuration > aSecond ? data->m_disabledDuration - aSecond : 0;
+					const UnsignedInt sparksUntil = TheGameLogic->getFrame() + sparksLast;
+					GXEmpSparks::Set &worn = s_gxSparks.worn( curVictim->getID(), tmp, TheGameLogic->getFrame(), TheParticleSystemManager->gxEpoch() );
+					size_t kept = 0;
+					for (size_t k = 0; k < worn.ids.size(); ++k)
+					{
+						ParticleSystem *old = TheParticleSystemManager->findParticleSystem( (ParticleSystemID)worn.ids[k] );
+						if (old == nullptr || old->isDestroyed())
+							continue;
+						if (sparksUntil > worn.until)
+							old->setSystemLifetime( sparksLast );
+						worn.ids[kept++] = worn.ids[k];
+					}
+					worn.ids.resize( kept );
+					if (sparksUntil > worn.until)
+						worn.until = sparksUntil;
+
 					for (UnsignedInt e = 0 ; e < emitterCount; ++e)
 					{
 
@@ -324,10 +347,13 @@ void EMPUpdate::doDisableAttack()
 						}
 #endif
 
+						if (e < kept || sparksLast == 0)
+							continue;
 						ParticleSystem *sys = TheParticleSystemManager->createParticleSystem(tmp);
 
 						if (sys)
 						{
+							worn.ids.push_back( sys->getSystemID() );
 							Coord3D offs = {0,0,0};
 							curVictim->getGeometryInfo().makeRandomOffsetWithinFootprint( offs, LogicCosmeticRandomValueClass() );
 							offs.z = GameLogicCosmeticRandomValue(3, victimHeight);
@@ -346,7 +372,7 @@ void EMPUpdate::doDisableAttack()
 
 							sys->attachToObject(curVictim);
 							sys->setPosition( &offs );
-							sys->setSystemLifetime(MAX(0, data->m_disabledDuration - GX_FRAMES30(30)));
+							sys->setSystemLifetime(sparksLast);
 							sys->setInitialDelay(GameLogicCosmeticRandomValue(GX_FRAMES30(1),GX_FRAMES30(100)));
 						}
 					}

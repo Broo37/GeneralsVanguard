@@ -233,9 +233,14 @@ unsigned int W3DRemasterBigBlast_Clouds(GxFogCloud* out, unsigned int room, bool
 	return n;
 }
 
+/// PROBE: on or off while the game runs (the bombs go on)
+static bool s_probeOff = false;
+bool W3DRemasterBigBlast_ProbeOff() { return s_probeOff; }
+void W3DRemasterBigBlast_Probe(int mode) { s_probeOff = mode == 0; }
+
 void W3DRemasterBigBlast_Drawn(bool drawn)
 {
-	s_drawn = drawn;
+	s_drawn = drawn && !s_probeOff;
 }
 
 bool W3DRemasterBigBlast_Hides(ParticleSystem* sys)

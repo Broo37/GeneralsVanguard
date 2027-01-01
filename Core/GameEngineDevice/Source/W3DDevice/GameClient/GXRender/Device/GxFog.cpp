@@ -29,6 +29,8 @@
 #include "shaders/gx_fog_up.frag.h"
 
 #include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 namespace GXRender { namespace Dev {
@@ -93,7 +95,17 @@ bool GxFog::make(std::string* why)
 	m_vs = module(spv_gx_fog_vert, sizeof(spv_gx_fog_vert));
 	m_fsDepth = module(spv_gx_fog_depth_frag, sizeof(spv_gx_fog_depth_frag));
 	m_fsMarch = module(spv_gx_fog_march_frag, sizeof(spv_gx_fog_march_frag));
-	m_fsBlast = module(spv_gx_fog_blast_frag, sizeof(spv_gx_fog_blast_frag));
+	m_fsBlast = VK_NULL_HANDLE;
+	if (const char* file = std::getenv("XX_BLAST_SPV"))	// PROBE: a newer shader from a file
+		if (FILE* in = std::fopen(file, "rb")) {
+			std::vector<uint32_t> words(1 << 20);
+			words.resize(std::fread(words.data(), 4, words.size(), in));
+			std::fclose(in);
+			std::fprintf(stderr, "[STEPS] blast shader from a file, %u words\n", unsigned(words.size()));
+			m_fsBlast = module(words.data(), words.size() * 4);
+		}
+	if (!m_fsBlast)
+		m_fsBlast = module(spv_gx_fog_blast_frag, sizeof(spv_gx_fog_blast_frag));
 	m_fsUp = module(spv_gx_fog_up_frag, sizeof(spv_gx_fog_up_frag));
 	if (!m_vs || !m_fsDepth || !m_fsMarch || !m_fsBlast || !m_fsUp) {
 		*why = "shader modules";

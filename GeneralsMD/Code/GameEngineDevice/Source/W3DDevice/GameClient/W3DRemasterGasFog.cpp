@@ -448,6 +448,8 @@ void W3DRemasterGasFog_Draw(RenderInfoClass& rinfo)
 			toCloud(f, s, sunMax, clouds[frame.count++]);
 	}
 	bool blasts = false;
+	extern bool W3DRemasterBigBlast_ProbeOff();
+	if (!W3DRemasterBigBlast_ProbeOff())
 	frame.count += W3DRemasterBigBlast_Clouds(clouds + frame.count, GX_FOG_MAX - frame.count, blasts);
 	any = any || blasts;
 	if (any != s_wanted)	// the depth copy costs a little every frame: only while there is a field or a blast

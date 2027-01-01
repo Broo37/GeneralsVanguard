@@ -236,7 +236,7 @@ static void lostRest( Lost &l, UnsignedInt frame )
 	l.builder = l.site = INVALID_ID;
 }
 
-static void lostRead( Player *local )
+static void lostRead( Player *local, UnsignedInt frame )
 {
 	std::vector<LostNews> news;
 	news.swap( s_lostNews );
@@ -249,6 +249,11 @@ static void lostRead( Player *local )
 				lostRest( l, n.frame );
 				known = TRUE;
 			}
+		if (!known && frame - n.frame < 5)
+		{
+			s_lostNews.push_back( n );		// a GLA hole stands on the map's grid only some frames after the building fell
+			continue;
+		}
 		if (known || !n.finished || n.thing == nullptr || TheBuildAssistant->isLineBuildTemplate( n.thing ) || s_lost.size() >= LOST_MOST)
 			continue;
 		Lost l;
@@ -269,6 +274,15 @@ static void lostRead( Player *local )
 		l.tagMs = 0;
 		if (!n.hole && lostOwnThere( l, TRUE ) != nullptr)
 			continue;		// it puts itself up again
+		for (Lost &old : s_lost)
+			if (old.thing == l.thing && GXRebuildLost::sameSpot( old.at.x, old.at.y, l.at.x, l.at.y, 10.0f ))
+			{
+				if (old.state == LOST_WAITS)
+					lostRest( old, n.frame );
+				known = TRUE;
+			}
+		if (known)
+			continue;
 		l.serial = ++s_lostSerial;
 		lostRest( l, n.frame );
 		s_lost.push_back( l );
@@ -591,7 +605,7 @@ static void lostUpdate()
 		return;
 	}
 	if (!s_lostNews.empty())
-		lostRead( local );
+		lostRead( local, frame );
 	if (!s_lost.empty() || s_lostWorks)
 	{
 		if (frame - s_lostThought >= (UnsignedInt)LOGICFRAMES_PER_SECOND / 2)

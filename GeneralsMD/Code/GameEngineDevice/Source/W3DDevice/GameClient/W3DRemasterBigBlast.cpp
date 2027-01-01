@@ -42,7 +42,7 @@ namespace
 	const float FIRE_REACH = 340.0f;	///< a bomb's particles are never further from its middle
 	const float HIGHEST = 120.0f;		///< a bomb that goes off higher above the ground keeps its classic look
 	const float HIGHEST_NUKE = 200.0f;	///< Chaos lets the missile's gas go off up to 110 above the ground or a roof
-	const int PART_NUKE = 100;			///< beside ZHRFuelAir::Part
+	const int PART_NUKE = 100;			///< + GXNuke::Part, beside ZHRFuelAir::Part
 	enum { BOMBS = 1, NUKES = 2 };		///< what is switched on
 	const size_t MOST = 8;				///< more at once stay classic
 
@@ -198,11 +198,11 @@ namespace
 
 	unsigned int originAt(const Coord3D& pos, int part, UnsignedInt born)	///< 0 = none
 	{
-		if (part == PART_NUKE)
+		if (part > PART_NUKE)
 		{
 			// (the missile's hit, two seconds earlier, uses some of the same systems: those stay)
 			for (const Origin& o : s_origins)
-				if (o.nuke && (float)born + 1.0f >= o.frame && distance2(o.x, o.y, pos.x, pos.y) < 30.0f * 30.0f)
+				if (o.nuke && (float)born + 1.0f >= o.frame && distance2(o.x, o.y, pos.x, pos.y) < 50.0f * 50.0f)
 					return o.id;
 			return 0;
 		}
@@ -318,7 +318,7 @@ float W3DRemasterBigBlast_Shows(ParticleSystem* sys)
 		return 1.0f;
 	auto part = s_parts.find(tmpl);
 	if (part == s_parts.end())
-		part = s_parts.emplace(tmpl, GXNuke::isPart(tmpl->getName().str()) ? PART_NUKE : ZHRFuelAir::partOf(tmpl->getName().str())).first;
+		part = s_parts.emplace(tmpl, GXNuke::partOf(tmpl->getName().str()) != GXNuke::PART_NONE ? PART_NUKE + (int)GXNuke::partOf(tmpl->getName().str()) : ZHRFuelAir::partOf(tmpl->getName().str())).first;
 	if (part->second == ZHRFuelAir::PART_NONE)
 		return 1.0f;
 	const UnsignedInt id = (UnsignedInt)sys->getSystemID(), born = sys->getStartFrame();
@@ -328,7 +328,7 @@ float W3DRemasterBigBlast_Shows(ParticleSystem* sys)
 		// one that rides on another system's particle does not know its own place: its particles do
 		Coord3D pos;
 		sys->getPosition(&pos);
-		if (Particle* first = part->second != ZHRFuelAir::PART_OPENING && part->second != PART_NUKE ? sys->getFirstParticle() : nullptr)
+		if (Particle* first = part->second != ZHRFuelAir::PART_OPENING && part->second < PART_NUKE ? sys->getFirstParticle() : nullptr)
 			pos = *first->getPosition();
 		const Owned o = { born, originAt(pos, part->second, born) };
 		own = s_owned.insert_or_assign(id, o).first;
@@ -339,5 +339,12 @@ float W3DRemasterBigBlast_Shows(ParticleSystem* sys)
 		for (const Origin& o : s_origins)
 			if (o.id == own->second.origin)
 				return ZHRFuelAir::gasLeft(o.lit < 0.0f ? -1.0f : seconds(s_now - o.lit));
+	if (part->second == PART_NUKE + (int)GXNuke::PART_HAZE)	// it outlives the smoke
+	{
+		for (const Origin& o : s_origins)
+			if (o.id == own->second.origin)
+				return GXNuke::hazeLeft(seconds(s_now - o.frame));
+		return 1.0f;
+	}
 	return 0.0f;
 }

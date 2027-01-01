@@ -6,6 +6,7 @@
 #include "../../GeneralsMD/Code/GameEngineDevice/Include/W3DDevice/GameClient/W3DRemasterFuelAirMath.h"
 
 #include <cstdio>
+#include <initializer_list>
 
 static int s_failed = 0;
 #define CHECK( what ) do { if( !( what ) ) { ++s_failed; printf( "FAILED line %d: %s\n", __LINE__, #what ); } } while( 0 )

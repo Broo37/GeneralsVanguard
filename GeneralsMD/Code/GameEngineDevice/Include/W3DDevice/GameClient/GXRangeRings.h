@@ -324,8 +324,9 @@ inline void addOwnStructure( Object *obj, void *userData )
 
 /// Keys are asked of the system, because the game's own key table is not public.
 #if defined(_WIN32)
-inline Bool ctrlDown( void ) { return ( GetAsyncKeyState( VK_CONTROL ) & 0x8000 ) != 0; }
-inline Bool capsDown( void ) { return ( GetAsyncKeyState( VK_CAPITAL ) & 0x8000 ) != 0; }
+extern int XX_ringKeys;		// PROBE, never merge: the step player's keys
+inline Bool ctrlDown( void ) { return ( GetAsyncKeyState( VK_CONTROL ) & 0x8000 ) != 0 || ( XX_ringKeys & 2 ) != 0; }
+inline Bool capsDown( void ) { return ( GetAsyncKeyState( VK_CAPITAL ) & 0x8000 ) != 0 || ( XX_ringKeys & 1 ) != 0; }
 #else
 inline Bool ctrlDown( void ) { return FALSE; }
 inline Bool capsDown( void ) { return FALSE; }

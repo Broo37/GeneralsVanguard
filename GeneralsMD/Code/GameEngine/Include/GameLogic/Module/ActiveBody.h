@@ -91,6 +91,7 @@ public:
 	virtual const UnsignedInt *getLastHealingTimestamp() const override;	///< return frame of last healing, or nullptr if none
 	virtual ObjectID getClearableLastAttacker() const override { return (m_lastDamageCleared ? INVALID_ID : m_lastDamageInfo.in.m_sourceID); }
 	virtual void clearLastAttacker() override { m_lastDamageCleared = true; }
+	virtual ObjectID gxGetLastHitter( UnsignedInt &frame ) const override { frame = m_gxLastHitFrame; return m_gxLastHitter; }
 
 	virtual void onVeterancyLevelChanged( VeterancyLevel oldLevel, VeterancyLevel newLevel, Bool provideFeedback = TRUE ) override;
 
@@ -155,6 +156,8 @@ private:
 	DamageInfo						m_lastDamageInfo;				///< store the last DamageInfo object that we received
 	UnsignedInt						m_lastDamageTimestamp; 	///< frame of last damage dealt
 	UnsignedInt						m_lastHealingTimestamp; ///< frame of last healing dealt
+	ObjectID							m_gxLastHitter;					///< GeneralsX: gxGetLastHitter; not saved, it only counts for ten seconds
+	UnsignedInt						m_gxLastHitFrame;
 	Bool									m_frontCrushed;
 	Bool									m_backCrushed;
 	Bool									m_lastDamageCleared;

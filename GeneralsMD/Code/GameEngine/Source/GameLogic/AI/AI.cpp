@@ -29,9 +29,11 @@
 
 #include "Common/CRCDebug.h"
 #include "Common/GameState.h"
+#include "Common/GXFairEyes.h"
 #include "Common/PerfTimer.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
+#include "Common/Recorder.h"
 #include "Common/ThingTemplate.h"
 #include "Common/Xfer.h"
 #include "Common/XferCRC.h"
@@ -46,6 +48,7 @@
 #include "GameLogic/SidesList.h"
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/Weapon.h"
+#include "GameClient/GXBattlefieldLooks.h"	// gxLooksSetting
 
 extern void addIcon(const Coord3D *pos, Real width, Int numFramesDuration, RGBColor color);
 
@@ -832,6 +835,35 @@ static void gxHuntCheck(const Object *me, Real range, PartitionFilter **filters,
 #endif // GX_TEST_INSTRUMENTS
 
 //-----------------------------------------------------------------------------
+// GeneralsX: see the header and Common/GXFairEyes.h
+Bool AI::gxFairEyes( const Object *me )
+{
+	static const Bool s_on = gxLooksSetting( "FairEyes", 0 ) != 0;
+	static Bool s_told = FALSE;
+	if (!s_told)
+	{
+		s_told = TRUE;
+		fprintf( stderr, "[GXFAIR] fair eyes %d\n", s_on ? 1 : 0 );
+	}
+	if (!s_on || me == nullptr)
+		return FALSE;
+	const Player *player = me->getControllingPlayer();
+	if (player == nullptr || player->getPlayerType() != PLAYER_COMPUTER)
+		return FALSE;
+	Bool enemyOfAPerson = FALSE;
+	for (Int i = 0; i < ThePlayerList->getPlayerCount() && !enemyOfAPerson; ++i)
+	{
+		const Player *other = ThePlayerList->getNthPlayer( i );
+		enemyOfAPerson = other != nullptr && other->getPlayerType() == PLAYER_HUMAN
+			&& player->getRelationship( other->getDefaultTeam() ) == ENEMIES;
+	}
+	const Int recorded = TheGameLogic->isInReplayGame() && TheRecorder != nullptr ? TheRecorder->getGameMode() : GAME_NONE;
+	return GXFairEyes::applies( s_on, TRUE, enemyOfAPerson,
+		TheGameLogic->isInMultiplayerGame() || recorded == GAME_LAN || recorded == GAME_INTERNET );
+}
+
+
+//-----------------------------------------------------------------------------
 /**
  * Return the closest enemy, according to the qualifiers.
  */
@@ -883,6 +915,7 @@ Object *AI::findClosestEnemy( const Object *me, Real range, UnsignedInt qualifie
 
 	// (optional) only stuff clear of fog
 	PartitionFilterFreeOfFog filterFogged(me->getControllingPlayer()->getPlayerIndex());
+	PartitionFilterGXSeen filterSeen(me);	// GeneralsX: read only, so the hunters' early stop below stays right
 
 	PartitionFilter *filters[16];
 	Int numFilters = 0;
@@ -916,6 +949,9 @@ Object *AI::findClosestEnemy( const Object *me, Real range, UnsignedInt qualifie
 
 	if (qualifiers & UNFOGGED)
 		filters[numFilters++] = &filterFogged;
+
+	if (qualifiers & GX_FAIR_EYES)
+		filters[numFilters++] = &filterSeen;
 
 	if (qualifiers & IGNORE_INSIGNIFICANT_BUILDINGS)
 		filters[numFilters++] = &filterInsignificant;

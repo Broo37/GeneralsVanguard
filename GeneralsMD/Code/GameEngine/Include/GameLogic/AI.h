@@ -265,8 +265,11 @@ public:
 		IGNORE_INSIGNIFICANT_BUILDINGS		= 1 << 2,
 		ATTACK_BUILDINGS									= 1 << 3,
 		WITHIN_ATTACK_RANGE								= 1 << 4,
-		UNFOGGED													= 1 << 5
+		UNFOGGED													= 1 << 5,
+		GX_FAIR_EYES											= 1 << 6	///< GeneralsX: only what the unit's side sees, or what just hit it (Common/GXFairEyes.h)
 	};
+	/// GeneralsX: does this unit pick its targets with its own side's eyes (GXHud.ini FairEyes)?
+	static Bool gxFairEyes( const Object *me );
 	// GeneralsX: noCandidates (optional out): set TRUE when no object passed the filters, so an info-less retry with the same filters must also return null.
 	Object *findClosestEnemy( const Object *me, Real range, UnsignedInt qualifiers,
 		const AttackPriorityInfo *info=nullptr, PartitionFilter *optionalFilter=nullptr, Bool *noCandidates=nullptr);

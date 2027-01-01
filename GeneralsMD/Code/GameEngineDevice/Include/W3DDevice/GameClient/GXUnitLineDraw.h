@@ -63,18 +63,19 @@ const Real FAINT = 0.28f;					///< of a line's strength behind what hides it
 struct Modes
 {
 	Bool read, builders, orders;
-	Int air;
+	Int air, airLook;
 };
 
 inline const Modes &modes( void )
 {
-	static Modes s_modes = { FALSE, FALSE, FALSE, 0 };
+	static Modes s_modes = { FALSE, FALSE, FALSE, 0, 0 };
 	if( !s_modes.read )
 	{
 		s_modes.read = TRUE;
 		s_modes.builders = gxLooksSetting( "BuilderLines", 1 ) != 0;
 		s_modes.orders = gxLooksSetting( "OrderLines", 1 ) != 0;
 		s_modes.air = GXUnitLines::airMode( gxLooksSetting( "AirLines", 1 ) );
+		s_modes.airLook = GXUnitLines::airLook( gxLooksSetting( "AirLineLook", GXUnitLines::LOOK_SCOPE ) );
 	}
 	return s_modes;
 }
@@ -210,12 +211,10 @@ inline Bool plumb( GXUnitLines::Builder &build, const Object *obj, Real strength
 	const Player *owner = obj->getControllingPlayer();
 	const GXUnitLines::Colour colour = GXUnitLines::fade( GXUnitLines::clear( GXAimCircle::bright( owner != nullptr ? (GXAimCircle::Colour)owner->getPlayerColor() : 0u ) ), strength );
 	const Point foot = GXUnitLines::point( at.x, at.y, ground );
-	std::vector<Point> way;
-	way.push_back( at );
-	way.push_back( foot );
-	build.line( way, colour );
-	const Real r = sizeOf( obj ) * 0.45f;
-	build.ring( foot, r < 5.0f ? 5.0f : r > 14.0f ? 14.0f : r, colour );
+	const Real r = sizeOf( obj ) * 0.6f;
+	const auto onGround = [now]( float x, float y ) { return surfaceAt( x, y, now ) + LIFT; };
+	build.aircraft( modes().airLook, at, foot, r < 9.0f ? 9.0f : r > 18.0f ? 18.0f : r, obj->getOrientation(),
+			(Real)( now % 18000u ) * ( 6.2831853f / 18000.0f ), colour, onGround );
 	return TRUE;
 }
 

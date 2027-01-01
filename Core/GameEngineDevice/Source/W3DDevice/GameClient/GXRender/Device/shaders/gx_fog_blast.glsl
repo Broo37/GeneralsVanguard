@@ -343,7 +343,8 @@ MarchResult FuelAir(vec2 px, float tScene, float jit, float steps)
 #endif
 	const float lean = 0.10 + 0.32 * gone;	// the smoke leans over with the wind as it thins
 #ifdef GX_NUKE
-	const float side = max(f.R * 1.16 + 8.0, f.Rp * 1.4 + 16.0) + lean * topZ * 0.45;
+	// (as far as the billows stand out: a tighter box cut the fireball flat)
+	const float side = max(f.R + 0.30 * (f.H + min(f.R, 2.0 * f.H)), f.Rp * 1.4) + 16.0 + lean * topZ * 0.45;
 #else
 	const float side = max(f.R * 1.16 + 8.0, f.Rp * 1.2 + 24.0) + lean * 60.0;
 #endif
@@ -379,7 +380,7 @@ MarchResult FuelAir(vec2 px, float tScene, float jit, float steps)
 			q.xy -= vec2(0.80, 0.60) * (lean * up * up * topZ * 0.55);
 			const float d0 = FuelField(f, q);
 #ifdef GX_NUKE
-			const float inCap = ramp(f.zp - 0.75 * f.Rp, f.zp - 0.35 * f.Rp, q.z);	// 0 = the stem and the foot
+			const float inCap = ramp(f.zp - 1.15 * f.Rp, f.zp - 0.25 * f.Rp, q.z);	// 0 = the stem and the foot
 			const float amp = ampMost * mix(0.45, 1.0, inCap);	// (a stem torn as deep as the cap falls to pieces)
 #endif
 			float stride = max(d0 - amp * 0.92, minStep);
@@ -429,7 +430,7 @@ MarchResult FuelAir(vec2 px, float tScene, float jit, float steps)
 						const vec4 sn4 = noiseAt(np + u.sun.xyz * (8.0 * nk));
 						// ... and of the whole of it, so it is round
 #ifdef GX_NUKE
-						const vec3 nrm = normalize(vec3(q.xy, (q.z - f.zp) * 1.3 * inCap) + vec3(0.0, 0.0, 0.01));
+						const vec3 nrm = normalize(vec3(q.xy, max((q.z - f.zp) * 1.3, -0.8 * f.Rp) * mix(0.30, 1.0, inCap)) + vec3(0.0, 0.0, 0.01));
 #else
 						const vec3 nrm = normalize(vec3(q.xy, (q.z - 0.40 * topZ) * 0.8) + vec3(0.0, 0.0, 0.01));
 #endif
@@ -463,7 +464,13 @@ MarchResult FuelAir(vec2 px, float tScene, float jit, float steps)
 						const vec3 smoke = CLOUD.c2.rgb * (sun * (0.30 + 1.50 * relief + 1.9 * relief * relief * relief) * (0.50 + 0.50 * fold) * (0.60 + 0.40 * up)
 							+ sky * (0.24 + 0.50 * fold * (0.4 + 0.6 * up)))
 							+ (fireLight * 0.17 + vec3(0.95, 0.36, 0.08) * (0.12 * burn * (1.0 - gone) * flicker)) * (low * low * (0.35 + 1.5 * crack));
+#ifdef GX_NUKE
+						// the cap shades its own belly and the stem under it
+						const float shade = 1.0 - 0.55 * ramp(f.zp + 0.05 * f.Rp, f.zp - 0.55 * f.Rp, q.z) * ramp(1.15, 0.55, r / max(f.Rp, 1.0)) * cover;
+						const vec3 L = mix(FuelFire(hot), smoke * shade, soot) + FuelFire(ember * 0.74) * soot;
+#else
 						const vec3 L = mix(FuelFire(hot), smoke, soot) + FuelFire(ember * 0.74) * soot;
+#endif
 						const float sT = exp(-ext * stride);
 						col += T * (1.0 - sT) * L;
 						T *= sT;

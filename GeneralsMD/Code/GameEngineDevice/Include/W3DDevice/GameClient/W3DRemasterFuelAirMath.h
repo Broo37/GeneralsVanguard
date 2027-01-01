@@ -86,8 +86,8 @@ namespace ZHRFuelAir
 		return { STEP_NONE, false };
 	}
 
-	/// The particle systems such a blast takes the place of. The vapour's spray, the sparks and the flares stay.
-	enum Part { PART_NONE = 0, PART_FIRE, PART_OPENING };	///< OPENING: a small burst many effects use, a bomb's only at its very spot
+	/// The particle systems such a blast takes the place of. The vapour's spray and the sparks stay.
+	enum Part { PART_NONE = 0, PART_FIRE, PART_OPENING };	///< OPENING: many effects use it, a bomb's only at its very spot and time
 	inline int partOf(const char* system)
 	{
 		static const char* const FIRE[] = { "DaisyExplosionScatterIgnite1", "DaisyExplosionScatterIgnite2", "DaisyFlameShockwave", "DaisyFlameShockwaveSmoke",
@@ -95,7 +95,12 @@ namespace ZHRFuelAir
 		for (const char* f : FIRE)
 			if (strcmp(system, f) == 0)
 				return PART_FIRE;
-		return strcmp(system, "BuggySubExplosion") == 0 ? PART_OPENING : PART_NONE;
+		// a MOAB's big flare, ring of flames and ring of light: flat pictures the ground cuts into stripes across the new fire
+		static const char* const OPENING[] = { "BuggySubExplosion", "StructureTransitionLargeFlare", "NukeCannonBlastWave", "MOABRing" };
+		for (const char* o : OPENING)
+			if (strcmp(system, o) == 0)
+				return PART_OPENING;
+		return PART_NONE;
 	}
 
 	const float MOAB_SIZE = 1.15f;	///< of the fuel air bomb's

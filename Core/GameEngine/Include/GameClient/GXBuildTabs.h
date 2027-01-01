@@ -1,4 +1,4 @@
-// GeneralsX: the three build tabs over the commands (buildings, ground units, aircraft): build from anywhere without selecting
+// GeneralsX: the build tabs over the commands (buildings, soldiers, vehicles, aircraft): build from anywhere without selecting
 // the factory or the builder. Here is what needs no engine: the grid of pictures, which factory gets the next order and which
 // builder goes. Pure, tested stand-alone (ci/gxhudlist7_test.cpp). Drawn by GXBuildTabs.inl. The idea is Zero Hour Reforged's
 // (olcayseygan, GPL-3.0).
@@ -8,7 +8,7 @@
 namespace GXBuildTabs
 {
 
-enum Tab { BUILDINGS, GROUND, AIR, TABS, NONE = -1 };
+enum Tab { BUILDINGS, SOLDIERS, VEHICLES, AIR, TABS, NONE = -1 };
 
 struct Spot { int x, y, w, h; };	///< w 0 = no room
 

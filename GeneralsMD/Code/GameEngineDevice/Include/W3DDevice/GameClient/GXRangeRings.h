@@ -40,6 +40,9 @@
 //             and breathe as their lines say, and it has its filled area and its "live" layers. The rings of a crowd
 //             (HOLD KEY, the faint neighbours while placing) stand still and leave those out. A filled area is a
 //             sheet of triangles that follows the ground; no more than MAX_FILLS of them are drawn in one frame.
+//             Filled areas hide the ground when there are many: while more than GXRingMath::MAX_FILLED_THINGS
+//             things have moving rings, none of them has its filled area (the Radar's beam is one); the lines,
+//             the marks, the motion and the running light stay.
 //
 // Reach is the weapon's range plus the shooter's bounding circle, which is how the game measures an attack
 // (Weapon.cpp ATTACK_RANGE_CALC_TYPE = FROM_BOUNDINGSPHERE_2D). A thing also reaches as far as those who shoot from
@@ -119,7 +122,7 @@ struct Ring
 	Bool dashed;
 	Bool air;										///< the air ring of a reach; else the ground ring
 	const char *look;						///< the look's name, kept by the settings or a fixed word; "classic": the plain line or dashes above
-	Bool moving;								///< spins, breathes, has its fill and live layers; else it stands still
+	Bool moving;								///< spins, breathes, has its live layers and (with few things moving) its fill; else it stands still
 	Real brightness;
 };
 
@@ -127,6 +130,7 @@ struct Frame
 {
 	Ring rings[MAX_RINGS];
 	Int count;
+	Int movingThings;						///< things with moving rings in a look of the player's own; many of them: no filled areas
 };
 
 inline void takeWeapon( Reach &reach, Int antiMask, Real range )
@@ -282,6 +286,9 @@ inline void addReach( Frame &frame, const Coord3D &center, const Reach &reach, B
 		frame.rings[r].moving = moving;
 		frame.rings[r].brightness = brightness;
 	}
+	// one thing, whether it has a ground ring, an air ring or both
+	if( moving && mine && frame.count > first && !GXRingMath::isClassic( look ) )
+		++frame.movingThings;
 }
 
 inline Bool isLiveStructure( const Object *obj )
@@ -369,6 +376,7 @@ inline Bool ringsOn( void )
 inline void collect( Frame &frame )
 {
 	frame.count = 0;
+	frame.movingThings = 0;
 	if( TheInGameUI == nullptr || ThePlayerList == nullptr || TheTerrainLogic == nullptr )
 		return;
 	const Player *local = ThePlayerList->getLocalPlayer();
@@ -707,9 +715,12 @@ inline Bool drawFill( RenderInfoClass &rinfo, const Ring &ring, const GXRingMath
 /// their lines. A ring that stands still leaves out its filled area and its live layers, and nothing of it spins or
 /// breathes. False when nothing was drawn (no layer for the side, no picture), and the caller draws the classic ring.
 /// The line's shader, texture, opacity and sorting are the caller's to put back. `fills` counts the filled areas of
-/// this frame: beyond MAX_FILLS a ring goes without its own.
-inline Bool drawLook( SegmentedLineClass *line, RenderInfoClass &rinfo, const Ring &ring, Int side, Vector3 *points, float *along, Int &fills )
+/// this frame: beyond MAX_FILLS a ring goes without its own. `movingThings`: how many things have moving rings in
+/// this frame; above GXRingMath::MAX_FILLED_THINGS no moving ring has its filled area (the Radar's beam is one), the
+/// rest of it stays as it is.
+inline Bool drawLook( SegmentedLineClass *line, RenderInfoClass &rinfo, const Ring &ring, Int side, Vector3 *points, float *along, Int &fills, Int movingThings )
 {
+	const bool fillsOk = GXRingMath::fillsAllowed( movingThings );
 	const LookFiles &files = lookFiles();
 	const Real fullTurn = 6.2831853f;
 	const Real size = GXRingMath::sizeOf( ring.radius );
@@ -723,8 +734,12 @@ inline Bool drawLook( SegmentedLineClass *line, RenderInfoClass &rinfo, const Ri
 		const GXRingMath::Layer &layer = files.layers.layers[i];
 		if( !GXRingMath::layerOf( layer, side, ring.look, ring.air ) )
 			continue;
-		if( !GXRingMath::layerShown( layer, moving ) )
+		if( !GXRingMath::layerShown( layer, moving, fillsOk ) )
+		{
+			if( moving && !fillsOk && layer.kind == GXRingMath::KIND_FILL )
+				GXRecorder::note( "ring.fill.many", "look=%s things=%d", ring.look, (int)movingThings );
 			continue;
+		}
 		TextureClass *picture = lookPicture( i );
 		if( picture == nullptr )
 			continue;
@@ -835,7 +850,7 @@ inline void draw( SegmentedLineClass *line, RenderInfoClass &rinfo )
 		if( !GXRingMath::isClassic( ring.look ) )
 		{
 			// nothing drawn (a name no layer carries, no layer for this side, no picture): the classic ring below
-			const Bool drawn = drawLook( line, rinfo, ring, side, points, along, fills );
+			const Bool drawn = drawLook( line, rinfo, ring, side, points, along, fills, s_frame.movingThings );
 			if( drawn )
 			{
 				line->Set_Shader( plainShader );

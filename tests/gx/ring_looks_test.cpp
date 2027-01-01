@@ -281,6 +281,16 @@ int main()
 		Layer marks = {}; marks.kind = KIND_MARKS;
 		CHECK( layerShown( marks, false ) && layerShown( marks, true ) );
 
+		// many things with moving rings: their filled areas would hide the ground, so only up to three have them
+		CHECK( MAX_FILLED_THINGS == 3 );
+		CHECK( fillsAllowed( 0 ) && fillsAllowed( 1 ) && fillsAllowed( 3 ) );
+		CHECK( !fillsAllowed( 4 ) && !fillsAllowed( 12 ) );
+		CHECK( layerShown( fill, true, true ) && !layerShown( fill, true, false ) && !layerShown( fill, false, true ) && !layerShown( fill, false, false ) );
+		Layer liveFill = {}; liveFill.kind = KIND_FILL; liveFill.live = true;		// the radar's beam
+		CHECK( layerShown( liveFill, true, true ) && !layerShown( liveFill, true, false ) && !layerShown( liveFill, false, true ) );
+		CHECK( layerShown( beam, true, false ) && !layerShown( beam, false, false ) );		// a live pattern: the running light stays
+		CHECK( layerShown( line, true, false ) && layerShown( line, false, false ) && layerShown( marks, true, false ) );
+
 		CHECK( spunTurns( 30.0f, 1000, true ) == 0.5f && spunTurns( 30.0f, 1000, false ) == 0.0f );
 		CHECK( spunTurns( 0.0f, 1000, true ) == 0.0f );
 		CHECK( about( spunTurns( 30.0f, 2500, true ), 0.25f ) );				// one turn and a quarter

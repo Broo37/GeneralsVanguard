@@ -68,6 +68,10 @@ inline bool sameSpot( float ax, float ay, float bx, float by, float within )
 /// A builder that stands idle goes. One that gathers supplies goes only while nobody else is at work for the list.
 constexpr bool mayGo( bool idle, bool gathers, bool somebodyWorks ) { return idle || ( gathers && !somebodyWorks ); }
 
+/// The nearest free builder is `freeAway` from the spot, the nearest one that is building `busyAway` (below 0 = none). TRUE = do
+/// not call the free one across the map: the near one does this next.
+constexpr bool betterWait( float freeAway, float busyAway ) { return freeAway > 800.0f && busyAway >= 0.0f && busyAway * 2.0f < freeAway; }
+
 }	// namespace GXRebuildLost
 
 extern void gxRebuildDied( const Object *obj );		///< Object::onDie: something died

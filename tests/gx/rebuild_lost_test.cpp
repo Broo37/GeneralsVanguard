@@ -61,6 +61,12 @@ int main()
 	CHECK( mayGo( false, true, false ) );						// gathers, and nobody is at work for the list yet
 	CHECK( !mayGo( false, true, true ) );						// gathers on: one is already building
 
+	// a far one stays where it is when a near one will be free soon
+	CHECK( !betterWait( 700.0f, 50.0f ) );					// not far
+	CHECK( betterWait( 1500.0f, 200.0f ) );
+	CHECK( !betterWait( 1500.0f, 1000.0f ) );				// the busy one is not much nearer
+	CHECK( !betterWait( 1500.0f, -1.0f ) );					// no busy one at all
+
 	if (s_failed == 0)
 		printf( "all checks passed\n" );
 	return s_failed ? 1 : 0;

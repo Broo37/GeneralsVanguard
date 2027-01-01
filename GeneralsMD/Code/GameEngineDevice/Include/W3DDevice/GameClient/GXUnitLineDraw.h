@@ -75,7 +75,7 @@ inline const Modes &modes( void )
 		s_modes.builders = gxLooksSetting( "BuilderLines", 1 ) != 0;
 		s_modes.orders = gxLooksSetting( "OrderLines", 1 ) != 0;
 		s_modes.air = GXUnitLines::airMode( gxLooksSetting( "AirLines", 1 ) );
-		s_modes.airLook = GXUnitLines::airLook( gxLooksSetting( "AirLineLook", GXUnitLines::LOOK_SCOPE ) );
+		s_modes.airLook = GXUnitLines::airLook( gxLooksSetting( "AirLineLook", GXUnitLines::LOOK_ARROW ) );
 	}
 	return s_modes;
 }

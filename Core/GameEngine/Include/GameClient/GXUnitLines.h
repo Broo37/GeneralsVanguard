@@ -3,7 +3,7 @@
 //
 //   BUILDER  dashes from a builder to the site it is on its way to, arched over what stands between; gone once it builds there
 //   AIR      straight down from an aircraft to the ground or water under it, with a mark there: AirLineLook = 0 a plain ring,
-//            1 scope (a broken ring that turns, with a cross), 2 brackets (a locked square), 3 arrow (where it is heading)
+//            1 scope (a broken ring that turns, with a cross), 2 brackets (a locked square), 3 arrow (where it is heading), the usual one
 //   ORDER    dashes along the ground from a selected unit to where its order takes it, coloured by the order
 //
 // The idea of the builder's and the order's lines is from Zero Hour Reforged (olcayseygan, GPL-3.0). The code is our own.
@@ -40,7 +40,7 @@ inline Colour orderColour( Order order )
 	}
 }
 
-inline int airLook( int setting ) { return setting < 0 || setting >= LOOKS ? (int)LOOK_SCOPE : setting; }
+inline int airLook( int setting ) { return setting < 0 || setting >= LOOKS ? (int)LOOK_ARROW : setting; }
 inline int airMode( int setting ) { return setting <= 0 ? AIR_OFF : setting >= 2 ? AIR_ALL : AIR_SELECTED; }
 
 struct Point

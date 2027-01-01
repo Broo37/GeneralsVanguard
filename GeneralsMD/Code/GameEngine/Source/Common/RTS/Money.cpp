@@ -53,6 +53,42 @@
 #include "Common/Xfer.h"
 #include "GameLogic/GameLogic.h"
 
+// GeneralsX: unlimited money
+#include "Common/GXFreeMoney.h"
+#include "Common/Recorder.h"
+#include "GameClient/GXBattlefieldLooks.h"
+
+// ------------------------------------------------------------------------------------------------
+// GeneralsX: is this purse free? See Common/GXFreeMoney.h. The line is read once a run of the game.
+Bool Money::gxIsFree() const
+{
+	static const Int s_mode = GXFreeMoney::modeOf( gxLooksSetting( "UnlimitedMoney", 0 ) );
+	static Bool s_told = FALSE;
+	if (!s_told)
+	{
+		s_told = TRUE;
+		fprintf( stderr, "[GXMONEY] unlimited money %d\n", s_mode );
+	}
+	if (s_mode == GXFreeMoney::OFF || ThePlayerList == nullptr || TheGameLogic == nullptr)
+		return FALSE;
+	if (m_playerIndex < 0 || m_playerIndex >= ThePlayerList->getPlayerCount())
+		return FALSE;
+	const Player *player = ThePlayerList->getNthPlayer( m_playerIndex );
+	if (player == nullptr)
+		return FALSE;
+	const Int recorded = TheGameLogic->isInReplayGame() && TheRecorder != nullptr ? TheRecorder->getGameMode() : GAME_NONE;
+	return GXFreeMoney::applies( s_mode, player->getPlayerType() == PLAYER_HUMAN, player->getPlayerType() == PLAYER_COMPUTER,
+		TheGameLogic->isInMultiplayerGame() || recorded == GAME_LAN || recorded == GAME_INTERNET );
+}
+
+// ------------------------------------------------------------------------------------------------
+// GeneralsX: a free purse never holds less than the dearest thing costs. Player::update calls this.
+void Money::gxTopUp()
+{
+	if (gxIsFree())
+		m_money = GXFreeMoney::toppedUp( m_money );
+}
+
 // ------------------------------------------------------------------------------------------------
 UnsignedInt Money::withdraw(UnsignedInt amountToWithdraw, Bool playSound)
 {
@@ -72,6 +108,9 @@ UnsignedInt Money::withdraw(UnsignedInt amountToWithdraw, Bool playSound)
 	{
 		triggerAudioEvent(TheAudio->getMiscAudio()->m_moneyWithdrawSound);
 	}
+
+	if (gxIsFree())	// GeneralsX: unlimited money: the price is "paid", the money stays
+		return amountToWithdraw;
 
 	m_money -= amountToWithdraw;
 

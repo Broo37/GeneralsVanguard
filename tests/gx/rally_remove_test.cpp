@@ -13,15 +13,15 @@ using namespace GXRallyRemove;
 
 int main()
 {
-	// switch, network, ctrl, alt, shift, on itself, has a rally point
-	CHECK( clickRemoves( true, false, true, false, false, true, true ) );
-	CHECK( !clickRemoves( false, false, true, false, false, true, true ) );		// switched off
-	CHECK( !clickRemoves( true, true, true, false, false, true, true ) );		// a network match
-	CHECK( !clickRemoves( true, false, false, false, false, true, true ) );		// a plain click
-	CHECK( !clickRemoves( true, false, true, true, false, true, true ) );		// Ctrl+Alt is another order
-	CHECK( !clickRemoves( true, false, true, false, true, true, true ) );		// Ctrl+Shift too
-	CHECK( !clickRemoves( true, false, true, false, false, false, true ) );		// on the ground or on another thing
-	CHECK( !clickRemoves( true, false, true, false, false, true, false ) );		// nothing to take away
+	// switch, network, own building, click to flag
+	CHECK( clickRemoves( true, false, true, 0.0f, 0.0f ) );
+	CHECK( clickRemoves( true, false, true, FLAG_REACH, 0.0f ) );
+	CHECK( clickRemoves( true, false, true, -9.0f, 9.0f ) );
+	CHECK( !clickRemoves( true, false, true, FLAG_REACH, 1.0f ) );			// beside the flag: the point moves
+	CHECK( !clickRemoves( true, false, true, 0.0f, -300.0f ) );
+	CHECK( !clickRemoves( false, false, true, 0.0f, 0.0f ) );			// switched off
+	CHECK( !clickRemoves( true, true, true, 0.0f, 0.0f ) );				// a network match
+	CHECK( !clickRemoves( true, false, false, 0.0f, 0.0f ) );			// not the player's own
 
 	CHECK( orderRemoves( 3, REMOVE, false ) );
 	CHECK( orderRemoves( 4, REMOVE, false ) );

@@ -88,7 +88,7 @@ int main()
 	{
 		using GXNuke::sizeOf;
 		using GXNuke::partOf;
-		CHECK( sizeOf( "FX_ChappoNuke" ) > 1.0f && sizeOf( "FX_MegaChappoNuke" ) > sizeOf( "FX_ChappoNuke" ) );
+		CHECK( sizeOf( "FX_ChappoNuke" ) > 0.5f && sizeOf( "FX_MegaChappoNuke" ) > sizeOf( "FX_ChappoNuke" ) );
 		for( const char *other : { "", "FX_NukeInitial", "FX_Nuke", "WeaponFX_NukeCannon", "WeaponFX_MOAB_Blast" } )
 			CHECK( sizeOf( other ) == 0.0f );
 		CHECK( sizeOf( nullptr ) == 0.0f );

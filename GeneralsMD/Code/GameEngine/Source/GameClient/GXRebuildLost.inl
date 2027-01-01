@@ -158,24 +158,26 @@ static Bool lostGathers( const LostHand &h )
 	return h.ai->getSupplyTruckAIInterface() != nullptr && !h.dozer->isAnyTaskPending() && !h.ai->isIdle();
 }
 
-/// The nearest builder that may go there for `thing` (null = any), or null.
+/// The nearest builder that may go there for `thing` (null = any), or null: none, or a busy one is so much nearer that it is
+/// better to wait for it.
 static LostHand *lostHand( std::vector<LostHand> &hands, const ThingTemplate *thing, const Coord3D &at, Bool somebodyWorks )
 {
 	LostHand *best = nullptr;
-	Real far2 = 0.0f;
+	Real away = 0.0f, busy = -1.0f;
 	for (LostHand &h : hands)
 	{
-		if (h.used || !GXRebuildLost::mayGo( lostIdle( h ) != FALSE, lostGathers( h ) != FALSE, somebodyWorks != FALSE )
-				|| ( thing != nullptr && !TheBuildAssistant->isPossibleToMakeUnit( h.obj, thing ) ))
+		if (thing != nullptr && !TheBuildAssistant->isPossibleToMakeUnit( h.obj, thing ))
 			continue;
-		const Real dx = h.obj->getPosition()->x - at.x, dy = h.obj->getPosition()->y - at.y, d = dx * dx + dy * dy;
-		if (best == nullptr || d < far2)
+		const Real d = hypotf( h.obj->getPosition()->x - at.x, h.obj->getPosition()->y - at.y );
+		if (h.used || h.dozer->isTaskPending( DOZER_TASK_BUILD ))
+			busy = busy < 0.0f ? d : min( busy, d );
+		else if (GXRebuildLost::mayGo( lostIdle( h ) != FALSE, lostGathers( h ) != FALSE, somebodyWorks != FALSE ) && ( best == nullptr || d < away ))
 		{
 			best = &h;
-			far2 = d;
+			away = d;
 		}
 	}
-	return best;
+	return best == nullptr || GXRebuildLost::betterWait( away, busy ) ? nullptr : best;
 }
 
 // ---- what is at the spot ----------------------------------------------------------------------------------------------
@@ -661,7 +663,7 @@ static void drawLostTags()
 			else if (why == LOSTWHY_REST)
 				u = L"Just lost, waiting";
 			else if (why == LOSTWHY_BLOCKED)
-				u = L"Something in the way";
+				u = L"Can't build here now";
 			else if (why == LOSTWHY_NEEDS)
 				u = L"Needs another building";
 			else if (place == 1)
@@ -714,7 +716,7 @@ static void drawLostLine()
 		y = ( s_objBody.w > 0 ? s_objBody.y + s_objBody.h : s_objTab.y + s_objTab.h ) + S( 4 );
 	const Int pad = S( 10 );
 	const Rect r = { S( 8.0f ), y, S( 330.0f ), th( 14 ) + th( 11 ) + 2 * S( 5 ) + S( 2 ) };
-	Int waiting = 0, sites = 0, going = 0, dear = 0, held = 0;
+	Int waiting = 0, sites = 0, going = 0, dear = 0, held = 0, blocked = 0;
 	for (const Lost &l : s_lost)
 	{
 		if (l.state == LOST_SITE)
@@ -726,9 +728,10 @@ static void drawLostLine()
 		dear += l.cost;
 		going += l.state != LOST_WAITS ? 1 : 0;
 		held += l.why == LOSTWHY_ENEMY || l.why == LOSTWHY_REST ? 1 : 0;
+		blocked += l.why == LOSTWHY_BLOCKED ? 1 : 0;
 	}
-	if (waiting + sites == 0 && !s_lostWorks)
-		return;
+	if (waiting == 0 && !s_lostWorks)
+		return;			// what is left is being put up
 	const Bool over = mouseIn( r ) && !modalUp();
 	fill( r, GameMakeColor( 10, 22, 44, over ? 244 : 216 ) );
 	fill( r.x, r.y, S( 3.0f ), r.h, s_lostWorks ? green() : accent() );
@@ -742,17 +745,18 @@ static void drawLostLine()
 			return u;
 		} ), left, top, white() );
 	else
-		put( txt( "lost.list", 0, 14, TRUE, waiting + sites, [waiting, sites]() {
+		put( txt( "lost.list", 0, 14, TRUE, waiting, [waiting]() {
 			UnicodeString u;
-			u.format( L"LOST BUILDINGS  %d", waiting + sites );
+			u.format( L"LOST BUILDINGS  %d", waiting );
 			return u;
 		} ), left, top, white() );
 	if (dear > 0)
 		putR( number( "lost.sum", 0, 14, TRUE, dear, FALSE, TRUE ), right, top, s_lostPoor ? red() : amber() );
-	const Int what = !s_lostWorks ? 0 : s_lostNobody ? 1 : s_lostPoor ? 2 : sites + going > 0 ? 3 : held > 0 ? 4 : 5;
+	const Int what = !s_lostWorks ? 0 : s_lostNobody ? 1 : s_lostPoor ? 2 : sites + going > 0 ? 3 : held > 0 ? 4 : blocked > 0 ? 5 : 6;
 	static const wchar_t *const words[] = { L"Right click a price: forget it", L"No builder left", L"Waiting for money", L"Builders at work",
-		L"Waiting: fighting there", L"Waiting for a free builder" };
-	static const char *const ids[] = { "lost.w0", "lost.w1", "lost.w2", "lost.w3", "lost.w4", "lost.w5" };
+		L"Waiting: fighting there", L"One can't be built now",
+		L"Waiting for a free builder" };
+	static const char *const ids[] = { "lost.w0", "lost.w1", "lost.w2", "lost.w3", "lost.w4", "lost.w5", "lost.w6" };
 	put( fixed( ids[what], 11, FALSE, words[what] ), left, low, what == 1 || what == 2 || what == 4 ? red() : label() );
 	const char *const key = gxRebuildKeyText();
 	const Bool works = s_lostWorks;

@@ -271,7 +271,8 @@ namespace
 				return false;
 			resolve();
 		}
-		if ((s_mode == 0 && !W3DRemasterBigBlast_On()) || s_dead || TheGameLogic == nullptr || TheParticleSystemManager == nullptr || pass() == nullptr)
+		const bool blasts = W3DRemasterBigBlast_On();	// asked always: the first time is what makes it listen
+		if ((s_mode == 0 && !blasts) || s_dead || TheGameLogic == nullptr || TheParticleSystemManager == nullptr || pass() == nullptr)
 			return false;
 		const int now = (int)(TheGameLogic->getFrame() / (UnsignedInt)(LOGICFRAMES_PER_SECOND / BaseFps));	// 30 a second at any rate
 		if (now < s_lastFrame || now > s_lastFrame + 300)	// another game

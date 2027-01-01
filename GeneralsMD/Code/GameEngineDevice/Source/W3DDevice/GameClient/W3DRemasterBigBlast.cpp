@@ -339,12 +339,13 @@ float W3DRemasterBigBlast_Shows(ParticleSystem* sys)
 		for (const Origin& o : s_origins)
 			if (o.id == own->second.origin)
 				return ZHRFuelAir::gasLeft(o.lit < 0.0f ? -1.0f : seconds(s_now - o.lit));
-	if (part->second == PART_NUKE + (int)GXNuke::PART_HAZE)	// it outlives the smoke
+	const bool flash = part->second == PART_NUKE + (int)GXNuke::PART_FLASH;
+	if (flash || part->second == PART_NUKE + (int)GXNuke::PART_HAZE)	// (the haze outlives the smoke)
 	{
 		for (const Origin& o : s_origins)
 			if (o.id == own->second.origin)
-				return GXNuke::hazeLeft(seconds(s_now - o.frame));
-		return 1.0f;
+				return flash ? GXNuke::flashLeft(seconds(s_now - o.frame)) : GXNuke::hazeLeft(seconds(s_now - o.frame));
+		return flash ? 0.0f : 1.0f;
 	}
 	return 0.0f;
 }

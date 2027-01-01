@@ -117,6 +117,9 @@ int main()
 			CHECK( fine && steady && lastTop > 140.0f );
 		}
 		CHECK( GXNuke::partOf( "PostNuclearBlastRadiationCore" ) == GXNuke::PART_HAZE && GXNuke::partOf( "MegaPostNuclearExplosionRadiationFloat" ) == GXNuke::PART_HAZE && GXNuke::partOf( "RadiationFieldLarge" ) == GXNuke::PART_HAZE );
+		for( const char *flash : { "NewNukeFlash", "MegaNewNukeFlash", "NewNukeFlashGroundAligned", "NewNukeFlashGroundAlignedCritical", "NewNukeFlare" } )
+			CHECK( partOf( flash ) == GXNuke::PART_FLASH );
+		CHECK( GXNuke::flashLeft( 0.0f ) == 1.0f && GXNuke::flashLeft( 1.5f ) == 0.0f );
 		CHECK( GXNuke::hazeLeft( 3.0f ) == 0.0f && GXNuke::hazeLeft( 10.0f ) < 0.2f && GXNuke::hazeLeft( 17.0f ) == 1.0f && GXNuke::hazeLeft( GXNuke::LIFE ) == 1.0f );
 	}
 

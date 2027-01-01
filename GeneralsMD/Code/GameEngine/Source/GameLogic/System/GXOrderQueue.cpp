@@ -191,16 +191,30 @@ Bool gxOrderQueueBusy( const Object *unit )
 		return FALSE;
 	if( unit->getContainedBy() != nullptr || unit->isDisabled() )
 		return TRUE;
+	// By what it does, not by who sent it: a dozer at its task, a jet that takes off and an attack move that met somebody all go on
+	// with orders of their own (CMD_FROM_AI) in the middle of the player's.
 	DozerAIInterface *dozer = ai->getDozerAIInterface();
-	if( dozer != nullptr && dozer->isTaskPending( DOZER_TASK_BUILD ) )
-		return TRUE;
 	if( dozer != nullptr && dozer->isAnyTaskPending() )
-		return ai->getLastCommandSource() == CMD_FROM_PLAYER;		// else it found itself something to mend
-	if( ai->isIdle() || ai->getLastCommandSource() != CMD_FROM_PLAYER )
+		return TRUE;
+	if( ai->isIdle() )
 		return FALSE;
-	// what never ends holds nobody back
-	const AIStateType state = ai->getAIStateType();
-	if( state == AI_GUARD || state == AI_GUARD_TUNNEL_NETWORK || state == AI_GUARD_RETALIATE )
+	const Bool itsOwn = ai->getLastCommandSource() != CMD_FROM_PLAYER;
+	switch( ai->getAIStateType() )
+	{
+		// what never ends holds nobody back
+		case AI_GUARD:
+		case AI_GUARD_TUNNEL_NETWORK:
+		case AI_GUARD_RETALIATE:
+			return FALSE;
+		// stood idle and found itself a target
+		case AI_ATTACK_OBJECT:
+		// gathers supplies, round after round
+		case AI_DOCK:
+			return !itsOwn;
+		default:
+			break;
+	}
+	if( ai->gxOnPatrol() )
 		return FALSE;
 	const HackInternetAIInterface *hacker = ai->getHackInternetAIInterface();
 	return hacker == nullptr || !hacker->isHacking();

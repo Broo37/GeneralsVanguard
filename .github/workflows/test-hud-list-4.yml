@@ -70,6 +70,10 @@ jobs:
           cl /nologo /std:c++20 /W4 /WX /EHsc /I src\Core\GameEngine\Include /Fe:gxempsparks_test.exe ci\gxempsparks_test.cpp || exit /b 1
           gxempsparks_test.exe || exit /b 1
           :symbols2
+          if not exist src\Core\GameEngine\Include\GameClient\GXUnitLines.h goto symbols3
+          cl /nologo /std:c++20 /W4 /WX /EHsc /I src\Core\GameEngine\Include /Fe:gxunitlines_test.exe ci\gxunitlines_test.cpp || exit /b 1
+          gxunitlines_test.exe || exit /b 1
+          :symbols3
           if not exist src\Core\GameEngine\Include\GameClient\GXTabSymbols.h exit /b 0
           cl /nologo /std:c++20 /W4 /WX /EHsc /I src\Core\GameEngine\Include /Fe:gxhudlist10_test.exe ci\gxhudlist10_test.cpp || exit /b 1
           gxhudlist10_test.exe

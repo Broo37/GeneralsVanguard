@@ -93,13 +93,13 @@ vec3 FuelEmbers(vec3 O, vec3 dir, float tEnd, float top, float amount)
 		const float t = (dot(vec3(0.0, 0.0, 35.0) - O, u.fwd.xyz) + (i - 1) * 48.0) / dn;
 		const vec3 p = O + dir * t;
 		const float size = 14.0 + 6.0 * i;
-		vec2 u = vec2(dot(p, u.right.xyz), dot(p, u.up.xyz));
-		u.x *= 1.0 + 0.0042 * max(u.y, 0.0);	// drawn in as they climb
-		u.y -= u.camPos.w * (34.0 + 15.0 * i);
-		u.x += 6.0 * sin(u.y * 0.045 + i * 2.1) + 3.0 * sin(u.y * 0.13 + i);
-		const vec2 cell = floor(u / size);
+		vec2 uv = vec2(dot(p, u.right.xyz), dot(p, u.up.xyz));
+		uv.x *= 1.0 + 0.0042 * max(uv.y, 0.0);	// drawn in as they climb
+		uv.y -= u.camPos.w * (34.0 + 15.0 * i);
+		uv.x += 6.0 * sin(uv.y * 0.045 + i * 2.1) + 3.0 * sin(uv.y * 0.13 + i);
+		const vec2 cell = floor(uv / size);
 		const vec2 rnd = fract(sin(vec2(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3))) + i * 17.0) * 43758.5453);
-		const vec2 v = u - (cell + 0.25 + 0.5 * rnd) * size;
+		const vec2 v = uv - (cell + 0.25 + 0.5 * rnd) * size;
 		const float pick = fract(rnd.x * 7.31 + rnd.y * 3.7);
 		// fewer and smaller as the fire dies: each goes out by itself
 		const float on = sat((pick - mix(1.0, 0.62, sat(amount))) * 8.0);

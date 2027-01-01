@@ -140,6 +140,7 @@
 #include "GameClient/GXCaptureBar.h"
 #include "Common/GXKeptWrecks.h"
 #include "GameClient/GXAutoSave.h"			// the game saves itself
+#include "GameClient/GXSupplyWarn.h"		// a supply pile is running low
 #include "GameClient/GXRebuildLost.h"		// rebuild what I lost
 #include "GameLogic/Module/RebuildHoleBehavior.h"
 #include "GameClient/GXSceneSkip.h"			// Space skips a mission's scene
@@ -3427,6 +3428,7 @@ void InGameUI::reset()
 	gxPhotoReset();		// GeneralsX: photo mode ends with the match
 	gxKeptWrecksReset();
 	gxAutoSaveReset();	// GeneralsX: the minutes count anew in the next match, or from a loaded save
+	gxSupplyWarnReset();	// GeneralsX: the piles of the match that is ending are not this one's
 	gxSceneSkipReset();
 	gxPendingRallyReset();	// GeneralsX: a rally point sent in the match that is ending is not this one's (HintSpy.h)
 	// reset the command bar
@@ -9626,3 +9628,5 @@ bool RemasterBattleScars_On()
 #include "GXSceneSkip.inl"
 // GeneralsX @feature The game saves itself every few minutes, same reason.
 #include "GXAutoSave.inl"
+// GeneralsX @feature A supply pile at the player's supply centre is running low, same reason.
+#include "GXSupplyWarn.inl"

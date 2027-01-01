@@ -1,0 +1,36 @@
+name: Fog shaders
+on:
+  push:
+    branches: [big-nukes-shaders]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            Core/GameEngineDevice/Source/W3DDevice/GameClient/GXRender/Device
+            GeneralsMD/Code/GameEngineDevice/Include
+            tests/gx
+      - name: rule tests
+        run: |
+          for t in big_blast_test toxin_fog_core_test; do g++ -std=c++17 -Wall -o /tmp/$t tests/gx/$t.cpp && /tmp/$t; done
+      - run: sudo apt-get update -q && sudo apt-get install -y -q glslang-tools spirv-tools
+      - name: compile
+        working-directory: Core/GameEngineDevice/Source/W3DDevice/GameClient/GXRender/Device/shaders
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          sed -i 's/\r$//' gx_fog*.glsl gx_fog*.vert gx_fog*.frag
+          for s in gx_fog.vert gx_fog_depth.frag gx_fog_march.frag gx_fog_up.frag gx_fog_blast.frag gx_fog_nuke.frag; do
+            v="spv_$(echo "$s" | tr '.' '_')"
+            glslangValidator -V --target-env vulkan1.3 --vn "$v" -o "$RUNNER_TEMP/out/$s.h" "$s"
+            glslangValidator -V --target-env vulkan1.3 -o "$RUNNER_TEMP/out/$s.spv" "$s" > /dev/null
+            spirv-val --target-env vulkan1.3 "$RUNNER_TEMP/out/$s.spv"
+          done
+          ls -l "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fog-shaders
+          path: ${{ runner.temp }}/out

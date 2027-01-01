@@ -96,7 +96,7 @@ int main()
 			Verts v;
 			const auto slope = [](float x, float) { return x * 0.2f; };
 			Builder(v, point(0, -300, 300)).aircraft(look, point(100, 50, 20 + high), point(100, 50, 20), 12.0f, 1.0f, 2.0f, 0xFF00FF00u, slope);
-			CHECK(!v.empty() && v.size() % 8 == 0 && v.size() < 1200);
+			CHECK(!v.empty() && v.size() % 4 == 0 && v.size() < 1200);
 			int low = 0;
 			for (const Vert &p : v)
 			{

@@ -36,6 +36,7 @@
 #include "W3DDevice/GameClient/W3DSmudge.h"
 #include "W3DDevice/GameClient/W3DSnow.h"
 #include "W3DDevice/GameClient/W3DRemasterGroundParticles.h"	// GeneralsX: battlefield looks
+#include "W3DDevice/GameClient/W3DRemasterBigBlast.h"
 #include "W3DDevice/GameClient/W3DRemasterGasFog.h"
 #include "GameClient/RemasterNewFire.h"
 #include "WW3D2/camera.h"
@@ -231,13 +232,17 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 
 		// GeneralsX: battlefield looks (toxin fog): a field's flat puddles give way to its 3D fog; the limit on field
 		// particles still counts them
-		const Real puddles = gasFog ? W3DRemasterGasFog_Puddles(sys) : 1.0f;
+		Real puddles = gasFog ? W3DRemasterGasFog_Puddles(sys) : 1.0f;
 		if (puddles < 0.02f)
 		{
 			if (sys->getPriority() == AREA_EFFECT && sys->isFieldParticle())
 				m_fieldParticleCount += particleCount;
 			continue;
 		}
+		const Real classic = W3DRemasterBigBlast_Shows(sys);	// GeneralsX: battlefield looks (big blasts): one 3D cloud is drawn instead
+		if (classic < 0.02f)
+			continue;
+		puddles *= classic;
 		const Bool puddlesAdd = sys->getShaderType() == ParticleSystemInfo::ADDITIVE;
 
 		// Handle smudge type particles

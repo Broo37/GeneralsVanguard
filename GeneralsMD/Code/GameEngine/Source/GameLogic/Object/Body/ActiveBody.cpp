@@ -60,6 +60,7 @@
 #include "GameLogic/Module/ContainModule.h"
 #include "GameLogic/Module/DamageModule.h"
 #include "GameLogic/Module/DieModule.h"
+#include "GameLogic/GXStance.h"	// GeneralsX: unit stances
 
 
 
@@ -800,6 +801,10 @@ Bool ActiveBody::shouldRetaliate(Object *obj)
 {
 	// Cannot retaliate objects dont. [8/25/2003]
 	if (obj->isKindOf(KINDOF_CANNOT_RETALIATE)) {
+		return false;
+	}
+	// GeneralsX: a unit told to stand its ground or to hold its fire stays (GameLogic/GXStance.h)
+	if (!GXStanceRule::goesAfterAttackers( gxStanceOf( obj->getID() ) )) {
 		return false;
 	}
 	if (obj->isKindOf( KINDOF_IMMOBILE )) {

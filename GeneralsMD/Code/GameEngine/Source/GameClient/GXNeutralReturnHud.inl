@@ -59,11 +59,18 @@ static void drawReturnMarks()
 		return;
 	const ThingTemplate *thing = hot.thing;
 	DisplayString *name = txt( "return.name", 0, 13, TRUE, (long long)(intptr_t)thing, [thing]() {
-		// "Oil Derrick - Capture to receive additional funds": what comes after the dash is for who can capture it
+		// "Oil Derrick -- Capture to receive additional funds": what comes after the dashes is for who can capture it
 		std::wstring own = thing->getDisplayName().str();
-		for (size_t i = 1; i + 2 < own.size(); ++i)
-			if (own[i] == L' ' && own[i + 2] == L' ' && ( own[i + 1] == L'-' || own[i + 1] == 0x2013 || own[i + 1] == 0x2014 ))
+		static const wchar_t dashes[] = { L'-', 0x2013, 0x2014, 0 };
+		for (size_t i = own.find( L' ' ); i != std::wstring::npos; i = own.find( L' ', i + 1 ))
+		{
+			const size_t after = own.find_first_not_of( dashes, i + 1 );
+			if (i > 0 && after != std::wstring::npos && after > i + 1 && own[after] == L' ')
+			{
 				own.resize( i );
+				break;
+			}
+		}
 		return UnicodeString( own.empty() ? L"Building" : own.c_str() );
 	} );
 	DisplayString *price = number( "return.price", 0, 13, TRUE, hot.price, FALSE, TRUE );

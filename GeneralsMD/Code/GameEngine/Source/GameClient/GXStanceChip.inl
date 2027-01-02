@@ -47,7 +47,7 @@ static void stanceSymbol( Int stance, Int cx, Int cy, Color c )
 	const Int u = S( 1.0f );
 	if (stance == GXStanceRule::STAND)
 	{
-		const Int w = 6 * u, top = cy - 8 * u, mid = cy + 2 * u, low = cy + 8 * u;
+		const Int w = 8 * u, top = cy - 10 * u, mid = cy + 2 * u, low = cy + 10 * u;
 		TheDisplay->drawLine( cx - w, top, cx + w, top, t, c );
 		TheDisplay->drawLine( cx + w, top, cx + w, mid, t, c );
 		TheDisplay->drawLine( cx + w, mid, cx, low, t, c );
@@ -57,16 +57,16 @@ static void stanceSymbol( Int stance, Int cx, Int cy, Color c )
 	}
 	if (stance == GXStanceRule::HOLD)
 	{
-		stanceRing( cx, cy, 7.5f * u, t, c );
-		TheDisplay->drawLine( cx - 5 * u, cy - 5 * u, cx + 5 * u, cy + 5 * u, t, c );
+		stanceRing( cx, cy, 9.5f * u, t, c );
+		TheDisplay->drawLine( cx - 7 * u, cy - 7 * u, cx + 7 * u, cy + 7 * u, t, c );
 		return;
 	}
-	stanceRing( cx, cy, 5.5f * u, t, c );
+	stanceRing( cx, cy, 7.0f * u, t, c );
 	fill( cx - u, cy - u, 2 * u, 2 * u, c );
-	TheDisplay->drawLine( cx, cy - 9 * u, cx, cy - 4 * u, t, c );
-	TheDisplay->drawLine( cx, cy + 4 * u, cx, cy + 9 * u, t, c );
-	TheDisplay->drawLine( cx - 9 * u, cy, cx - 4 * u, cy, t, c );
-	TheDisplay->drawLine( cx + 4 * u, cy, cx + 9 * u, cy, t, c );
+	TheDisplay->drawLine( cx, cy - 12 * u, cx, cy - 4 * u, t, c );
+	TheDisplay->drawLine( cx, cy + 4 * u, cx, cy + 12 * u, t, c );
+	TheDisplay->drawLine( cx - 12 * u, cy, cx - 4 * u, cy, t, c );
+	TheDisplay->drawLine( cx + 4 * u, cy, cx + 12 * u, cy, t, c );
 }
 
 static void drawStance()
@@ -100,12 +100,12 @@ static void drawStance()
 	static const char *const names[GXStanceRule::STANCES] = { "stance.nfree", "stance.nstand", "stance.nhold" };
 	DisplayString *words[GXStanceRule::STANCES];
 	const Bool symbols = s_stanceSymbols == 1;
-	const Int pad = S( 9.0f ), h = symbols ? S( 28.0f ) : S( 24.0f ), gap = S( 2.0f );
+	const Int pad = S( 9.0f ), h = symbols ? S( 34.0f ) : S( 24.0f ), gap = S( 2.0f );
 	Int w = 0, partW[GXStanceRule::STANCES];
 	for (Int i = 0; i < GXStanceRule::STANCES; ++i)
 	{
 		words[i] = symbols ? fixed( names[i], 12, TRUE, GXStanceRule::name( i ) ) : fixed( ids[i], 12, TRUE, GXStanceRule::shortName( i ) );
-		partW[i] = symbols ? S( 36.0f ) : tw( words[i] ) + (pad * 2);
+		partW[i] = symbols ? S( 44.0f ) : tw( words[i] ) + (pad * 2);
 		w += partW[i] + (i > 0 ? gap : 0);
 	}
 	Int x = row.x + row.w - w;

@@ -46,6 +46,7 @@
 
 #include "Lib/BaseType.h"
 #include "Common/GameSounds.h"
+#include "GameClient/GXBattleSound.h"
 
 #include "Common/AudioEventInfo.h"
 #include "Common/AudioEventRTS.h"
@@ -175,7 +176,7 @@ Bool SoundManager::canPlayNow( AudioEventRTS *event )
 		if (pos)
 		{
 			distance.sub(*pos);
-			if (distance.length() >= event->getAudioEventInfo()->m_maxDistance)
+			if (distance.length() / gxSoundNearer(event->getAudioEventInfo()->isPermanentSound()) >= event->getAudioEventInfo()->m_maxDistance)	// GeneralsX: 1 unless BetterSound
 			{
 #ifdef INTENSIVE_AUDIO_DEBUG
 				DEBUG_LOG(("- culled due to distance (%.2f).", distance.length()));

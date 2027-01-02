@@ -18,6 +18,7 @@
 //   BigNukes=0        a nuclear missile raises a 3D mushroom (Native renderer only)
 //   SmallNukes=0      Nuke Cannon shells and other smaller nukes raise a small one (Native renderer only)
 //   FireTrucks=0      a bomb truck, oil derricks and some buildings go up as a rolling 3D fire cloud (Native renderer only)
+//   BetterSound=0     fights are heard when zoomed out, more battle sounds at once (GameClient/GXBattleSound.h)
 //   ShiftBuild=1      Shift builds more, solo games (Common/GXShiftBuild.h)
 // Rain is off unless set: mission copies' names do not tell a desert from a green map. All of them only draw, except BusierEnemyAI (AISkirmishPlayer.cpp) and FairEyes (Common/GXFairEyes.h), which change the simulation.
 #pragma once

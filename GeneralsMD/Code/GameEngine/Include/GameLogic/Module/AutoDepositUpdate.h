@@ -117,6 +117,9 @@ public:
 	// virtual destructor prototype provided by memory pool declaration
 
 	void awardInitialCaptureBonus( Player *player );	// Test and award the initial capture bonus
+	// GeneralsX: the capture bonus of a neutral building that comes back (GXNeutralReturn.inl): a spot pays it once
+	Bool gxCaptureBonusPaid() const { return m_initialized && !m_awardInitialCaptureBonus; }
+	void gxSetCaptureBonusPaid() { m_initialized = TRUE; m_awardInitialCaptureBonus = FALSE; }
 	virtual UpdateSleepTime update() override;
 
 protected:

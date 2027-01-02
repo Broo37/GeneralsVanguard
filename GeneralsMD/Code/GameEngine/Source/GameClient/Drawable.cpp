@@ -84,6 +84,7 @@
 #include "GameClient/GXConstructPercentKey.h"
 #include "GameClient/GXWorldLabelScale.h"
 #include "GameClient/GXBuildClock.h"
+#include "GameLogic/GXNeutralReturn.h"	// GeneralsX: a neutral building put up again
 #include "GameClient/GXCaptureBar.h"
 #include "GameClient/GXFactoryPicture.h"
 #include "GameClient/GXFactoryPictureShow.h"
@@ -3678,7 +3679,8 @@ Int GXBuildFramesLeft( const Object *obj, Bool *still )
 	DozerAIInterface *dozer = ai != nullptr ? ai->getDozerAIInterface() : nullptr;
 	if( dozer != nullptr && !builder->isEffectivelyDead() && dozer->isTaskPending( DOZER_TASK_BUILD ) && dozer->getTaskTarget( DOZER_TASK_BUILD ) == obj->getID() )
 		*still = FALSE;
-	return GXBuildClock::framesLeft( obj->getConstructionPercent(), obj->getTemplate()->calcTimeToBuild( owner ) );
+	const Int own = gxReturnBuildFrames( obj );		// a neutral building put up again
+	return GXBuildClock::framesLeft( obj->getConstructionPercent(), own > 0 ? own : obj->getTemplate()->calcTimeToBuild( owner ) );
 }
 
 /// A bar round a spot: `edge` round it, `t` in it up to `done` of its width, the time left in the middle

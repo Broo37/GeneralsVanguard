@@ -113,6 +113,8 @@
 #if RTS_ZEROHOUR
 #include "GameClient/GXPhotoMode.h"	// GeneralsX: photo mode takes its own pictures
 #include "GameClient/GXRallyAllOrder.h"	// GeneralsX: one rally point for all factories
+#include "GameClient/GXNeutralReturnUI.h"	// GeneralsX: destroyed neutral buildings come back
+#include "GameClient/Eva.h"
 #endif
 #include "Common/GXRallyInside.h"	// GeneralsX: a rally point on a bunker, tunnel or transport
 #include "GameClient/GXAimCircle.h"
@@ -2278,6 +2280,37 @@ GameMessage::Type CommandTranslator::evaluateContextCommand( Drawable *draw,
 			}
 
 		}
+#if RTS_ZEROHOUR
+		// ********************************************************************************************
+		// GeneralsX: a builder puts up again what fell here (GameLogic/GXNeutralReturn.h)
+		else if( GXReturnOffer fell; gxReturnPointed( draw ? obj : nullptr, pos, &fell ) )
+		{
+			if( type == DO_COMMAND || type == EVALUATE_ONLY )
+			{
+				msgType = GameMessage::MSG_GX_NEUTRAL_REBUILD;
+				if( type == DO_COMMAND )
+				{
+					if( ThePlayerList->getLocalPlayer()->getMoney()->countMoney() < (UnsignedInt)fell.price )
+					{
+						// as for a building on the cursor (PlaceEventTranslator)
+						TheEva->setShouldPlay( EVA_InsufficientFunds );
+						TheInGameUI->message( "GUI:NotEnoughMoneyToBuild" );
+					}
+					else
+					{
+						TheMessageStream->appendMessage( msgType )->appendLocationArgument( fell.at );
+						pickAndPlayUnitVoiceResponse( TheInGameUI->getAllSelectedDrawables(), GameMessage::MSG_RESUME_CONSTRUCTION );
+					}
+				}
+			}
+			else
+			{
+				msgType = GameMessage::MSG_RESUME_CONSTRUCTION_HINT;		// its cursor
+				hintMessage = TheMessageStream->appendMessage( msgType );
+				hintMessage->appendObjectIDArgument( INVALID_ID );
+			}
+		}
+#endif
 		// ********************************************************************************************
 		else if( draw && !TheInGameUI->isInForceAttackMode() &&
 						 TheInGameUI->canSelectedObjectsDoAction( InGameUI::ACTIONTYPE_DOCK_AT,

@@ -55,6 +55,7 @@
 #include "GameLogic/Module/BridgeTowerBehavior.h"
 #include "GameLogic/Module/CreateModule.h"
 #include "GameLogic/Module/DozerAIUpdate.h"
+#include "GameLogic/GXNeutralReturn.h"	// GeneralsX: a neutral building put up again
 #include "GameClient/InGameUI.h"
 
 
@@ -553,7 +554,9 @@ StateReturnType DozerActionDoActionState::update()
 
 
 				// increase the construction percent of the goal object
-				Int framesToBuild = goalObject->getTemplate()->calcTimeToBuild( dozer->getControllingPlayer() );
+				Int framesToBuild = gxReturnBuildFrames( goalObject );	// GeneralsX: a neutral building put up again has its own time
+				if( framesToBuild <= 0 )
+					framesToBuild = goalObject->getTemplate()->calcTimeToBuild( dozer->getControllingPlayer() );
 				Real percentProgressThisFrame = 100.0f / framesToBuild;
 				goalObject->setConstructionPercent( goalObject->getConstructionPercent() +
 																						percentProgressThisFrame );
@@ -663,6 +666,8 @@ StateReturnType DozerActionDoActionState::update()
 						TheRadar->createEvent( goalObject->getPosition(), RADAR_EVENT_CONSTRUCTION );
 
 					}
+
+					gxReturnFinished( goalObject );	// GeneralsX: a neutral building stands again
 
 					// this will allow us to exit the state machine with success
 					complete = TRUE;

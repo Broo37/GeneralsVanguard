@@ -606,6 +606,7 @@ static void lostNewMatch();				// GXRebuildLost.inl
 static void lostUpdate();
 static void drawLostTags();
 static void drawOrderMarks();			// GXOrderQueueMarks.inl
+static void drawReturnMarks();		// GXNeutralReturnHud.inl
 
 static void loadMatchState()
 {
@@ -5327,6 +5328,7 @@ static void underWindows( Bool overlayHidden )
 	{
 		drawLostTags();
 		drawOrderMarks();
+		drawReturnMarks();
 	}
 	GameWindow *bar = barWindow();
 	if (s_mode == MODE_SPECTATOR)
@@ -6903,6 +6905,7 @@ static void drawStrikeWarning()
 #include "GXBuildTabs.inl"
 #include "GXRebuildLost.inl"
 #include "GXOrderQueueMarks.inl"
+#include "GXNeutralReturnHud.inl"
 #include "GXNewsFeed.inl"
 #include "GXStanceChip.inl"
 

@@ -145,6 +145,7 @@
 #include "GameClient/GXQuickSave.h"			// quick save and quick load
 #include "GameClient/GXSupplyWarn.h"		// a supply pile is running low
 #include "GameClient/GXNewsFeed.h"			// every line the game tells the player, as a feed
+#include "GameClient/GXPlaceCard.h"		// power and cover at the mouse while a building is placed
 #include "GameClient/GXRebuildLost.h"		// rebuild what I lost
 #include "GameLogic/GXOrderQueueList.h"		// orders one after another
 #include "GameLogic/Module/RebuildHoleBehavior.h"
@@ -1845,6 +1846,7 @@ InGameUI::InGameUI()
 
 static void gxSpectatorHudFreeStrings();		// GeneralsX: GXSpectatorHud.inl, included at the end of this file
 static void gxStanceChipReset();					// unit stances, in GXSpectatorHud.inl too
+static void gxPlaceCardReset();					// the placement card, in GXSpectatorHud.inl too
 static void gxStrikeSoonBegin();					// strike warnings, in GXSpectatorHud.inl too
 static void gxStrikeSoon( const Object *launcher, const SpecialPowerTemplate *power, Int readySecs, Bool ready );
 static Bool gxSpectatorHudOn();
@@ -3517,6 +3519,7 @@ void InGameUI::reset()
 	m_inputEnabled = true;
 	gxSubtitleReset();	// GeneralsX: a line said in the match that is ending is not this one's
 	gxStanceChipReset();
+	gxPlaceCardReset();
 	gxPhotoReset();		// GeneralsX: photo mode ends with the match
 	gxKeptWrecksReset();
 	gxAutoSaveReset();	// GeneralsX: the minutes count anew in the next match, or from a loaded save

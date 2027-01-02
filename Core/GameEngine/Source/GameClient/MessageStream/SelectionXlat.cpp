@@ -848,6 +848,11 @@ GameMessageDisposition SelectionTranslator::onMouseoverDrawableHint(MAYBE_UNUSED
 	return DESTROY_MESSAGE;
 }
 
+#if RTS_ZEROHOUR
+void gxBoxArmyOnly( DrawableList &inBox );				///< GeneralsX: army and workers in one box: the workers leave it (InGameUI.cpp)
+Bool gxBoxTakesOut( const DrawableList &inBox );	///< GeneralsX: Ctrl + box: who is selected and in it is selected no more
+#endif
+
 GameMessageDisposition SelectionTranslator::onMouseLeftClick(MAYBE_UNUSED const GameMessage *msg)
 {
 	// If the quit menu is visible, we need to not process left clicks through the selection translator.
@@ -879,6 +884,18 @@ GameMessageDisposition SelectionTranslator::onMouseLeftClick(MAYBE_UNUSED const 
 	{
 		return KEEP_MESSAGE;
 	}
+
+#if RTS_ZEROHOUR
+	if (!isPoint)
+	{
+		if (TheInGameUI->isInForceAttackMode() && gxBoxTakesOut(drawablesThatWillSelect))
+		{
+			m_lastGroupSelGroup = -1;
+			return DESTROY_MESSAGE;
+		}
+		gxBoxArmyOnly(drawablesThatWillSelect);
+	}
+#endif
 
 	SelectionInfo si;
 	if (contextCommandForNewSelection(currentList, &drawablesThatWillSelect, &si, isPoint))

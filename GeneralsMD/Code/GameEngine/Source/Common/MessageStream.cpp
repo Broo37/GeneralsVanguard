@@ -34,6 +34,7 @@
 #include "Common/Recorder.h"
 
 #include "GameClient/InGameUI.h"
+#include "GameLogic/GXOrderQueueList.h"	// GeneralsX: orders one after another
 #include "GameLogic/GameLogic.h"
 
 /// The singleton message stream for messages going to TheGameLogic
@@ -673,6 +674,7 @@ const char *GameMessage::getCommandTypeAsString(GameMessage::Type t)
 	CASE_LABEL(MSG_GX_VOTEKICK_CAST)
 	CASE_LABEL(MSG_GX_PLAY_SOLDIER)
 	CASE_LABEL(MSG_GX_STRIKE_PLAN)
+	CASE_LABEL(MSG_GX_STANCE)
 
 	CASE_LABEL(MSG_END_NETWORK_MESSAGES)
 	CASE_LABEL(MSG_TIMESTAMP)
@@ -1130,6 +1132,8 @@ void MessageStream::propagateMessages()
 		}
 	}
 
+
+	gxOrderQueueMark( m_firstMessage );		// GeneralsX: orders given with Shift held wait for their turn
 
 	// transfer all messages that reached the end of the stream to TheCommandList
 	TheCommandList->appendMessageList( m_firstMessage );

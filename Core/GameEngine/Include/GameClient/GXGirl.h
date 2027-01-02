@@ -52,6 +52,10 @@ enum Moment
 	M_VICTORY,
 	M_MONEY_PILING,			///< a tip: the money has been lying around for a while
 	M_IDLE_BUILDER,				///< a tip: a dozer or worker with nothing to do
+	M_SPARE_POINTS,				///< a reminder: promotion points nobody spent
+	M_POWER_UNUSED,				///< a reminder: a power has been ready for a while
+	M_IDLE_FACTORY,				///< a reminder: a barracks, war factory or airfield that could build and does not
+	M_DEFEAT,
 	M_COUNT
 };
 
@@ -72,6 +76,11 @@ enum
 	TIP_QUIET_SECONDS = 120,		///< no tip in a match's first minutes
 	MONEY_GAP_SECONDS = 180,		///< the money tip at most this often
 	IDLE_GAP_SECONDS = 120,		///< the builder tip at most this often
+	REMIND_GAP_SECONDS = 45,		///< between two reminders of any kind
+	REMIND_AFTER_TIP_SECONDS = 20,	///< and after a tip
+	REMIND_POWER_GAP_SECONDS = 180,	///< between two notes of ready powers
+	FIGHT_SECONDS = 25,				///< so long after her last "under attack" the base is busy
+	MAX_STAND = 32,						///< ready powers, or idle factories, kept track of
 	MAX_IDLE = 32,						///< idle builders kept track of
 	MAX_LINES = 8							///< lines of one moment read from the file
 };
@@ -121,7 +130,15 @@ inline const MomentRow &rowOf( Moment m )
 		{ "MoneyPiling", "MONEY PILING UP", D_NOTE, F_CALM, T_AMBER,
 			{ "That is a lot of money doing nothing, Commander.", "Our wallet is full. Shall we spend some?", nullptr } },
 		{ "IdleBuilder", "IDLE BUILDER", D_NOTE, F_CALM, T_AMBER,
-			{ "A builder is standing around, Commander.", "Somebody has nothing to do. Press Space to look.", nullptr } }
+			{ "A builder is standing around, Commander.", "Somebody has nothing to do. Press Space to look.", nullptr } },
+		{ "SparePoints", "PROMOTION POINT TO SPEND", D_NOTE, F_EXPLAIN, T_AMBER,
+			{ "We have not picked our reward yet, Commander.", "The stars are waiting. Pick something fun!", nullptr } },
+		{ "PowerUnused", "POWER READY", D_NOTE, F_EXPLAIN, T_AMBER,
+			{ "It has been ready for a while, Commander.", "Ready and waiting. Shall we use it?", nullptr } },
+		{ "IdleFactory", "FACTORY IDLE", D_NOTE, F_EXPLAIN, T_AMBER,
+			{ "Nothing is being built there. Press Space to look.", "We have the money, Commander. Build something?", nullptr } },
+		{ "Defeat", "WE LOST THIS ONE", D_BUDDY, F_CALM, T_AMBER,
+			{ "Chin up, Commander. We get them next time.", "You fought well. I am still on your side.", "They got lucky. Again?" } }
 	};
 	return rows[m >= 0 && m < M_COUNT ? m : 0];
 }
@@ -137,7 +154,8 @@ inline const char *headline( Moment m ) { return rowOf( m ).headline; }
 inline const char *headlineMany( Moment m )
 {
 	return m == M_BUILDING_DONE ? "BUILDINGS READY" : m == M_UPGRADE_DONE ? "UPGRADES DONE"
-			: m == M_IDLE_BUILDER ? "IDLE BUILDERS" : nullptr;
+			: m == M_IDLE_BUILDER ? "IDLE BUILDERS" : m == M_SPARE_POINTS ? "PROMOTION POINTS TO SPEND"
+			: m == M_IDLE_FACTORY ? "FACTORIES IDLE" : m == M_POWER_UNUSED ? "POWERS ARE READY" : nullptr;
 }
 
 /// A kind that is never swallowed: one more of it joins the note that still shows.
@@ -150,6 +168,18 @@ inline bool joins( Moment m )
 inline bool isTip( Moment m )
 {
 	return m == M_MONEY_PILING || m == M_IDLE_BUILDER;
+}
+
+/// Her reminders: something the player has and does not use. They have a switch of their own.
+inline bool isReminder( Moment m )
+{
+	return m == M_SPARE_POINTS || m == M_POWER_UNUSED || m == M_IDLE_FACTORY;
+}
+
+/// The end of a match, where she shows her report.
+inline bool hasReport( Moment m )
+{
+	return m == M_VICTORY || m == M_DEFEAT;
 }
 
 inline int builtInCount( Moment m )
@@ -242,6 +272,12 @@ struct Settings
 	unsigned moneyAt;		///< cash from which the money tip counts; 0 = never
 	unsigned moneySeconds;	///< how long it must stay there; 0 = never
 	unsigned idleSeconds;	///< how long a builder must stand; 0 = never
+	bool reminders;				///< promotion points, a power, a factory nobody uses
+	bool comfort;					///< a word and the report after a defeat
+	unsigned pointsSeconds;		///< how long each of them must stand; 0 = never
+	unsigned powerSeconds;
+	unsigned factorySeconds;
+	unsigned factoryMoney;		///< less cash than this: an idle factory is no news
 };
 
 inline Settings defaults()
@@ -251,6 +287,10 @@ inline Settings defaults()
 	settings.moneyAt = 10000;
 	settings.moneySeconds = 60;
 	settings.idleSeconds = 30;
+	settings.reminders = settings.comfort = true;
+	settings.pointsSeconds = 45;
+	settings.powerSeconds = settings.factorySeconds = 90;
+	settings.factoryMoney = 2000;
 	return settings;
 }
 
@@ -280,11 +320,13 @@ inline const char *nextLine( const char *line )
 }
 
 /// The text of GXGirl.ini. "Girls = Off" (also No, False, 0) switches her off; "GoodNews = Off" keeps the warnings
-/// and drops the rest. The first line of a key counts.
+/// and drops the rest; "Tips", "Reminders" and "Comfort" (after a defeat) have a line each. The first line of a key
+/// counts.
 inline Settings settingsIn( const char *text )
 {
 	Settings settings = defaults();
 	bool hadOn = false, hadNews = false, hadTips = false, hadMoney = false, hadMoneyFor = false, hadIdle = false;
+	bool hadRemind = false, hadComfort = false, hadPoints = false, hadPower = false, hadFactory = false, hadFactoryMoney = false;
 	for( const char *line = text; line != nullptr && *line != 0; line = nextLine( line ) )
 	{
 		const char *value = hadOn ? nullptr : GXStrikeWarn::valueOf( line, "girls" );
@@ -322,6 +364,42 @@ inline Settings settingsIn( const char *text )
 		{
 			hadIdle = true;
 			numberIn( value, settings.idleSeconds );
+		}
+		value = hadRemind ? nullptr : GXStrikeWarn::valueOf( line, "reminders" );
+		if( value != nullptr )
+		{
+			hadRemind = true;
+			settings.reminders = !saysOff( value );
+		}
+		value = hadComfort ? nullptr : GXStrikeWarn::valueOf( line, "comfort" );
+		if( value != nullptr )
+		{
+			hadComfort = true;
+			settings.comfort = !saysOff( value );
+		}
+		value = hadPoints ? nullptr : GXStrikeWarn::valueOf( line, "remindpointsseconds" );
+		if( value != nullptr )
+		{
+			hadPoints = true;
+			numberIn( value, settings.pointsSeconds );
+		}
+		value = hadPower ? nullptr : GXStrikeWarn::valueOf( line, "remindpowerseconds" );
+		if( value != nullptr )
+		{
+			hadPower = true;
+			numberIn( value, settings.powerSeconds );
+		}
+		value = hadFactory ? nullptr : GXStrikeWarn::valueOf( line, "remindfactoryseconds" );
+		if( value != nullptr )
+		{
+			hadFactory = true;
+			numberIn( value, settings.factorySeconds );
+		}
+		value = hadFactoryMoney ? nullptr : GXStrikeWarn::valueOf( line, "remindfactorymoney" );
+		if( value != nullptr )
+		{
+			hadFactoryMoney = true;
+			numberIn( value, settings.factoryMoney );
 		}
 	}
 	return settings;
@@ -430,14 +508,18 @@ inline int tell( State &state, const Settings &settings, Moment moment, unsigned
 		return -1;
 	if( isTip( moment ) && !settings.tips )
 		return -1;
+	if( isReminder( moment ) && !settings.reminders )
+		return -1;
+	if( moment == M_DEFEAT && !settings.comfort )
+		return -1;
 
 	if( design == D_BUDDY && !dangerShowing
-			&& ( moment == M_VICTORY || !state.hadBuddy || frame - state.lastBuddy >= BUDDY_GAP_SECONDS * fps ) )
+			&& ( hasReport( moment ) || !state.hadBuddy || frame - state.lastBuddy >= BUDDY_GAP_SECONDS * fps ) )
 	{
 		state.buddy.moment = moment;
 		state.buddy.count = 1;
 		state.buddy.from = frame;
-		state.buddy.until = frame + ( moment == M_VICTORY ? VICTORY_SECONDS : BUDDY_SECONDS ) * fps;
+		state.buddy.until = frame + ( hasReport( moment ) ? VICTORY_SECONDS : BUDDY_SECONDS ) * fps;
 		state.buddy.line[0] = 0;
 		state.buddyOn = true;
 		state.hadBuddy = true;
@@ -597,6 +679,196 @@ inline bool idleTick( IdleWatch &watch, int standing, unsigned frame, unsigned f
 	watch.hadTold = true;
 	watch.lastTold = frame;
 	return true;
+}
+
+// ---- her reminders ----------------------------------------------------------------------------------------------
+
+/// Promotion points that could buy something: told once they stood for a while, and again only when more came.
+struct PointWatch
+{
+	int points;					///< 0: none, or nothing left to buy with them
+	bool said;
+	unsigned since;
+};
+
+inline void reset( PointWatch &watch )
+{
+	memset( &watch, 0, sizeof( watch ) );
+}
+
+/// Once a second. True as long as she should say it: pointsSaid() when she did.
+inline bool pointsTick( PointWatch &watch, int points, unsigned frame, unsigned fps, unsigned seconds )
+{
+	if( points <= 0 || seconds == 0 )
+	{
+		reset( watch );
+		return false;
+	}
+	if( points > watch.points )
+	{
+		watch.since = frame;
+		watch.said = false;
+	}
+	watch.points = points;
+	return !watch.said && frame >= watch.since && frame - watch.since >= seconds * fps;
+}
+
+inline void pointsSaid( PointWatch &watch )
+{
+	watch.said = true;
+}
+
+/// What stands unused now (ready powers, idle factories), since when, and whether she told it. Filled anew once a
+/// second: standBegin, standSee for each, standEnd. What was used in between drops off and is news the next time.
+struct StandList
+{
+	unsigned id[MAX_STAND];
+	unsigned since[MAX_STAND];
+	bool said[MAX_STAND];
+	bool here[MAX_STAND];
+	int count;
+};
+
+inline void reset( StandList &list )
+{
+	memset( &list, 0, sizeof( list ) );
+}
+
+inline void standBegin( StandList &list )
+{
+	for( int i = 0; i < list.count; ++i )
+		list.here[i] = false;
+}
+
+inline void standSee( StandList &list, unsigned id, unsigned frame )
+{
+	for( int i = 0; i < list.count; ++i )
+		if( list.id[i] == id )
+		{
+			list.here[i] = true;
+			return;
+		}
+	if( list.count == MAX_STAND )
+		return;
+	list.id[list.count] = id;
+	list.since[list.count] = frame;
+	list.said[list.count] = false;
+	list.here[list.count] = true;
+	++list.count;
+}
+
+inline void standEnd( StandList &list )
+{
+	int kept = 0;
+	for( int i = 0; i < list.count; ++i )
+	{
+		if( !list.here[i] )
+			continue;
+		list.id[kept] = list.id[i];
+		list.since[kept] = list.since[i];
+		list.said[kept] = list.said[i];
+		list.here[kept] = true;
+		++kept;
+	}
+	list.count = kept;
+}
+
+inline bool standIsDue( const StandList &list, int i, unsigned frame, unsigned fps, unsigned seconds )
+{
+	return seconds != 0 && !list.said[i] && frame >= list.since[i] && frame - list.since[i] >= seconds * fps;
+}
+
+/// How many stood for `seconds` or longer and were not told yet; `longest` gets the one standing longest.
+inline int standDue( const StandList &list, unsigned frame, unsigned fps, unsigned seconds, unsigned *longest )
+{
+	int n = 0;
+	unsigned oldest = 0;
+	for( int i = 0; i < list.count; ++i )
+		if( standIsDue( list, i, frame, fps, seconds ) )
+		{
+			if( n == 0 || list.since[i] < oldest )
+			{
+				oldest = list.since[i];
+				if( longest != nullptr )
+					*longest = list.id[i];
+			}
+			++n;
+		}
+	return n;
+}
+
+inline void standSaid( StandList &list, unsigned id )
+{
+	for( int i = 0; i < list.count; ++i )
+		if( list.id[i] == id )
+			list.said[i] = true;
+}
+
+/// Tells all that were not told yet, however long they stand; how many those are.
+inline int standSayAll( StandList &list )
+{
+	int n = 0;
+	for( int i = 0; i < list.count; ++i )
+	{
+		n += list.said[i] ? 0 : 1;
+		list.said[i] = true;
+	}
+	return n;
+}
+
+struct RemindGate
+{
+	bool hadTold, hadPower;
+	unsigned lastTold, lastPower;
+};
+
+inline void reset( RemindGate &gate )
+{
+	memset( &gate, 0, sizeof( gate ) );
+}
+
+/// May she remind of anything now? Not in a match's first minutes, not while a strike is shown, not right after
+/// another reminder or a tip. What is due waits for the next time.
+inline bool mayRemind( const RemindGate &gate, const State &state, unsigned frame, unsigned fps, bool dangerShowing )
+{
+	if( dangerShowing || frame < TIP_QUIET_SECONDS * fps )
+		return false;
+	if( gate.hadTold && frame - gate.lastTold < REMIND_GAP_SECONDS * fps )
+		return false;
+	for( int m = 0; m < M_COUNT; ++m )
+		if( isTip( (Moment)m ) && state.hadNote[m] && frame - state.lastNote[m] < REMIND_AFTER_TIP_SECONDS * fps )
+			return false;
+	return true;
+}
+
+inline void reminded( RemindGate &gate, unsigned frame )
+{
+	gate.hadTold = true;
+	gate.lastTold = frame;
+}
+
+/// In a long match some power is always coming ready: a note of them only now and then, for all that wait by then.
+inline bool mayRemindPower( const RemindGate &gate, unsigned frame, unsigned fps )
+{
+	return !gate.hadPower || frame - gate.lastPower >= REMIND_POWER_GAP_SECONDS * fps;
+}
+
+inline void powerReminded( RemindGate &gate, unsigned frame )
+{
+	gate.hadPower = true;
+	gate.lastPower = frame;
+}
+
+/// She told of an attack a moment ago: points and factories wait for a calm moment, a power does not.
+inline bool fighting( const State &state, unsigned frame, unsigned fps )
+{
+	return state.hadNote[M_UNDER_ATTACK] && frame - state.lastNote[M_UNDER_ATTACK] < FIGHT_SECONDS * fps;
+}
+
+/// How long points and factories have to wait: in a fight longer, but not for good (some matches are one long fight).
+inline unsigned waitSeconds( unsigned seconds, bool inFight )
+{
+	return inFight ? seconds * 3 : seconds;
 }
 
 /// A match's length for her report: "12:05", "2:03:09". `out` holds 16 characters.

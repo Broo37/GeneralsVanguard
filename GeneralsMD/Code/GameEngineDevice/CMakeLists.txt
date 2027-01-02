@@ -67,6 +67,7 @@ set(GAMEENGINEDEVICE_SRC
     Include/W3DDevice/GameClient/W3DRemasterBattleScarsMath.h
     Include/W3DDevice/GameClient/W3DRemasterCraters.h
     Include/W3DDevice/GameClient/W3DRemasterCratersSim.h
+    Include/W3DDevice/GameClient/W3DRemasterFuelAirMath.h
     Include/W3DDevice/GameClient/W3DRemasterGasMath.h
     Include/W3DDevice/GameClient/W3DRemasterGroundParticles.h
     Include/W3DDevice/GameClient/W3DRemasterGroundParticlesMath.h
@@ -199,6 +200,7 @@ set(GAMEENGINEDEVICE_SRC
 #    Source/W3DDevice/GameClient/W3DPropBuffer.cpp
     Source/W3DDevice/GameClient/W3DRemasterBattleScars.cpp
     Source/W3DDevice/GameClient/W3DRemasterCraters.cpp
+    Source/W3DDevice/GameClient/W3DRemasterBigBlast.cpp
     Source/W3DDevice/GameClient/W3DRemasterGasFog.cpp
     Source/W3DDevice/GameClient/W3DRemasterGroundParticles.cpp
     Source/W3DDevice/GameClient/W3DRemasterNewFire.cpp

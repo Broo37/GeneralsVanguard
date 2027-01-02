@@ -60,10 +60,17 @@
 #include "Common/GXCheatPalette.h"	// GeneralsX: the Debug menu's Powers tab and Spawned list
 #if RTS_ZEROHOUR
 #include "GameLogic/GXCheatPower.h"	// GeneralsX: MSG_GX_CHEAT_FIRE_POWER
+#include "Common/GXRallyInside.h"	// GeneralsX: a rally point on a bunker, tunnel or transport
 #include "Common/GXProRules.h"		// GeneralsX: SHIFT_PLACE_BUILDINGS, onDozerConstruct
+#include "Common/GXRepeatBuild.h"	// GeneralsX: repeat production, onQueueUnitCreate
+#include "Common/GXRallyRemove.h"	// GeneralsX: a rally point can be taken away, onSetRallyPoint
 #include "GameLogic/GXFogOrder.h"	// GeneralsX: orders into the fog
+#include "GameLogic/GXOrderQueueList.h"	// GeneralsX: orders one after another
 #include "GameLogic/GXPlaySoldier.h"	// GeneralsX: play a soldier
 #include "GameLogic/GXStrikePlan.h"	// GeneralsX: strike plan
+#if RTS_ZEROHOUR
+#include "GameLogic/GXStance.h"	// GeneralsX: unit stances
+#endif
 #endif
 #include "GameLogic/GXStress.h"	// GeneralsX: the spawn lattice's step, shared with the stress keep-out
 #include "GameLogic/Locomotor.h"
@@ -91,6 +98,9 @@
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/GXKick.h"	// GeneralsX: the in-match kick's red line - display only, see onSelfDestruct
+#if RTS_ZEROHOUR
+#include "GameClient/GXRallyAllOrder.h"	// GeneralsX: one rally point for all factories - display only
+#endif
 #include "GameClient/InGameUI.h"
 #include "GameClient/KeyDefs.h"
 #include "GameClient/Mouse.h"
@@ -170,8 +180,27 @@ static void doSetRallyPoint( Object *obj, const Coord3D& pos )
 	NameKeyType key = NAMEKEY( "BasicHumanLocomotor" );
 	LocomotorSet locomotorSet;
 	locomotorSet.addLocomotor( TheLocomotorStore->findLocomotorTemplate( key ) );
-	if( TheAI->pathfinder()->clientSafeQuickDoesPathExist( locomotorSet, obj->getPosition(), &pos ) == FALSE )
+	Bool gxWayThere = TheAI->pathfinder()->clientSafeQuickDoesPathExist( locomotorSet, obj->getPosition(), &pos );
+#if RTS_ZEROHOUR
+	// GeneralsX: RallyInside (Common/GXRallyInside.h). Nobody can walk to the middle of a bunker: ask for a spot beside it.
+	const Object *gxInto = gxRallyContainerAt( &pos, obj->getControllingPlayer() );
+	for( Int i = 0; i < 8 && gxInto != nullptr && !gxWayThere; ++i )
 	{
+		const Real away = gxInto->getGeometryInfo().getBoundingCircleRadius() + 2.0f * PATHFIND_CELL_SIZE_F;
+		Coord3D beside = pos;
+		beside.x += away * Cos( i * PI / 4.0f );
+		beside.y += away * Sin( i * PI / 4.0f );
+		beside.z = TheTerrainLogic->getGroundHeight( beside.x, beside.y );
+		gxWayThere = TheAI->pathfinder()->clientSafeQuickDoesPathExist( locomotorSet, obj->getPosition(), &beside );
+	}
+#endif
+	if( gxWayThere == FALSE )
+	{
+
+#if RTS_ZEROHOUR
+		if( gxRallyAllResult( obj, &pos, FALSE ) )
+			return;		// GeneralsX: one of a lot, told once after the last (Common/GXRallyAll.h)
+#endif
 
 		// user feedback
 		if( isLocalPlayer )
@@ -192,6 +221,11 @@ static void doSetRallyPoint( Object *obj, const Coord3D& pos )
 
 	}
 
+#if RTS_ZEROHOUR
+	if( gxRallyAllResult( obj, &pos, TRUE ) )
+		isLocalPlayer = FALSE;		// GeneralsX: one of a lot, told once after the last (Common/GXRallyAll.h)
+#endif
+
 	// feedback to the player
 	if( isLocalPlayer )
 	{
@@ -203,6 +237,14 @@ static void doSetRallyPoint( Object *obj, const Coord3D& pos )
 		// GeneralsX: The display name can be map text (a map.ini DisplayName); message() would
 		// run the finished line through printf a second time.
 		TheInGameUI->messageNoFormat( info );
+#if RTS_ZEROHOUR
+		if( gxInto != nullptr )
+		{
+			const UnicodeString &name = gxInto->getTemplate()->getDisplayName();
+			info.format( L"New units that fit get in: %ls", name.isEmpty() ? L"this one" : name.str() );
+			TheInGameUI->messageNoFormat( info );
+		}
+#endif
 
 		// play a sound for setting the rally point
 		static AudioEventRTS rallyPointSet("RallyPointSet");
@@ -460,6 +502,16 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 			{
 				currentlySelectedGroup = TheAI->createGroup(); // can't do this outside a game - it'll cause sync errors galore.
 				CRCGEN_LOG(( "Creating AIGroup %d in GameLogic::logicMessageDispatcher()", currentlySelectedGroup?currentlySelectedGroup->getID():0 ));
+#if RTS_ZEROHOUR
+				// GeneralsX: an order that waited goes to the units it was given to, whatever is selected by now
+				if (const VecObjectID *waited = gxOrderQueueUnits())
+				{
+					for (VecObjectID::const_iterator it = waited->begin(); it != waited->end(); ++it)
+						if (Object *unit = findObjectByID( *it ))
+							currentlySelectedGroup->add( unit );
+				}
+				else
+#endif
 #if RETAIL_COMPATIBLE_AIGROUP
 				msgPlayer->getCurrentSelectionAsAIGroup(currentlySelectedGroup);
 #else
@@ -511,6 +563,11 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 
 	// process the message
 	GameMessage::Type msgType = msg->getType();
+#if RTS_ZEROHOUR
+	// GeneralsX: orders one after another: one given with Shift held waits, any other one ends what its units had waiting
+	if (isInGame() && gxOrderQueueTakes( msg, msgPlayer->getPlayerIndex(), currentlySelectedGroup ? &currentlySelectedGroup->getAllIDs() : nullptr ))
+		msgType = GameMessage::MSG_INVALID;
+#endif
 	switch( msgType )
 	{
 		case GameMessage::MSG_NEW_GAME:
@@ -538,6 +595,9 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 		case GameMessage::MSG_SET_RALLY_POINT:
 		{
 			onSetRallyPoint(msg);
+#if RTS_ZEROHOUR
+			gxRallyAllRan(msg);	// GeneralsX: one rally point for all factories
+#endif
 			break;
 		}
 		case GameMessage::MSG_DO_WEAPON:
@@ -757,6 +817,12 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 		{
 			if (currentlySelectedGroup)
 				gxStrikeOrder( msg, msgPlayer, currentlySelectedGroup->getAllIDs() );
+			break;
+		}
+		case GameMessage::MSG_GX_STANCE:
+		{
+			if (currentlySelectedGroup)
+				gxStanceOrder( msg, msgPlayer, currentlySelectedGroup->getAllIDs() );
 			break;
 		}
 #endif
@@ -993,8 +1059,13 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 		return;
 #endif
 
+#if RTS_ZEROHOUR
+	const Bool gxWaited = gxOrderQueueUnits() != nullptr;	// GeneralsX: not what the player has selected
+#else
+	const Bool gxWaited = FALSE;
+#endif
 	/**/ /// @todo: multiplayer semantics
-	if (currentlySelectedGroup && TheRecorder->isPlaybackMode() && TheGlobalData->m_useCameraInReplay && TheControlBar->getObserverLookAtPlayer() == msgPlayer /*&& !TheRecorder->isMultiplayer()*/)
+	if (currentlySelectedGroup && !gxWaited && TheRecorder->isPlaybackMode() && TheGlobalData->m_useCameraInReplay && TheControlBar->getObserverLookAtPlayer() == msgPlayer /*&& !TheRecorder->isMultiplayer()*/)
 	{
 		const VecObjectID& selectedObjects = currentlySelectedGroup->getAllIDs();
 		TheInGameUI->deselectAllDrawables();
@@ -1168,6 +1239,29 @@ bool GameLogic::onSetRallyPoint(MAYBE_UNUSED GameMessage *msg)
 			obj->getTemplate()->getName().str(),
 			obj->getControllingPlayer()->getPlayerDisplayName().str()) );
 		return false;
+	}
+#endif
+
+#if RTS_ZEROHOUR
+	// GeneralsX: the order with a third number takes the rally point away (Common/GXRallyRemove.h). Only the building's own
+	// player may, whatever the build checks above.
+	if( msg->getArgumentCount() >= 3
+		&& GXRallyRemove::orderRemoves( msg->getArgumentCount(), msg->getArgument( 2 )->integer, TheNetwork != nullptr ) )
+	{
+		ExitInterface *exitInterface = obj->getObjectExitInterface();
+		if( exitInterface == nullptr || obj->getControllingPlayer() != getMessagePlayer( msg ) || exitInterface->getRallyPoint() == nullptr )
+			return false;
+		exitInterface->gxClearRallyPoint();
+		if( obj->isLocallyControlled() )
+		{
+			UnicodeString info;
+			info.format( L"Rally point removed: %ls", obj->getTemplate()->getDisplayName().str() );
+			TheInGameUI->messageNoFormat( info );
+			Drawable *draw = obj->getDrawable();
+			if( draw && draw->isSelected() )
+				TheControlBar->markUIDirty();		// the flag goes on this frame
+		}
+		return true;
 	}
 #endif
 
@@ -3492,6 +3586,17 @@ bool GameLogic::onQueueUnitCreate(MAYBE_UNUSED GameMessage *msg, AIGroupPtr &cur
 	// logic-side queue (a script, a flight deck, the AI) got different IDs on different machines, and a cancel by ID
 	// could remove different entries = desync. Every peer allocates it here instead; the message's second argument is
 	// no longer read (sweep c066-04).
+#if RTS_ZEROHOUR
+	// GeneralsX: repeat production (Common/GXRepeatBuild.h) - that second argument, with the one value no production ID ever
+	// had, makes this order the switch for the unit instead of one more of it. Only the factory's own player may flip it.
+	if( msg->getArgumentCount() >= 2 && GXRepeatBuild::orderToggles( msg->getArgument( 1 )->integer, TheNetwork != nullptr ) )
+	{
+		if( producer->getControllingPlayer() != getMessagePlayer( msg ) )
+			return false;
+		pu->gxToggleRepeat( whatToCreate );
+		return true;
+	}
+#endif
 	productionID = pu->requestUniqueUnitID();
 
 	// queue the build

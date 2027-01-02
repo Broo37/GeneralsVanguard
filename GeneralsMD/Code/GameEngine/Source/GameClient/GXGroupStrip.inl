@@ -171,7 +171,7 @@ static GXGroupStrip::Span groupsRoom( Int x, Int wide )
 		room.bottom = queue.y - th( 13 ) - S( 3 ) - gap;
 	}
 	const UnsignedInt now = timeGetTime();
-	// what hangs from the top: the PLAYERS bar, the objective list, the line of lost buildings
+	// what hangs from the top: the PLAYERS bar, the objective list, the news feed, the line of lost buildings
 	if (s_mode == MODE_PLAYER && !soloMap() && s_barHome.w > 0 && s_barHome.x < x + wide && s_barHome.y < sh / 3)
 		room = GXGroupStrip::under( room, s_barHome.y + s_barHome.h, S( 26 ) );
 	if (s_objTab.w > 0 && now - s_objDrawnMs < 300)
@@ -180,6 +180,8 @@ static GXGroupStrip::Span groupsRoom( Int x, Int wide )
 		if (s_objBody.w > 0)
 			room = GXGroupStrip::under( room, s_objBody.y + s_objBody.h, gap );
 	}
+	if (s_newsFoot > 0)
+		room = GXGroupStrip::under( room, s_newsFoot, gap );		// its tab, its rows, the opened list; drawn just before this
 	if (s_lostLine.w > 0 && now - s_lostLineMs < 300)
 		room = GXGroupStrip::under( room, s_lostLine.y + s_lostLine.h, gap );
 	// what the map, the game or the player's settings may put anywhere: the readouts, messages, captions, named timers

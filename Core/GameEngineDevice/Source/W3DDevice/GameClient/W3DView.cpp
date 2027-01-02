@@ -2276,6 +2276,7 @@ void W3DView::stepView()
 #include <string>
 #include <vector>
 
+extern Int gxProbeGirlFace;	// PROBE (InGameUI.cpp)
 namespace XXSteps
 {
 
@@ -2457,7 +2458,7 @@ static void play(const std::string &line)
 	else if (cmd == "lowpower") { if (TheInGameUI != nullptr) TheInGameUI->gxNoteEva( EVA_LowPower ); fprintf(stderr, "[STEPS] lowpower\n"); }	// PROBE
 	else if (cmd == "lost") { if (TheInGameUI != nullptr) TheInGameUI->gxNoteEva( EVA_BuldingLost ); fprintf(stderr, "[STEPS] lost\n"); }	// PROBE
 	else if (cmd == "rankup") { if (TheInGameUI != nullptr) TheInGameUI->gxNoteEva( EVA_GeneralLevelUp ); fprintf(stderr, "[STEPS] rankup\n"); }	// PROBE
-	else if (cmd == "girlface") { extern Int gxProbeGirlFace; sscanf(rest, "%f", &a); gxProbeGirlFace = (Int)a; fprintf(stderr, "[STEPS] girlface %d\n", (Int)a); }	// PROBE
+	else if (cmd == "girlface") { sscanf(rest, "%f", &a); ::gxProbeGirlFace = (Int)a; fprintf(stderr, "[STEPS] girlface %d\n", (Int)a); }	// PROBE
 	else if (cmd == "shot") { fprintf(stderr, "[STEPS] shot%s\n", rest); TheDisplay->takeScreenShot(SCREENSHOT_JPEG, 92); }
 	else if (cmd == "list") listOwn(word);
 	else if (cmd == "queue")

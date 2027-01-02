@@ -138,7 +138,7 @@ static void open()
 
 	// 800 x 600, as the screens of the game are drawn up: exactly over the Options screen, as the First Person page
 	enum { LEFT = 135, UP = 19, W = 515, H = 566, EDGE = 20, SPLIT = 268, HOW = 50, HEADS = 76, TOP = 104, ROW = 25, SCREEN = 364,
-		SCREEN_TOP = 392, CHOICE = 84 };
+		SCREEN_TOP = 392, CHOICE = 84, BOX = 20 };
 	Int px = 0, py = 0, pw = 0, ph = 0;
 	CodeGuiMapAuthoredRect( LEFT, UP, LEFT + W, UP + H, &px, &py, &pw, &ph );
 	const auto sx = [pw]( Int v ) { return v * pw / W; };
@@ -185,11 +185,15 @@ static void open()
 			s_rows[i] = CodeGuiCheckboxLikeUnder( box, s_panel, idOf( "Box", i ), sx( left ), y, sx( width ), rowH, ROWS[i].label, ROWS[i].tip );
 		else
 		{
-			s_names[i] = words( box, idOf( "Name", i ), sx( left ), y, sx( width - CHOICE - 4 ), rowH, ROWS[i].label );
+			// in line with the names beside the boxes
+			s_names[i] = words( box, idOf( "Name", i ), sx( left + BOX ), y + sy( 4 ), sx( width - BOX - CHOICE - 4 ), rowH, ROWS[i].label );
 			s_rows[i] = CodeGuiButtonLike( button, s_panel, idOf( "Choice", i ), sx( left + width - CHOICE ), y + sy( 1 ), sx( CHOICE ), sy( ROW - 3 ), L"", ROWS[i].tip );
 			if (s_rows[i] != nullptr && box->winGetFont() != nullptr)
 				s_rows[i]->winSetFont( box->winGetFont() );
 		}
+		for (GameWindow *win : { s_rows[i], s_names[i] })		// the screen's own boxes never get grey: their colour for it is white
+			if (win != nullptr)
+				win->winSetDisabledTextColors( GameMakeColor( 105, 92, 84, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
 		++line;
 	}
 	const Int by = sy( H - 48 ), bw = sx( (W - 2 * EDGE - 20) / 3 ), bh = sy( 32 );

@@ -46,7 +46,7 @@ namespace
 	const float HIGHEST_NUKE = 200.0f;	///< Chaos lets the missile's gas go off up to 110 above the ground or a roof
 	const int PART_NUKE = 100;			///< + GXNuke::Part, beside ZHRFuelAir::Part
 	const int PART_SMALL = 200, PART_SHARED = 300;	///< the same for a smaller nuke's (GXNuke::smallPartOf)
-	const int PART_TRUCK = 400, PART_TRUCK_SHARED = 500;	///< a bomb truck's (GXTruck::partOf)
+	const int PART_TRUCK = 400, PART_TRUCK_SHARED = 500, PART_TRUCK_RIDES = 600;	///< a bomb truck's (GXTruck::partOf)
 	enum { BOMBS = 1, NUKES = 2, SMALL = 4, TRUCKS = 8 };	///< what is switched on
 	const size_t MOST = 8, MOST_SMALL = 16, MOST_TRUCKS = 8;	///< more at once stay classic
 	const float SAME_TRUCK = 14.0f;		///< x its size: two trucks this near in a third of a second are one cloud
@@ -192,6 +192,14 @@ namespace
 		for (Bomb& b : s_bombs)
 			if (b.truck > 0.0f && seconds(s_now - b.blast) < 0.34f && distance2(b.x, b.y, pos.x, pos.y) < SAME_TRUCK * SAME_TRUCK * b.truck * b.truck)
 			{
+				if (is.size > b.truck)
+				{
+					b.truck = is.size;
+					b.speed = is.speed;
+					for (Origin& o : s_origins)
+						if (o.id == b.id)
+							o.speed = is.speed;
+				}
 				s_origins.push_back({ pos.x, pos.y, s_now, -1.0f, b.id, false, b.speed, false, false, true });	// (its systems go too)
 				return;
 			}
@@ -274,13 +282,14 @@ namespace
 	}
 
 	/// The last bomb truck before it at that spot; 0 = none, or one that stays classic
-	unsigned int truckAt(const Coord3D& pos, bool shared, UnsignedInt born)
+	unsigned int truckAt(const Coord3D& pos, const GXTruck::TruckPart& part, UnsignedInt born)
 	{
-		const float wait = shared ? GXTruck::SHARED_WAIT : GXTruck::OWN_WAIT;
+		const float wait = part.rides ? GXTruck::RIDE_WAIT : part.shared ? GXTruck::SHARED_WAIT : GXTruck::OWN_WAIT;
+		const float reach = part.rides ? GXTruck::RIDE_REACH : SAME_SPOT;
 		const Origin* last = nullptr;
 		for (const Origin& o : s_origins)
 			if (o.truck && (float)born + 1.0f >= o.frame && seconds((float)born - o.frame) < wait
-				&& distance2(o.x, o.y, pos.x, pos.y) < SAME_SPOT * SAME_SPOT && (last == nullptr || o.frame >= last->frame))
+				&& distance2(o.x, o.y, pos.x, pos.y) < reach * reach && (last == nullptr || o.frame >= last->frame))
 				last = &o;
 		return last != nullptr ? last->id : 0;
 	}
@@ -288,7 +297,7 @@ namespace
 	unsigned int originAt(const Coord3D& pos, int part, UnsignedInt born)	///< 0 = none
 	{
 		if (part >= PART_TRUCK)
-			return truckAt(pos, part >= PART_TRUCK_SHARED, born);
+			return truckAt(pos, { GXTruck::PART_FIRE, part >= PART_TRUCK_SHARED && part < PART_TRUCK_RIDES, part >= PART_TRUCK_RIDES }, born);
 		if (part > PART_NUKE)
 		{
 			// The last one before it at that spot. (The missile's hit, two seconds earlier, uses some of the same systems: those stay.)
@@ -443,7 +452,7 @@ float W3DRemasterBigBlast_Shows(ParticleSystem* sys)
 		int is = big != GXNuke::PART_NONE ? PART_NUKE + (int)big : little.part != GXNuke::PART_NONE ? (little.shared ? PART_SHARED : PART_SMALL) + (int)little.part : ZHRFuelAir::partOf(name);
 		const GXTruck::TruckPart truck = (s_mode & TRUCKS) ? GXTruck::partOf(name) : GXTruck::TruckPart{ GXTruck::PART_NONE, false };
 		if (is == ZHRFuelAir::PART_NONE && truck.part != GXTruck::PART_NONE)
-			is = (truck.shared ? PART_TRUCK_SHARED : PART_TRUCK) + (int)truck.part;
+			is = (truck.rides ? PART_TRUCK_RIDES : truck.shared ? PART_TRUCK_SHARED : PART_TRUCK) + (int)truck.part;
 		part = s_parts.emplace(tmpl, is).first;
 	}
 	if (part->second == ZHRFuelAir::PART_NONE)
@@ -455,8 +464,12 @@ float W3DRemasterBigBlast_Shows(ParticleSystem* sys)
 		// one that rides on another system's particle does not know its own place: its particles do
 		Coord3D pos;
 		sys->getPosition(&pos);
-		if (Particle* first = part->second != ZHRFuelAir::PART_OPENING && part->second < PART_NUKE ? sys->getFirstParticle() : nullptr)
+		const bool rides = part->second >= PART_TRUCK_RIDES;
+		Particle* first = (part->second != ZHRFuelAir::PART_OPENING && part->second < PART_NUKE) || rides ? sys->getFirstParticle() : nullptr;
+		if (first != nullptr)
 			pos = *first->getPosition();
+		else if (rides)
+			return 1.0f;	// (nothing of it to see yet: ask again when it has a particle)
 		Owned o = { born, originAt(pos, part->second, born) };
 		if (o.origin == 0 && part->second > PART_SMALL && ZHRFuelAir::partOf(tmpl->getName().str()) == ZHRFuelAir::PART_OPENING)
 			o.origin = originAt(pos, ZHRFuelAir::PART_OPENING, born);	// (a fuel air bomb opens with a Nuke Cannon's blast wave)
@@ -464,7 +477,7 @@ float W3DRemasterBigBlast_Shows(ParticleSystem* sys)
 		{
 			const GXTruck::TruckPart truck = GXTruck::partOf(tmpl->getName().str());
 			if (truck.part != GXTruck::PART_NONE)
-				o.origin = truckAt(pos, truck.shared, born);
+				o.origin = truckAt(pos, truck, born);
 		}
 		own = s_owned.insert_or_assign(id, o).first;
 	}

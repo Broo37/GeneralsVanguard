@@ -48,25 +48,39 @@ namespace GXTruck
 	inline ZHRFuelAir::Times timesOf(float since, float speed) { return { since * speed, -1.0f, since * speed }; }
 	inline float lifeOf(float speed) { return ZHRFuelAir::BLAST_LIFE / speed; }
 
-	/// The systems the cloud stands for: the yellow fire ball, the fire arms and their trails, the flat rings and the puff. The flare, the dust and the
-	/// flying dirt stay. shared: other explosions use that system too, so it is the truck's only when it starts right with it
+	/// The systems the cloud stands for. Chaos's fire balls, their smoke and the burning trails ride on the particles of carrier systems
+	/// (...ExplosionArms, ...ExplosionTrailArms): those know no place of their own and start far out and seconds later (rides).
+	/// The flat rings and the puff go too. The flare, the dust and the flying dirt stay.
+	/// shared: other explosions use that system too, so it is the truck's only when it starts right with it
 	enum Part { PART_NONE = 0, PART_FIRE };
-	struct TruckPart { Part part; bool shared; };
+	struct TruckPart { Part part; bool shared, rides; };
 	const float OWN_WAIT = 0.5f, SHARED_WAIT = 0.25f;	///< seconds: Chaos starts the trails 0.1 s after the bang
+	const float RIDE_WAIT = 9.0f, RIDE_REACH = 170.0f;	///< a trail flies for 250 frames and leaves smoke all the way
 	inline TruckPart partOf(const char* system)
 	{
-		static const char* const SHARED[] = { "BombTruckExplosion", "UpgradeCarpetBombWave",	// (the toxin trucks have the fire ball too)
-			 "UpgradeCarpetBombExplosionPuff" };
+		static const char* const SHARED[] = { "UpgradeCarpetBombWave", "UpgradeCarpetBombExplosionPuff" };
 		for (const char* p : SHARED)
 			if (strcmp(system, p) == 0)
-				return { PART_FIRE, true };
+				return { PART_FIRE, true, false };
 		if (strncmp(system, "Demo_", 5) == 0)
 			system += 5;
-		static const char* const OWN[] = { "BombTruckDefaultExplosionArms", "BombTruckDefaultExplosionTrailArms",
-			"BombTruckHEExplosionArms", "BombTruckHEExplosionTrailArms", "BombTruckHEShockwave" };
+		if (strncmp(system, "BombTruck", 9) != 0)
+			return { PART_NONE, false, false };
+		system += 9;
+		if (strncmp(system, "Default", 7) == 0)
+			system += 7;
+		else if (strncmp(system, "HE", 2) == 0)
+			system += 2;
+		else
+			return { PART_NONE, false, false };
+		static const char* const OWN[] = { "ExplosionArms", "ExplosionTrailArms", "Shockwave" };
 		for (const char* p : OWN)
 			if (strcmp(system, p) == 0)
-				return { PART_FIRE, false };
-		return { PART_NONE, false };
+				return { PART_FIRE, false, false };
+		static const char* const RIDES[] = { "Explosion", "Smoke", "ExplosionTrail", "ExplosionTrailSmoke" };
+		for (const char* p : RIDES)
+			if (strcmp(system, p) == 0)
+				return { PART_FIRE, false, true };
+		return { PART_NONE, false, false };
 	}
 }

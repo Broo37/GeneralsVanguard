@@ -6108,6 +6108,8 @@ void InGameUI::postDraw()
 				drawnH += lineH;
 			}
 			gxCaptionPlate( pos.x, pos.y, drawnW, drawnH, m_militarySubtitle->displayStrings[0]->getFont()->height, m_militarySubtitle->color, m_messageFont );
+			if (s_gxCaptionBoxLive)
+				gxGroupsKeepOff( s_gxCaptionBox.x, s_gxCaptionBox.y, s_gxCaptionBox.w, s_gxCaptionBox.h );		// the plate is larger than the words
 		}
 		for(UnsignedInt i = 0; i <= m_militarySubtitle->currentDisplayString; i++)
 		{

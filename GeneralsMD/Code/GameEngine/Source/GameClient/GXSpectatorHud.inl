@@ -7815,15 +7815,14 @@ GameMessageDisposition Translator::translateGameMessage( const GameMessage *msg 
 			(msg->getArgument( 1 )->integer & KEY_STATE_AUTOREPEAT) != 0 ))
 			return DESTROY_MESSAGE;
 	{
-		GameMessageDisposition groups = KEEP_MESSAGE;		// the control groups at the left edge
-		if (groupsMouse( msg, &groups ))
-			return groups;
 		GameMessageDisposition mine = KEEP_MESSAGE;		// the objective list, whatever the look: it draws with the bar hidden too
 		if (objMouse( msg, &mine ))
 			return mine;
 		if (newsMouse( msg, &mine ))
 			return mine;
 		if (stanceMouse( msg, &mine ))
+			return mine;
+		if (groupsMouse( msg, &mine ))		// the control groups, after the objectives and the news they stand under
 			return mine;
 	}
 	if (msg->getType() == GameMessage::MSG_RAW_MOUSE_RIGHT_DOUBLE_CLICK && spectatorInput())

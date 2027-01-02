@@ -17,6 +17,7 @@ struct NewsHit
 };
 static NewsHit s_newsHit[GXNewsFeed::MAX_LOG + 2];
 static Int s_newsHits = 0;
+static Int s_newsFoot = 0;				///< where the feed ends this frame, 0 = nothing drawn: the control groups (GXGroupStrip.inl) stay under it
 
 static Bool newsOn()
 {
@@ -191,11 +192,12 @@ static void newsBanner( const GXNewsFeed::Row &row, Int sw )
 		newsChip( chip, r.x + r.w - pad - tw( chip ) - S( 10.0f ), r.y + (h - S( 22.0f )) / 2, S( 22.0f ), 12, white() );
 	if (row.hasSpot)
 		newsHit( r, FALSE, row.x, row.y );
+	s_newsFoot = max( s_newsFoot, r.y + r.h );		// a long line makes it wide enough to reach the left edge
 }
 
 static void drawNews()
 {
-	s_newsHits = 0;
+	s_newsHits = s_newsFoot = 0;
 	if (!inMatch() || TheDisplay == nullptr || !newsOn())
 		return;
 	const UnsignedInt now = timeGetTime();
@@ -242,6 +244,8 @@ static void drawNews()
 			y += rowH + gap;
 		}
 	}
+	if (s_news.logCount > 0)
+		s_newsFoot = y - gap;
 	if (top >= 0)
 		newsBanner( s_news.rows[top], TheDisplay->getWidth() );
 }

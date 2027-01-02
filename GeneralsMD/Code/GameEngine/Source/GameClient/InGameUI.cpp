@@ -3233,6 +3233,7 @@ static Bool s_gxHudReadoutsCustom = FALSE;	// a readout sits at a mod's own posi
 // faction girl steps up and stands above them (GameClient/GXGirlPlace.h, drawn in GXSpectatorHud.inl).
 #include "GameClient/GXGirlPlace.h"
 #include "GameClient/GXGirlPanel.h"		// her own panel, drawn in GXSpectatorHud.inl
+#include "GameClient/GXGirlAnim.h"		// she moves: two pictures a face
 static GXGirlPlace::Box s_gxWords[2] = { { 0, 0, 0, 0 }, { 0, 0, 0, 0 } };
 static UnsignedInt s_gxWordsMs[2] = { 0, 0 };
 static Bool s_gxWordsSeen[2] = { FALSE, FALSE };

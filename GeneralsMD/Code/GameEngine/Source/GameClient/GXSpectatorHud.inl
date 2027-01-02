@@ -5412,6 +5412,9 @@ static GXGirl::Girl s_girlWho = GXGirl::G_NONE;
 static Bool s_girlWhoLooked = FALSE;
 static Image *s_girlPic[GXGirl::G_COUNT][GXGirl::F_COUNT];
 static Bool s_girlPicLooked[GXGirl::G_COUNT][GXGirl::F_COUNT];
+static Image *s_girlPicB[GXGirl::G_COUNT][GXGirl::F_COUNT];		///< each face's second frame (GameClient/GXGirlAnim.h)
+static Bool s_girlPicBLooked[GXGirl::G_COUNT][GXGirl::F_COUNT];
+static Bool s_girlMotion = FALSE;		///< GXGirl.ini "Motion", read with her other settings
 static UnsignedInt s_girlFrame = 0;
 static Bool s_girlGreeted = FALSE, s_girlWon = FALSE, s_girlLost = FALSE;
 static UnsignedInt s_girlSalt = 0;		///< mixed into the pick of a line, so a match does not open with the same words; the clock's, never the game's dice
@@ -5490,6 +5493,7 @@ static const GXGirl::Settings &girlSettings()
 	s_girlText[0] = 0;
 	s_girlPlace = GXGirlPlace::P_BAR;
 	s_girlPanel = GXGirlPanel::PN_OFF;
+	s_girlMotion = FALSE;
 	AsciiString path = TheGlobalData->getPath_UserData();
 	path.concat( "GXGirl.ini" );
 	FILE *file = fopen( path.str(), "rb" );
@@ -5506,6 +5510,7 @@ static const GXGirl::Settings &girlSettings()
 	s_girlSet = GXGirl::settingsIn( s_girlText );
 	s_girlPlace = GXGirlPlace::placeIn( s_girlText );
 	s_girlPanel = GXGirlPanel::panelIn( s_girlText );
+	s_girlMotion = GXGirlAnim::motionIn( s_girlText );
 	return s_girlSet;
 }
 
@@ -5641,16 +5646,21 @@ static GXGirl::Girl girlWho()
 	return s_girlWho;
 }
 
-/// The picture of one face, looked for once a run; null when the user has none.
-static Image *girlFile( GXGirl::Girl girl, GXGirl::Face face )
+/// The picture of one face, looked for once a run; null when the user has none. `second`: the face's second frame.
+static Image *girlFile( GXGirl::Girl girl, GXGirl::Face face, Bool second = FALSE )
 {
 	if (girl == GXGirl::G_NONE)
 		return nullptr;
-	if (!s_girlPicLooked[girl][face])
+	Bool &looked = second ? s_girlPicBLooked[girl][face] : s_girlPicLooked[girl][face];
+	Image *&kept = second ? s_girlPicB[girl][face] : s_girlPic[girl][face];
+	if (!looked)
 	{
-		s_girlPicLooked[girl][face] = TRUE;
+		looked = TRUE;
 		char name[32];
-		GXGirl::fileName( girl, face, name );
+		if (second)
+			GXGirlAnim::fileNameB( girl, face, name );
+		else
+			GXGirl::fileName( girl, face, name );
 		AsciiString path;
 		path.format( USER_TGA_DIR_PATH, TheGlobalData ? TheGlobalData->getPath_UserData().str() : "" );
 		path.concat( name );
@@ -5663,14 +5673,15 @@ static Image *girlFile( GXGirl::Girl girl, GXGirl::Face face )
 			pic->setTextureWidth( 512 );
 			pic->setTextureHeight( 512 );
 			pic->setImageSize( &size );
-			s_girlPic[girl][face] = pic;
+			kept = pic;
 		}
 	}
-	return s_girlPic[girl][face];
+	return kept;
 }
 
-/// The picture to show for a face: that face, else the nearest one the user has (a set may be half made).
-static Image *girlPicture( GXGirl::Face face )
+/// The face whose picture is shown for a face: that face, else the nearest one the user has (a set may be half
+/// made); F_COUNT when there is none.
+static GXGirl::Face girlFaceHave( GXGirl::Face face )
 {
 	static const GXGirl::Face closest[GXGirl::F_COUNT][GXGirl::F_COUNT] =
 	{
@@ -5683,17 +5694,37 @@ static Image *girlPicture( GXGirl::Face face )
 	};
 	const GXGirl::Girl girl = girlWho();
 	if (face < 0 || face >= GXGirl::F_COUNT)
-		return nullptr;
+		return GXGirl::F_COUNT;
 	for (Int i = 0; i < GXGirl::F_COUNT; ++i)
-		if (Image *pic = girlFile( girl, closest[face][i] ))
-			return pic;
-	return nullptr;
+		if (girlFile( girl, closest[face][i] ) != nullptr)
+			return closest[face][i];
+	return GXGirl::F_COUNT;
+}
+
+/// The picture to show for a face; null when the user has none.
+static Image *girlPicture( GXGirl::Face face )
+{
+	const GXGirl::Face have = girlFaceHave( face );
+	return have == GXGirl::F_COUNT ? nullptr : girlFile( girlWho(), have );
+}
+
+/// The picture to draw now. With "Motion" on, a face is a loop of two pictures (GameClient/GXGirlAnim.h): the second
+/// one when its turn has come and the user has it.
+static Image *girlPictureNow( GXGirl::Face face )
+{
+	const GXGirl::Face have = girlFaceHave( face );
+	if (have == GXGirl::F_COUNT)
+		return nullptr;
+	if (s_girlMotion && GXGirlAnim::frameFor( have, timeGetTime(), s_girlSalt ) == GXGirlAnim::FR_B)
+		if (Image *second = girlFile( girlWho(), have, TRUE ))
+			return second;
+	return girlFile( girlWho(), have );
 }
 
 /// Draws her picture into `r`: her head only, or the whole girl. FALSE when there is no picture.
 static Bool girlDraw( GXGirl::Face face, const Rect &r, Bool head )
 {
-	Image *pic = girlPicture( face );
+	Image *pic = girlPictureNow( face );
 	if (pic == nullptr || TheDisplay == nullptr || r.w <= 0 || r.h <= 0)
 		return FALSE;
 	Region2D uv;
@@ -5719,7 +5750,7 @@ Int gxGirlForTooltip()
 /// For the tooltip card: her explaining head into a square at x, y.
 void gxGirlDrawForTooltip( Int x, Int y, Int size )
 {
-	Image *pic = girlPicture( GXGirl::F_EXPLAIN );
+	Image *pic = girlPictureNow( GXGirl::F_EXPLAIN );
 	if (pic == nullptr || TheDisplay == nullptr || size <= 0)
 		return;
 	Region2D uv;
@@ -6122,7 +6153,7 @@ static UnicodeString girlHeadText( Int moment, Int count, Bool live )
 /// Part of her picture (u0, v0 to u1, v1 of it) into r.
 static Bool girlDrawPart( GXGirl::Face face, const Rect &r, Real u0, Real v0, Real u1, Real v1 )
 {
-	Image *pic = girlPicture( face );
+	Image *pic = girlPictureNow( face );
 	if (pic == nullptr || TheDisplay == nullptr || r.w <= 0 || r.h <= 0)
 		return FALSE;
 	Region2D uv;
@@ -6332,6 +6363,7 @@ static Bool drawGirlPanel( UnsignedInt frame )
 	put( moodText, moodX + dot + S( 5.0f ), r.y + 1 + (titleH - th( 12 )) / 2, moodColor );
 
 	const Int ix = r.x + 1, iy = r.y + 2 + titleH, iw = r.w - 2, ih = r.y + r.h - 1 - iy;
+	const Int jump = s_girlMotion && s_girlPokeLevel != 0 ? GXGirlAnim::jumpFor( now - s_girlPokeMs, S( 4.0f ) ) : 0;
 	if (close)
 	{
 		// her face, a little bigger than the room: the lower edge of the picture is left out. It pops up in 160 ms.
@@ -6346,6 +6378,16 @@ static Bool drawGirlPanel( UnsignedInt frame )
 			side = side * (85 + 15 * (Int)since / 160) / 100;
 		const Int shown = min( side, ih );
 		const Rect head = { ix + (iw - side) / 2, iy + ih - shown, side, shown };
+		if (side > 0 && s_girlMotion)
+		{
+			// she moves inside the window: the part of the picture that is shown goes the other way
+			const GXGirlAnim::Move m = GXGirlAnim::moveFor( face, now, max( 1, S( 1.0f ) ), S( 4.0f ) );
+			const Real du = (u1 - u0) * (Real)m.dx / (Real)side, dv = (v1 - v0) * (Real)( m.lift + m.grow + jump ) / (Real)side;
+			u0 -= du;
+			u1 -= du;
+			v0 += dv;
+			v1 += dv;
+		}
 		if (side > 0)
 			girlDrawPart( face, head, u0, v0, u1, v0 + (v1 - v0) * (Real)shown / (Real)side );
 		const Color ink = girlInk( tone );
@@ -6365,14 +6407,28 @@ static Bool drawGirlPanel( UnsignedInt frame )
 		// her whole body; she breathes: a little taller and back, her feet stay where they are
 		Real u0, v0, u1, v1;
 		GXGirlPanel::bodyBox( u0, v0, u1, v1 );
-		const Int reach = S( 2.0f );
+		const Int reach = s_girlMotion ? S( 4.0f ) : S( 2.0f );
 		const Int bh = ih - S( 4.0f ) - reach, bw = (Int)( (Real)bh * (u1 - u0) / (v1 - v0) );
-		const Int off = GXGirlPanel::breath( now, reach );
-		const Rect body = { ix + S( 4.0f ), iy + S( 2.0f ) + reach + off, bw, bh - off };
+		Rect body = { ix + S( 4.0f ), iy + S( 2.0f ) + reach, bw, bh };
+		if (s_girlMotion)
+		{
+			// every face has its own move; a click makes her jump
+			GXGirlAnim::Move m = GXGirlAnim::moveFor( face, now, max( 1, S( 1.0f ) ), reach );
+			m.lift = min( reach - m.grow, m.lift + jump );
+			body.x += m.dx;
+			body.y -= m.lift + m.grow;
+			body.h += m.grow;
+		}
+		else
+		{
+			const Int off = GXGirlPanel::breath( now, reach );
+			body.y += off;
+			body.h -= off;
+		}
 		girlDrawPart( face, body, u0, v0, u1, v1 );
 
 		// beside her: what she said, the newest on top; what she says now is lit
-		const Int lx = body.x + bw + S( 4.0f ), lw = ix + iw - S( 6.0f ) - lx, bottom = iy + ih - S( 3.0f );
+		const Int lx = ix + S( 4.0f ) + bw + S( 4.0f ), lw = ix + iw - S( 6.0f ) - lx, bottom = iy + ih - S( 3.0f );
 		Int ly = iy + S( 5.0f );
 		const Color oldHead = GameMakeColor( 150, 170, 205, 255 );
 		auto row = [lx, lw, bottom, &ly]( DisplayString *h, DisplayString *l, Color hc, Color lc ) -> Bool {

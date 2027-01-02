@@ -32,6 +32,7 @@
 #include <cstdarg>
 #include "GameClient/GXBattlefieldLooks.h"
 #include "GameClient/RemasterBattleScars.h"
+#include "GameClient/GXRowBuild.h"
 #include "GameClient/GXTextColor.h"
 #include "GameClient/GXSuperweaponAddPolicy.h"
 #include "GameClient/GXSuperweaponTimers.h"
@@ -65,6 +66,7 @@
 #include "Common/Recorder.h"
 #include "Common/SpecialPower.h"
 
+#include "GameClient/GXBuildTabsHooks.h"		// a row of defences placed from a build tab
 #include "GameClient/GXSpectatorHud.h"
 #include "Common/GXSubtitle.h"				// mission subtitles: what a spoken line says
 #include "GameClient/GXSubtitleShow.h"
@@ -2388,6 +2390,7 @@ void InGameUI::evaluateSoloNexus( Drawable *newlyAddedDrawable )
 
 }
 
+#include "GXRowBuild.inl"		// GeneralsX: a row of base defences in one drag
 
 void InGameUI::handleBuildPlacements()
 {
@@ -2400,7 +2403,11 @@ void InGameUI::handleBuildPlacements()
 	{
 		ICoord2D loc;
 		Coord3D world;
-		Real angle = m_placeIcon[ 0 ]->getOrientation();
+		Real angle = gxRowAngleBefore( m_placeIcon[ 0 ]->getOrientation() );
+
+		// GeneralsX: a row of base defences is drawn whole, its first one too
+		if( gxRowShow( m_placeIcon ) )
+			return;
 
 		// update the angle of the icon to match any placement angle and pick the
 		// location the icon will be at (anchored is the start, otherwise it's the mouse)
@@ -2415,7 +2422,7 @@ void InGameUI::handleBuildPlacements()
 			loc = start;
 
 			// only adjust angle if we've actually moved the mouse
-			if( start.x != end.x || start.y != end.y )
+			if( !gxRowArmed() && ( start.x != end.x || start.y != end.y ) )	// GeneralsX: that drag is a row's, it turns nothing
 			{
 				Coord3D worldStart, worldEnd;
 
@@ -2453,8 +2460,10 @@ void InGameUI::handleBuildPlacements()
 		to do is set a simple angle and have it automatically change, ug! */
 		if( TheTacticalView->screenToTerrain( &loc, &world ) )
 		{
+			gxRowStart( &world );
 			m_placeIcon[ 0 ]->setPosition( &world );
 			m_placeIcon[ 0 ]->setOrientation( angle );
+			s_row.turned = FALSE;
 
 			//
 			// check to see if this is a legal location to build something at and tint or "un-tint"
@@ -5265,6 +5274,7 @@ void InGameUI::destroyPlacementIcons()
 
 	}
 	TheTerrainVisual->removeAllBibs();
+	s_row.turned = FALSE;		// GeneralsX: the next building has a facing of its own
 
 }
 
@@ -5415,6 +5425,7 @@ ObjectID InGameUI::getPendingPlaceSourceObjectID()
 //-------------------------------------------------------------------------------------------------
 void InGameUI::setPlacementStart( const ICoord2D *start )
 {
+	gxRowForget();
 
 	// if we have a start point we turn "on" the interface, otherwise we turn it "off"
 	if( start )

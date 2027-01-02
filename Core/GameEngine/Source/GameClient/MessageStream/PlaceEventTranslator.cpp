@@ -61,6 +61,39 @@ static Bool gxShiftHeld()
 	return TheKeyboard != nullptr && TheKeyboard->isShift();
 }
 
+#if RTS_ZEROHOUR
+// GeneralsX: a row of base defences in one drag (GXRowBuild.inl, in InGameUI.cpp)
+void gxRowPress( const Coord3D *at, const Object *builder );																						///< Shift + press: a drag from here is a row
+Bool gxRowStart( Coord3D *at );																																					///< a drag for a row is on: its first spot
+Real gxRowAngleBefore( Real angle );																																		///< without the turn a row gave the picture
+Bool gxRowWheel( Real spin );																																						///< the wheel sets the gap; FALSE = it is the camera's
+Bool gxRowOrders( const Object *builder, std::vector<Coord3D> &spots, Real &angle, LegalBuildCode &why );	///< let go: FALSE = no row
+
+/// The row's orders, one Shift placement for each spot, all to the one builder.
+static void gxSendRow( const ThingTemplate *build, const Object *builder, Bool fromTab, const std::vector<Coord3D> &spots, Real angle )
+{
+	if( fromTab )
+		gxTabOrderTo( builder );
+	for( const Coord3D &spot : spots )
+	{
+		GameMessage *order = TheMessageStream->appendMessage( GameMessage::MSG_DOZER_CONSTRUCT );
+		order->appendIntegerArgument( build->getTemplateID() );
+		order->appendLocationArgument( spot );
+		order->appendRealArgument( angle );
+		order->appendBooleanArgument( TRUE );
+	}
+	if( fromTab )
+	{
+		gxTabOrderBack();
+		DrawableList voice;
+		voice.push_back( builder->getDrawable() );
+		pickAndPlayUnitVoiceResponse( &voice, GameMessage::MSG_DOZER_CONSTRUCT );
+	}
+	else
+		pickAndPlayUnitVoiceResponse( TheInGameUI->getAllSelectedDrawables(), GameMessage::MSG_DOZER_CONSTRUCT );
+}
+#endif
+
 //-------------------------------------------------------------------------------------------------
 PlaceEventTranslator::PlaceEventTranslator() : m_frameOfUpButton(-1)
 {
@@ -135,6 +168,10 @@ GameMessageDisposition PlaceEventTranslator::translateGameMessage(const GameMess
 				// set this location as the placement anchor
 				TheInGameUI->setPlacementStart( &mouse );
 				s_gxShiftPress = gxShiftHeld();	// GeneralsX: SHIFT_PLACE_BUILDINGS
+#if RTS_ZEROHOUR
+				if( s_gxShiftPress && TheGameLogic->isGxProRule( GXProRules::SHIFT_PLACE_BUILDINGS ) )
+					gxRowPress( &world, builderObject );
+#endif
 
 /*
 //
@@ -217,6 +254,11 @@ GameMessageDisposition PlaceEventTranslator::translateGameMessage(const GameMess
 				if( isLineBuild && !TheTacticalView->screenToTerrain( &anchorEnd, &worldEnd ) )
 					break;
 
+#if RTS_ZEROHOUR
+				if( gxRowStart( &worldStart ) )
+					angle = gxRowAngleBefore( angle );
+#endif
+
 				Object *builderObj = TheGameLogic->findObjectByID( TheInGameUI->getPendingPlaceSourceObjectID() );
 
 				// GeneralsX: SHIFT_PLACE_BUILDINGS (Common/GXProRules.h) - with the match's rule on and Shift held (not a wall line), the
@@ -281,6 +323,36 @@ GameMessageDisposition PlaceEventTranslator::translateGameMessage(const GameMess
 				}
 
 				DEBUG_ASSERTCRASH(builderObj != nullptr, ("builderObj is null"));
+
+#if RTS_ZEROHOUR
+				// GeneralsX: a row of base defences
+				std::vector<Coord3D> gxSpots;
+				LegalBuildCode gxWhy;
+				if( gxKeepPlacing && gxRowOrders( builderObj, gxSpots, angle, gxWhy ) )
+				{
+					if( !gxSpots.empty() )
+					{
+						gxSendRow( build, builderObj, gxFromTab, gxSpots, angle );
+						s_gxKept = TRUE;
+					}
+					else
+					{
+						// every one is red: say why, as for a single one
+						if( gxWhy != LBC_OK )
+							TheInGameUI->displayCantBuildMessage( gxWhy );
+						AudioEventRTS gxNo = *builderObj->getTemplate()->getPerUnitSound( "VoiceNoBuild" );
+						gxNo.setObjectID( builderObj->getID() );
+						TheAudio->addAudioEvent( &gxNo );
+						static AudioEventRTS gxNoCanDo( "NoCanDoSound" );
+						TheAudio->addAudioEvent( &gxNoCanDo );
+					}
+					TheInGameUI->setPlacementStart( nullptr );
+					TheInGameUI->clearAttackMoveToMode();
+					disp = DESTROY_MESSAGE;
+					m_frameOfUpButton = TheGameLogic->getFrame();
+					break;
+				}
+#endif
 
 				// check to see if this is a legal location to build something at
 				LegalBuildCode lbc;
@@ -400,6 +472,17 @@ GameMessageDisposition PlaceEventTranslator::translateGameMessage(const GameMess
 			break;
 
 		}
+
+#if RTS_ZEROHOUR
+		//---------------------------------------------------------------------------------------------
+		case GameMessage::MSG_RAW_MOUSE_WHEEL:
+		{
+			// GeneralsX: during a row's drag the wheel sets the gap and does not zoom
+			if( TheInGameUI->isPlacementAnchored() && gxRowWheel( msg->getArgument( 1 )->real ) )
+				disp = DESTROY_MESSAGE;
+			break;
+		}
+#endif
 
 		//---------------------------------------------------------------------------------------------
 		case GameMessage::MSG_RAW_MOUSE_POSITION:

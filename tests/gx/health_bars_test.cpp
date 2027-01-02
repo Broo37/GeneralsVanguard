@@ -30,6 +30,10 @@ int main()
 	CHECK( shows( EVERYONE, true, true, 50.0f, 100.0f ) );
 	CHECK( !shows( EVERYONE, false, true, 100.0f, 100.0f ) );
 
+	CHECK( leastWidth( 1600 ) == 40 && leastHeight( 1600 ) == 6 );
+	CHECK( leastWidth( 1080 ) == 27 && leastHeight( 1080 ) == 4 );
+	CHECK( leastWidth( 600 ) == 20 && leastHeight( 600 ) == 4 );
+
 	if( s_failed == 0 )
 		printf( "health_bars_test: all checks passed\n" );
 	return s_failed == 0 ? 0 : 1;

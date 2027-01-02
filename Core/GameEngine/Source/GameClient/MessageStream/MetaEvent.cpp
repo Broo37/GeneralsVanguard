@@ -125,6 +125,11 @@ static GXChord s_gxRebuildKey = { MK_R, CTRL };
 /// A chord another record holds wins (generateMetaMap).
 static GXChord s_gxQuickSave = { MK_S, CTRL };
 static GXChord s_gxQuickLoad = { MK_L, CTRL };
+/// The army keys (GXArmyKeys.h): idle army, the damaged of the selection, the next stance. Ctrl+A, Ctrl+W and Ctrl+X: retail's
+/// CommandMap binds W and X only without a modifier, A not at all. A chord another record holds wins (generateMetaMap).
+static GXChord s_gxIdleArmyKey = { MK_A, CTRL };
+static GXChord s_gxPickHurtKey = { MK_W, CTRL };
+static GXChord s_gxStanceKey = { MK_X, CTRL };
 /// The idle-worker record's key as generateMetaMap left it (the GENERAL override, a CommandMap binding or the
 /// default). The meta map fires it; onKeyEvent only guards its key-up.
 static GXChord s_gxIdleWorker = { MK_I, SHIFT_CTRL };
@@ -182,6 +187,10 @@ static Bool gxParseChord(const char *text, GXChord *out)
 /// Reads the four chords; `idle` is set and TRUE returned when GXIdleWorkerKey names one.
 static Bool gxLoadGeneralKeys(GXChord *idle)
 {
+	const GXChord idleArmy = { MK_A, CTRL }, pickHurt = { MK_W, CTRL }, stance = { MK_X, CTRL };
+	s_gxIdleArmyKey = idleArmy;
+	s_gxPickHurtKey = pickHurt;
+	s_gxStanceKey = stance;
 	s_gxSelectInfantry.key = MK_I;
 	s_gxSelectInfantry.mods = CTRL;
 	s_gxSelectAllUnits.key = MK_I;
@@ -223,6 +232,9 @@ static Bool gxLoadGeneralKeys(GXChord *idle)
 		{ "GXGuardCloseKey", &s_gxGuardClose, nullptr, FALSE },
 		{ "GXLoadUpKey", &s_gxLoadUp, nullptr, FALSE },
 #if RTS_ZEROHOUR
+		{ "GXIdleArmyKey", &s_gxIdleArmyKey, nullptr, FALSE },
+		{ "GXPickHurtKey", &s_gxPickHurtKey, nullptr, FALSE },
+		{ "GXStanceKey", &s_gxStanceKey, nullptr, FALSE },
 		{ "GXPhotoModeKey", &s_gxPhotoKey, nullptr, FALSE },
 		{ "GXIdleAircraftKey", &s_gxIdleJet, nullptr, FALSE },
 		{ "GXUnitEyesKey", &s_gxEyesKey, nullptr, FALSE },
@@ -768,6 +780,7 @@ static const char *gxArmGuardClose()
 }
 
 #if RTS_ZEROHOUR
+#include "GameClient/GXArmyKeys.h"
 #include "GameClient/GXIdleJets.h"
 #include "GameClient/GXLoadUpKey.h"
 #include "GameClient/GXPhotoMode.h"
@@ -819,6 +832,21 @@ const char *gxQuickLoadKeyText()
 {
 	static char s_text[48];
 	return gxChordText(s_gxQuickLoad, s_text, sizeof(s_text));
+}
+
+/// The army key this chord is, if its switch is on: what it does, else nullptr.
+typedef const char *(*GXArmyKeyDoes)();
+static GXArmyKeyDoes gxArmyKey(Int key, Int mods)
+{
+	if (key == MK_NONE)
+		return nullptr;
+	if (key == s_gxIdleArmyKey.key && mods == s_gxIdleArmyKey.mods && gxIdleArmyOn())
+		return gxIdleArmy;
+	if (key == s_gxPickHurtKey.key && mods == s_gxPickHurtKey.mods && gxPickHurtOn())
+		return gxPickHurt;
+	if (key == s_gxStanceKey.key && mods == s_gxStanceKey.mods && gxNextStanceOn())
+		return gxNextStance;
+	return nullptr;
 }
 
 static Int gxModsOf(Int state){
@@ -886,6 +914,10 @@ Bool GXMetaOwnsChord(Int key, Int modState)
 			|| (s_gxQuickSave.key != MK_NONE && key == s_gxQuickSave.key && modState == s_gxQuickSave.mods && gxQuickSaveOn())
 			|| (s_gxQuickLoad.key != MK_NONE && key == s_gxQuickLoad.key && modState == s_gxQuickLoad.mods && gxQuickSaveOn())))
 		return TRUE;
+#if RTS_ZEROHOUR
+	if (isMessageUsable(COMMANDUSABLE_GAME) && gxArmyKey(key, modState) != nullptr)
+		return TRUE;
+#endif
 	for (const MetaMapRec *map = TheMetaMap->getFirstMetaMapRec(); map; map = map->m_next)
 		if (map->m_key == key && map->m_modState == modState && isMessageUsable(map->m_usableIn))
 			return TRUE;
@@ -1168,6 +1200,31 @@ void MetaEventTranslator::onKeyEvent(const GameMessage *msg, GameMessageDisposit
 		}
 	}
 
+#if RTS_ZEROHOUR
+	// The army keys (GXArmyKeys.h). The key-up that follows is eaten by the block above, which keeps the held bits.
+	if ((systemKeyState & KEY_STATE_DOWN) && isMessageUsable(COMMANDUSABLE_GAME))
+	{
+		const GXArmyKeyDoes does = gxArmyKey(key, newModState);
+		if (does != nullptr)
+		{
+			if (!(systemKeyState & KEY_STATE_AUTOREPEAT))
+			{
+				const char *did = does();
+				if ((UnsignedInt)key < 256u)
+					m_gxChordHeld[key >> 3] |= (UnsignedByte)(1u << (key & 7));
+				if (GXKeyTraceEnabled())
+				{
+					fprintf(stderr, "[GXKEY] army key: key=0x%02x state=0x%x mods=%d -> %s\n", systemKey, systemKeyState, newModState, did);
+					fflush(stderr);
+				}
+			}
+			disp = DESTROY_MESSAGE;
+			m_lastModState = newModState;
+			return;
+		}
+	}
+#endif
+
 	for (const MetaMapRec *map = TheMetaMap->getFirstMetaMapRec(); map; map = map->m_next)
 	{
 		if (!isMessageUsable(map->m_usableIn))
@@ -1443,6 +1500,9 @@ static void gxWriteKeyList(const MetaMapRec *first)
 		{ "GXGuardCloseKey", s_gxGuardClose.key, s_gxGuardClose.mods, "Guard Close for any unit", "Then click the spot: the selected units guard it and never chase out of the area. Works without the button." },
 		{ "GXLoadUpKey", s_gxLoadUp.key, s_gxLoadUp.mods, "Load up", "The selected soldiers get into the nearest transports. Select transports too and they come to the soldiers." },
 #if RTS_ZEROHOUR
+		{ "GXIdleArmyKey", s_gxIdleArmyKey.key, s_gxIdleArmyKey.mods, "Next idle army", "Selects a group of fighting units that stand about without an order and goes there. Again: the next group." },
+		{ "GXPickHurtKey", s_gxPickHurtKey.key, s_gxPickHurtKey.mods, "Only the damaged", "Of the units you selected only the damaged ones stay selected, so you can pull them back." },
+		{ "GXStanceKey", s_gxStanceKey.key, s_gxStanceKey.mods, "Next stance", "The selected units go from free fire to stand ground to hold fire, and round again." },
 		{ "GXPhotoModeKey", s_gxPhotoKey.key, s_gxPhotoKey.mods, "Photo mode", "The interface goes, the battle stands still and the camera flies free. F12 takes the picture, Esc goes back." },
 		{ "GXIdleAircraftKey", s_gxIdleJet.key, s_gxIdleJet.mods, "Next ready aircraft", "Selects a parked jet that is loaded and has nothing to do, or anything that hovers and has no order. Again: the next one." },
 		{ "GXUnitEyesKey", s_gxEyesKey.key, s_gxEyesKey.mods, "A unit's eyes", "See the battle from the selected unit while it goes on. Left click: the next one you selected. Esc goes back." },
@@ -2006,6 +2066,36 @@ void MetaMap::generateMetaMap()
 			fprintf(stderr, "[GXKEYS] GXRebuildKey: that key is already %s's - it keeps it, and the rebuild key is off\n", holder);
 			s_gxRebuildKey.key = MK_NONE;
 			s_gxRebuildKey.mods = NONE;
+		}
+	}
+
+	// GeneralsX: the three army keys give way too: to our other keys, to the game's records and to each other.
+	{
+		const struct { const char *name; GXChord *chord; } army[] =
+			{ { "GXIdleArmyKey", &s_gxIdleArmyKey }, { "GXPickHurtKey", &s_gxPickHurtKey }, { "GXStanceKey", &s_gxStanceKey } };
+		const GXChord *const ours[] = { &s_gxSelectInfantry, &s_gxSelectAllUnits, &s_gxRemastered, &s_gxIdleWorker, &s_gxCameraReset,
+			&s_gxGuardClose, &s_gxLoadUp, &s_gxPhotoKey, &s_gxIdleJet, &s_gxEyesKey, &s_gxStrikeKey, &s_gxRebuildKey, &s_gxQuickSave, &s_gxQuickLoad };
+		for (size_t a = 0; a < ARRAY_SIZE(army); ++a)
+		{
+			GXChord &mine = *army[a].chord;
+			if (mine.key == MK_NONE)
+				continue;
+			const char *holder = nullptr;
+			for (size_t i = 0; holder == nullptr && i < ARRAY_SIZE(ours); ++i)
+				if (ours[i]->key == mine.key && ours[i]->mods == mine.mods)
+					holder = "another GeneralsX key";
+			for (size_t i = 0; holder == nullptr && i < a; ++i)
+				if (army[i].chord->key == mine.key && army[i].chord->mods == mine.mods)
+					holder = army[i].name;
+			for (const MetaMapRec *r = getFirstMetaMapRec(); holder == nullptr && r != nullptr; r = r->m_next)
+				if (r->m_key == mine.key && r->m_modState == mine.mods)
+					holder = GameMessage::getCommandTypeAsString(r->m_meta);
+			if (holder != nullptr)
+			{
+				fprintf(stderr, "[GXKEYS] %s: that key is already %s's - it keeps it, and this key is off\n", army[a].name, holder);
+				mine.key = MK_NONE;
+				mine.mods = NONE;
+			}
 		}
 	}
 

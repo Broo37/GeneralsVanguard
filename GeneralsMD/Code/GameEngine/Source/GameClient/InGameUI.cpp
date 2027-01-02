@@ -132,6 +132,7 @@
 #include "GameNetwork/networkutil.h"
 
 #include "GameClient/GXWorldLabelScale.h"
+#include "GameClient/GXArmyKeys.h"		// three keys: idle army, the damaged, the next stance
 #include "GameClient/GXAttackAlert.h"	// attack alerts: fronts, the jump key's round, the arrow on the screen's edge
 #include "Common/MiscAudio.h"
 #include "GameClient/GXRecorder.h"		// [GXREC] the flight recorder (GX_REC)
@@ -3515,6 +3516,7 @@ void InGameUI::reset()
 	m_inputEnabled = true;
 	gxSubtitleReset();	// GeneralsX: a line said in the match that is ending is not this one's
 	gxStanceChipReset();
+	gxArmyKeysReset();	// GeneralsX: the army keys start anew in the next match
 	gxPhotoReset();		// GeneralsX: photo mode ends with the match
 	gxKeptWrecksReset();
 	gxAutoSaveReset();	// GeneralsX: the minutes count anew in the next match, or from a loaded save
@@ -9746,6 +9748,8 @@ bool RemasterBattleScars_On()
 	return s_on == 1;
 }
 
+// GeneralsX @feature Three keys for the army, same reason. After GXSpectatorHud.inl, whose stance chip it asks.
+#include "GXArmyKeys.inl"
 // GeneralsX @feature Photo mode, same reason.
 #include "GXPhotoMode.inl"
 // GeneralsX @feature Space skips a mission's scene, same reason.

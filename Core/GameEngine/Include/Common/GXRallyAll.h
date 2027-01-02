@@ -7,6 +7,8 @@
 // centres carry it too, so a command centre is kept out by its own kind.
 // It sends one retail MSG_SET_RALLY_POINT per building, as if each was clicked; no new message type and no extra number. This
 // machine remembers which orders belong together (Lots) and tells once, after the last one: one line, one sound.
+// The click may also be on a bunker, tunnel or transport (GXRallyInside.h): then all of them send their units there. A building
+// that is itself the thing clicked (Chaos's bunkers train soldiers) is left out: its units are not to walk back in.
 // A mission or an offline skirmish only; a network match and a replay stay as they were.
 // `RallyAll = 1` in GXHud.ini (on without the line): 0 = off, only the selected building gets the point.
 // The clicks are in CommandXlat.cpp and GUICommandTranslator.cpp, the engine side in GXRallyAll.cpp.
@@ -33,11 +35,12 @@ struct Building
 	bool warFactory = false;
 	bool airfield = false;
 	bool commandCenter = false;
+	bool target = false;			///< the rally point means this very building
 };
 
 inline bool isFactory( const Building &b )
 {
-	return b.own && !b.underConstruction && !b.sold && !b.dead && b.autoRally && b.hasExit && !b.commandCenter
+	return b.own && !b.underConstruction && !b.sold && !b.dead && b.autoRally && b.hasExit && !b.commandCenter && !b.target
 		&& ( b.factory || b.barracks || b.warFactory || b.airfield );
 }
 

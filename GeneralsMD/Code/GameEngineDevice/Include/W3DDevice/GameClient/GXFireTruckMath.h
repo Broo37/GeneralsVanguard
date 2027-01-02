@@ -16,9 +16,12 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// GeneralsX: battlefield looks (FireTrucks). A bomb truck goes off as the fuel air bomb's rolling fire cloud (W3DRemasterFuelAirMath.h),
-// smaller and quicker: which of Chaos's effect lists, and which of their particle systems the cloud takes the place of. The trucks
-// with toxin keep their classic look: their cloud is the poison. Plain sums only, no game headers: tests/gx checks them. Drawing only.
+// GeneralsX: battlefield looks (FireTrucks). A bomb truck, and what else Chaos blows up with a bomb truck's effect lists (oil derricks,
+// refineries, civilian buildings, a Scud Storm ...), goes off as the fuel air bomb's rolling fire cloud (W3DRemasterFuelAirMath.h), smaller
+// and quicker: which lists, and which of their particle systems the cloud takes the place of. Chaos's own truck always carries toxin
+// (...HighExplosiveBio...): its fire goes, its green smoke and the poison stay. With anthrax the blast is blue on purpose, so a player
+// reads the upgrade from it: those lists keep their look. The Demolition general's truck is nuclear (GXNukeCloudMath.h).
+// Plain sums only, no game headers: tests/gx checks them. Drawing only.
 
 #pragma once
 
@@ -33,9 +36,10 @@ namespace GXTruck
 	inline Blast blastOf(const char* fx)
 	{
 		static const struct { const char* fx; Blast is; } LIST[] = {
-			{ "WeaponFX_BombTruckDefaultBombDetonation", { 0.45f, 1.5f } },	// (a few other big bangs of Chaos borrow this list)
+			{ "WeaponFX_BombTruckHighExplosiveBioBombDetonation", { 0.60f, 1.3f } },	// the GLA bomb truck, every one of them
+			{ "WeaponFX_BombTruckDefaultBombDetonation", { 0.45f, 1.5f } },	// artillery platforms, war fortresses, oil derricks ...
 			{ "Demo_WeaponFX_BombTruckDefaultBombDetonation", { 0.45f, 1.5f } },
-			{ "WeaponFX_BombTruckHighExplosiveBombDetonation", { 0.60f, 1.3f } },
+			{ "WeaponFX_BombTruckHighExplosiveBombDetonation", { 0.60f, 1.3f } },	// refineries, civilian buildings
 			{ "Demo_WeaponFX_BombTruckHighExplosiveBombDetonation", { 0.60f, 1.3f } } };
 		if (fx != nullptr)
 			for (const auto& l : LIST)
@@ -47,12 +51,15 @@ namespace GXTruck
 	/// Seconds of the truck's cloud, from the seconds since it went off: it opens and goes off at once
 	inline ZHRFuelAir::Times timesOf(float since, float speed) { return { since * speed, -1.0f, since * speed }; }
 	inline float lifeOf(float speed) { return ZHRFuelAir::BLAST_LIFE / speed; }
+	inline float smooth01(float b) { return ZHRFuelAir::smooth(0.3f, 0.8f, b); }	///< the flare's way out, seconds since the blast
 
 	/// The systems the cloud stands for. Chaos's fire balls, their smoke and the burning trails ride on the particles of carrier systems
 	/// (...ExplosionArms, ...ExplosionTrailArms): those know no place of their own and start far out and seconds later (rides).
-	/// The flat rings and the puff go too. The flare, the dust and the flying dirt stay.
+	/// The flat rings and the puff go too. The flare shines for a moment and fades (a flat picture the ground cuts off straight).
+	/// The dust and the flying dirt stay, and so does the toxin truck's green smoke.
 	/// shared: other explosions use that system too, so it is the truck's only when it starts right with it
-	enum Part { PART_NONE = 0, PART_FIRE };
+	enum Part { PART_NONE = 0, PART_FIRE, PART_FLARE };
+	inline float flareLeft(float b) { return 1.0f - smooth01(b); }
 	struct TruckPart { Part part; bool shared, rides; };
 	const float OWN_WAIT = 0.5f, SHARED_WAIT = 0.25f;	///< seconds: Chaos starts the trails 0.1 s after the bang
 	const float RIDE_WAIT = 9.0f, RIDE_REACH = 170.0f;	///< a trail flies for 250 frames and leaves smoke all the way
@@ -67,19 +74,27 @@ namespace GXTruck
 		if (strncmp(system, "BombTruck", 9) != 0)
 			return { PART_NONE, false, false };
 		system += 9;
+		bool bio = false;
 		if (strncmp(system, "Default", 7) == 0)
 			system += 7;
+		else if (strncmp(system, "HEBio", 5) == 0)
+		{
+			system += 5;
+			bio = true;
+		}
 		else if (strncmp(system, "HE", 2) == 0)
-			system += 2;
+			system += 2;	// (HEAnthrax...: no part below has that name)
 		else
 			return { PART_NONE, false, false };
 		static const char* const OWN[] = { "ExplosionArms", "ExplosionTrailArms", "Shockwave" };
 		for (const char* p : OWN)
 			if (strcmp(system, p) == 0)
 				return { PART_FIRE, false, false };
+		if (strcmp(system, "LenzFlare") == 0)
+			return { PART_FLARE, false, false };
 		static const char* const RIDES[] = { "Explosion", "Smoke", "ExplosionTrail", "ExplosionTrailSmoke" };
 		for (const char* p : RIDES)
-			if (strcmp(system, p) == 0)
+			if (strcmp(system, p) == 0 && !(bio && strcmp(p, "Smoke") == 0))	// (green: it says there is poison)
 				return { PART_FIRE, false, true };
 		return { PART_NONE, false, false };
 	}

@@ -61,6 +61,7 @@
 #include "GameClient/GameClient.h"
 #include "GameClient/VideoPlayer.h"
 #include "GameClient/View.h"
+#include "GameClient/GXBattleSound.h"
 
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/TerrainLogic.h"
@@ -73,6 +74,22 @@
 #include <chrono>
 
 static void logAudioDevice(ALCdevice* device, int askedRate);
+
+// GeneralsX: what the device is opened (and reopened) with. BetterSound asks for OpenAL Soft's output limiter: the fuller mix
+// is turned down smoothly where it would crackle. Without the switch the list is the one it always was.
+static void gxContextAttributes(ALCdevice* device, ALCint rate, ALCint (&list)[5])
+{
+	Int n = 0;
+	list[n++] = ALC_FREQUENCY;
+	list[n++] = rate;
+#ifdef ALC_OUTPUT_LIMITER_SOFT
+	if (gxBetterSound() && alcIsExtensionPresent(device, "ALC_SOFT_output_limiter") == ALC_TRUE) {
+		list[n++] = ALC_OUTPUT_LIMITER_SOFT;
+		list[n++] = ALC_TRUE;
+	}
+#endif
+	list[n] = 0;	// end of list
+}
 
 // Follow the system default output device. alcOpenDevice(NULL) binds the default AT LAUNCH and the backends pin it.
 // ALC_SOFT_system_events reports the change and alcReopenDeviceSOFT moves the open device. The callback runs on a
@@ -643,7 +660,8 @@ void OpenALAudioManager::update()
 		}
 		if (s_reopenPending && now >= s_reopenAt) {
 			const ALCint rate = getAudioSettings()->m_outputRate;
-			const ALCint attributes[] = { ALC_FREQUENCY, rate, 0 /* end-of-list */ };
+			ALCint attributes[5];
+			gxContextAttributes(m_alcDevice, rate, attributes);
 			ALCint connected = ALC_FALSE;
 			if (s_alcReopenDeviceSOFT(m_alcDevice, nullptr, attributes))
 				alcGetIntegerv(m_alcDevice, ALC_CONNECTED, 1, &connected);
@@ -1580,7 +1598,8 @@ void OpenALAudioManager::openDevice(void)
 		return;
 	}
 
-	ALCint attributes[] = { ALC_FREQUENCY, audioSettings->m_outputRate, 0 /* end-of-list */ };
+	ALCint attributes[5];
+	gxContextAttributes(m_alcDevice, audioSettings->m_outputRate, attributes);
 	m_alcContext = alcCreateContext(m_alcDevice, attributes);
 	if (m_alcContext == nullptr) {
 		DEBUG_LOG(("Failed to create ALC context"));
@@ -1991,6 +2010,11 @@ Bool OpenALAudioManager::doesViolateLimit(AudioEventRTS* event) const
 	Int limit = event->getAudioEventInfo()->m_limit;
 	if (limit == 0) {
 		return false;
+	}
+	// GeneralsX: BetterSound lets more of one kind of battle sound play; not voices, and not loops (engines, ambience).
+	if (gxBetterSound() && event->isPositionalAudio() && !(event->getAudioEventInfo()->m_type & ST_VOICE)
+		&& !(event->getAudioEventInfo()->m_control & AC_LOOP)) {
+		limit = GXBattleSoundRule::ofOneKind(limit);
 	}
 
 	Int totalCount = 0;
@@ -2579,9 +2603,10 @@ void OpenALAudioManager::processPlayingList(void)
 					}
 					else
 					{
-						Real x = pos->x;
-						Real y = pos->y;
-						Real z = pos->z;
+						const Real gxNearer = gxSoundNearer(pai && pai->isPermanentSound());	// 1 unless BetterSound
+						Real x = GXBattleSoundRule::heardAt(m_listenerPosition.x, pos->x, gxNearer);
+						Real y = GXBattleSoundRule::heardAt(m_listenerPosition.y, pos->y, gxNearer);
+						Real z = GXBattleSoundRule::heardAt(m_listenerPosition.z, pos->z, gxNearer);
 						alSource3f(playing->m_source, AL_POSITION, x, y, z);
 						// DEBUG_LOG(("Updating 3D sound position for %s to %f, %f, %f\n", playing->m_audioEventRTS->getEventName().str(), x, y, z));
 					}
@@ -3041,7 +3066,7 @@ Real OpenALAudioManager::getEffectiveVolume(AudioEventRTS* event, Bool applyShel
 				delta.x = soundPos->x - m_listenerPosition.x;
 				delta.y = soundPos->y - m_listenerPosition.y;
 				delta.z = soundPos->z - m_listenerPosition.z;
-				const Real objDistance = delta.length();
+				const Real objDistance = delta.length() / gxSoundNearer(info->isPermanentSound());	// GeneralsX: 1 unless BetterSound
 
 				// A zero-width band would divide by zero; upstream cannot hit it because Miles
 				// rejects such an event earlier, and this backend does not, so it is guarded here.
@@ -3159,9 +3184,10 @@ ALuint OpenALAudioManager::playSample3D(AudioEventRTS* event, PlayingAudio* samp
 
 		if (handle) {
 			auto source = sample3D->m_source;
-			Real x = pos->x;
-			Real y = pos->y;
-			Real z = pos->z;
+			const Real gxNearer = gxSoundNearer(event->getAudioEventInfo() && event->getAudioEventInfo()->isPermanentSound());	// 1 unless BetterSound
+			Real x = GXBattleSoundRule::heardAt(m_listenerPosition.x, pos->x, gxNearer);
+			Real y = GXBattleSoundRule::heardAt(m_listenerPosition.y, pos->y, gxNearer);
+			Real z = GXBattleSoundRule::heardAt(m_listenerPosition.z, pos->z, gxNearer);
 			Real pitch = event->getPitchShift() != 0.0f ? event->getPitchShift() : 1.0f;
 			ALint channels = 0;
 			alGetBufferi(handle, AL_CHANNELS, &channels);
@@ -3269,6 +3295,10 @@ void OpenALAudioManager::initSamplePools(void)
 
 	m_num2DSamples = getAudioSettings()->m_sampleCount2D;
 	m_num3DSamples = getAudioSettings()->m_sampleCount3D;
+	if (gxBetterSound()) {
+		m_num3DSamples = GXBattleSoundRule::voices(m_num3DSamples);
+		fprintf(stderr, "[GXAUDIO] better sound: %u battle sounds at once (the mod asks for %d)\n", (unsigned)m_num3DSamples, getAudioSettings()->m_sampleCount3D);
+	}
 
 	// Streams are basically free, so we can just allocate the appropriate number
 	m_numStreams = getAudioSettings()->m_streamCount;

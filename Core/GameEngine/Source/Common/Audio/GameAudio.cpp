@@ -68,7 +68,9 @@
 #include "GameClient/View.h"
 #if RTS_ZEROHOUR
 #include "GameClient/GXPhotoMode.h"
+#include "GameClient/GXBattlefieldLooks.h"
 #endif
+#include "GameClient/GXBattleSound.h"
 
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/TerrainLogic.h"
@@ -384,8 +386,33 @@ void AudioManager::noteOverrideLoad( AudioEventInfo *eventInfo, Bool created )
 }
 
 //-------------------------------------------------------------------------------------------------
+// GeneralsX: better battle sound (GameClient/GXBattleSound.h). Heard only: the simulation never asks.
+static Real s_gxSoundNearer = 1.0f;
+
+bool gxBetterSound()
+{
+#if RTS_ZEROHOUR
+	static Int s_on = -1;
+	if (s_on < 0 && TheGlobalData != nullptr)
+	{
+		s_on = (!TheGlobalData->m_headless && gxLooksSetting("BetterSound", 0) > 0) ? 1 : 0;
+		gxLooksLog("BetterSound: %s", s_on ? "on (fights are heard from high up, more battle sounds at once)" : "off");
+	}
+	return s_on > 0;
+#else
+	return false;
+#endif
+}
+
+float gxSoundNearer( bool endless )
+{
+	return endless ? 1.0f : s_gxSoundNearer;
+}
+
+//-------------------------------------------------------------------------------------------------
 void AudioManager::update()
 {
+	s_gxSoundNearer = 1.0f;
 #if RTS_ZEROHOUR
 	if (gxEyesOn())
 	{
@@ -476,6 +503,9 @@ void AudioManager::update()
 			m_zoomVolume = 1.0f - scalar * maxBoostScalar;
 		}
 	}
+
+	if (gxBetterSound())
+		s_gxSoundNearer = GXBattleSoundRule::nearer( cameraPos.z - cameraPivot.z );
 
 	set3DVolumeAdjustment( m_zoomVolume );
 

@@ -56,17 +56,17 @@ namespace
 		unsigned int id;
 		float nuke;					///< a nuclear missile's size, 0 = a bomb
 		float speed;				///< how fast a nuke lives
-		bool small;
+		bool little;
 		bool moab, ownClock;		///< ownClock: goes off OWN_BLAST after its ignition when nothing told it to
 	};
 	std::vector<Bomb> s_bombs;
 
-	struct Origin { float x, y, frame, lit; unsigned int id; bool nuke; float speed = 1.0f; bool small = false; };	///< id 0 = a smaller nuke that stays classic; where a cloud was: what its systems leave behind stays hidden; lit: the frame its gas caught fire, < 0 = not yet
+	struct Origin { float x, y, frame, lit; unsigned int id; bool nuke; float speed = 1.0f; bool little = false; };	///< id 0 = a smaller nuke that stays classic; where a cloud was: what its systems leave behind stays hidden; lit: the frame its gas caught fire, < 0 = not yet
 	std::vector<Origin> s_origins;
 	struct Owned { UnsignedInt start; unsigned int origin; };	///< origin: 0 = none of ours
 	std::unordered_map<UnsignedInt, Owned> s_owned;	///< by system id; only the systems partOf names
 	std::unordered_map<const ParticleSystemTemplate*, int> s_parts;	///< templates live as long as the game
-	struct Meaning { ZHRFuelAir::Sign sign; float nuke; GXNuke::Small small; };
+	struct Meaning { ZHRFuelAir::Sign sign; float nuke; GXNuke::Small little; };
 	std::unordered_map<UnsignedInt, Meaning> s_signs;	///< by effect list
 
 	int s_mode = -1;
@@ -95,18 +95,18 @@ namespace
 		return s < -0.25f ? -0.25f : (s > 0.25f ? 0.25f : s);
 	}
 
-	size_t count(bool small)
+	size_t count(bool little)
 	{
 		size_t n = 0;
 		for (const Bomb& b : s_bombs)
-			n += b.small == small ? 1 : 0;
+			n += b.little == little ? 1 : 0;
 		return n;
 	}
 
-	Bomb* start(const Coord3D& pos, bool moab, float nuke = 0.0f, float speed = 1.0f, bool small = false)
+	Bomb* start(const Coord3D& pos, bool moab, float nuke = 0.0f, float speed = 1.0f, bool little = false)
 	{
-		const float ground = TheTerrainLogic->getGroundHeight(pos.x, pos.y), reach = small ? 80.0f * nuke : 80.0f;
-		if (count(small) >= (small ? MOST_SMALL : MOST) || pos.z - ground > (nuke > 0.0f ? HIGHEST_NUKE : HIGHEST))
+		const float ground = TheTerrainLogic->getGroundHeight(pos.x, pos.y), reach = little ? 80.0f * nuke : 80.0f;
+		if (count(little) >= (little ? MOST_SMALL : MOST) || pos.z - ground > (nuke > 0.0f ? HIGHEST_NUKE : HIGHEST))
 			return nullptr;
 		Bomb b;
 		b.x = pos.x;
@@ -120,13 +120,13 @@ namespace
 		b.moab = moab;
 		b.nuke = nuke;
 		b.speed = speed;
-		b.small = small;
+		b.little = little;
 		b.ownClock = false;
 		b.id = ++s_total;
 		s_bombs.push_back(b);
-		s_origins.push_back({ pos.x, pos.y, s_now, -1.0f, b.id, nuke > 0.0f, speed, small });
+		s_origins.push_back({ pos.x, pos.y, s_now, -1.0f, b.id, nuke > 0.0f, speed, little });
 		if (s_total <= 12)
-			gxLooksLog("BigBlasts: %u: %s at %.0f,%.0f, frame %.0f", s_total, small ? "small nuke" : nuke > 0.0f ? "nuclear missile" : moab ? "MOAB" : "fuel air bomb", b.x, b.y, s_now);
+			gxLooksLog("BigBlasts: %u: %s at %.0f,%.0f, frame %.0f", s_total, little ? "small nuke" : nuke > 0.0f ? "nuclear missile" : moab ? "MOAB" : "fuel air bomb", b.x, b.y, s_now);
 		return &s_bombs.back();
 	}
 
@@ -158,7 +158,7 @@ namespace
 	void startSmall(const Coord3D& pos, const GXNuke::Small& is)
 	{
 		for (Bomb& b : s_bombs)
-			if (b.small && seconds(s_now - b.blast) < 0.34f && distance2(b.x, b.y, pos.x, pos.y) < SAME_BLAST * SAME_BLAST)
+			if (b.little && seconds(s_now - b.blast) < 0.34f && distance2(b.x, b.y, pos.x, pos.y) < SAME_BLAST * SAME_BLAST)
 			{
 				if (is.size > b.nuke)
 				{
@@ -188,18 +188,18 @@ namespace
 			if (s_mode & NUKES)
 				m.nuke = GXNuke::sizeOf(name.str());
 			if (s_mode & SMALL)
-				m.small = GXNuke::smallOf(name.str());
+				m.little = GXNuke::smallOf(name.str());
 			it = s_signs.emplace(nameKey, m).first;
 		}
 		const ZHRFuelAir::Sign sign = it->second.sign;
 		const float nuke = it->second.nuke;
-		const GXNuke::Small small = it->second.small;
-		if ((sign.step == ZHRFuelAir::STEP_NONE && nuke <= 0.0f && small.size <= 0.0f) || pos == nullptr || TheGameLogic == nullptr || TheTerrainLogic == nullptr)
+		const GXNuke::Small little = it->second.little;
+		if ((sign.step == ZHRFuelAir::STEP_NONE && nuke <= 0.0f && little.size <= 0.0f) || pos == nullptr || TheGameLogic == nullptr || TheTerrainLogic == nullptr)
 			return;
 		checkGame();
-		if (small.size > 0.0f)
+		if (little.size > 0.0f)
 		{
-			startSmall(*pos, small);
+			startSmall(*pos, little);
 			return;
 		}
 		if (nuke > 0.0f)
@@ -243,12 +243,12 @@ namespace
 		if (part > PART_NUKE)
 		{
 			// The last one before it at that spot. (The missile's hit, two seconds earlier, uses some of the same systems: those stay.)
-			const bool small = part > PART_SMALL;
-			const float reach = small ? SAME_SPOT : 50.0f;
-			const float wait = !small ? 1e9f : (part > PART_SHARED ? GXNuke::SHARED_WAIT : GXNuke::SMALL_WAIT);
+			const bool little = part > PART_SMALL;
+			const float reach = little ? SAME_SPOT : 50.0f;
+			const float wait = !little ? 1e9f : (part > PART_SHARED ? GXNuke::SHARED_WAIT : GXNuke::SMALL_WAIT);
 			const Origin* last = nullptr;
 			for (const Origin& o : s_origins)
-				if (o.nuke && o.small == small && (float)born + 1.0f >= o.frame && seconds((float)born - o.frame) < wait
+				if (o.nuke && o.little == little && (float)born + 1.0f >= o.frame && seconds((float)born - o.frame) < wait
 					&& distance2(o.x, o.y, pos.x, pos.y) < reach * reach && (last == nullptr || o.frame >= last->frame))
 					last = &o;
 			return last != nullptr ? last->id : 0;
@@ -282,7 +282,7 @@ bool W3DRemasterBigBlast_On()
 		if (!TheGlobalData->m_headless)
 			s_mode = (gxLooksSetting("BigBlasts", 0) > 0 ? BOMBS : 0) | (gxLooksSetting("BigNukes", 0) > 0 ? NUKES : 0) | (gxLooksSetting("SmallNukes", 0) > 0 ? SMALL : 0);
 		gxLooksLog("BigNukes: %s", (s_mode & NUKES) == 0 ? "off" : "on (a nuclear missile raises a 3D mushroom; Native renderer only)");
-		gxLooksLog("SmallNukes: %s", (s_mode & SMALL) == 0 ? "off" : "on (Nuke Cannon shells and other smaller nukes raise a small 3D mushroom; Native renderer only)");
+		gxLooksLog("SmallNukes: %s", (s_mode & SMALL) == 0 ? "off" : "on (Nuke Cannon shells and other smaller nukes raise a little 3D mushroom; Native renderer only)");
 		gxLooksLog("BigBlasts: %s", (s_mode & BOMBS) == 0 ? "off" : "on (fuel air bombs and MOABs are one 3D cloud; Native renderer only)");
 		if (s_mode != 0)
 			FXList::s_gxBigBlastHook = effectShown;
@@ -365,8 +365,8 @@ float W3DRemasterBigBlast_Shows(ParticleSystem* sys)
 	{
 		const char* name = tmpl->getName().str();
 		const GXNuke::Part big = GXNuke::partOf(name);
-		const GXNuke::SmallPart small = (s_mode & SMALL) ? GXNuke::smallPartOf(name) : GXNuke::SmallPart{ GXNuke::PART_NONE, false };
-		part = s_parts.emplace(tmpl, big != GXNuke::PART_NONE ? PART_NUKE + (int)big : small.part != GXNuke::PART_NONE ? (small.shared ? PART_SHARED : PART_SMALL) + (int)small.part : ZHRFuelAir::partOf(name)).first;
+		const GXNuke::SmallPart little = (s_mode & SMALL) ? GXNuke::smallPartOf(name) : GXNuke::SmallPart{ GXNuke::PART_NONE, false };
+		part = s_parts.emplace(tmpl, big != GXNuke::PART_NONE ? PART_NUKE + (int)big : little.part != GXNuke::PART_NONE ? (little.shared ? PART_SHARED : PART_SMALL) + (int)little.part : ZHRFuelAir::partOf(name)).first;
 	}
 	if (part->second == ZHRFuelAir::PART_NONE)
 		return 1.0f;

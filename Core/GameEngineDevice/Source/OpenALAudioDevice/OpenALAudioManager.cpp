@@ -2480,6 +2480,13 @@ void OpenALAudioManager::processRequestList(void)
 //-------------------------------------------------------------------------------------------------
 void OpenALAudioManager::processPlayingList(void)
 {
+	{	// PROBE: how many battle sounds play now, once a second
+		static UnsignedInt s_next = 0; static size_t s_most = 0;
+		if (m_playing3DSounds.size() > s_most) s_most = m_playing3DSounds.size();
+		const UnsignedInt now = timeGetTime();
+		if (now >= s_next) { s_next = now + 1000;
+			fprintf(stderr, "[GXAUDIO] probe: %u playing, most %u of %u, nearer %.2f, 3D volume %.2f\n", (unsigned)m_playing3DSounds.size(), (unsigned)s_most, (unsigned)m_num3DSamples, gxSoundNearer(), m_sound3DVolume); s_most = 0; }
+	}
 	// There are two types of processing we have to do here. 
 	// 1. Move the item to the stopped list if it has become stopped.
 	// 2. Update the position of the audio if it is positional

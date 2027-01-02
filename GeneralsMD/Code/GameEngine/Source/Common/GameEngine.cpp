@@ -1265,6 +1265,8 @@ void GameEngine::init()
 		// load the initial shell screen
 		TheShell->push( "Menus/MainMenu.wnd" );
 
+		if (const char *xxMap = getenv("XX_MAP"))		// PROBE: hidden_run.ps1 -Map
+			TheWritableGlobalData->m_initialFile = xxMap;
 		// This allows us to run a map from the command line
 		if (TheGlobalData->m_initialFile.isEmpty() == FALSE)
 		{

@@ -63,6 +63,7 @@
 #include "Common/GXRallyInside.h"	// GeneralsX: a rally point on a bunker, tunnel or transport
 #include "Common/GXProRules.h"		// GeneralsX: SHIFT_PLACE_BUILDINGS, onDozerConstruct
 #include "Common/GXRepeatBuild.h"	// GeneralsX: repeat production, onQueueUnitCreate
+#include "Common/GXRallyRemove.h"	// GeneralsX: a rally point can be taken away, onSetRallyPoint
 #include "GameLogic/GXFogOrder.h"	// GeneralsX: orders into the fog
 #include "GameLogic/GXOrderQueueList.h"	// GeneralsX: orders one after another
 #include "GameLogic/GXPlaySoldier.h"	// GeneralsX: play a soldier
@@ -1229,6 +1230,29 @@ bool GameLogic::onSetRallyPoint(MAYBE_UNUSED GameMessage *msg)
 			obj->getTemplate()->getName().str(),
 			obj->getControllingPlayer()->getPlayerDisplayName().str()) );
 		return false;
+	}
+#endif
+
+#if RTS_ZEROHOUR
+	// GeneralsX: the order with a third number takes the rally point away (Common/GXRallyRemove.h). Only the building's own
+	// player may, whatever the build checks above.
+	if( msg->getArgumentCount() >= 3
+		&& GXRallyRemove::orderRemoves( msg->getArgumentCount(), msg->getArgument( 2 )->integer, TheNetwork != nullptr ) )
+	{
+		ExitInterface *exitInterface = obj->getObjectExitInterface();
+		if( exitInterface == nullptr || obj->getControllingPlayer() != getMessagePlayer( msg ) || exitInterface->getRallyPoint() == nullptr )
+			return false;
+		exitInterface->gxClearRallyPoint();
+		if( obj->isLocallyControlled() )
+		{
+			UnicodeString info;
+			info.format( L"Rally point removed: %ls", obj->getTemplate()->getDisplayName().str() );
+			TheInGameUI->messageNoFormat( info );
+			Drawable *draw = obj->getDrawable();
+			if( draw && draw->isSelected() )
+				TheControlBar->markUIDirty();		// the flag goes on this frame
+		}
+		return true;
 	}
 #endif
 

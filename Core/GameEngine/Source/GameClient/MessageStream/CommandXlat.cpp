@@ -105,6 +105,9 @@
 // GeneralsX: isSystemMessage() tells a kick's surrender from a player's by the
 // ticket the order carries; GX_KICK_BYTES_MAX sizes the buffer it unpacks into.
 #include "Common/GXKickTicket.h"
+#include "Common/GXRallyRemove.h"	// GeneralsX: a rally point can be taken away
+#include "GameClient/GXBattlefieldLooks.h"	// gxLooksSetting
+#include "GameLogic/Module/UpdateModule.h"	// ExitInterface
 #include "GameClient/GXKick.h"
 #include "GameClient/GXPickProbe.h"
 #if RTS_ZEROHOUR
@@ -1900,6 +1903,24 @@ static Bool gxOrderInFog( Bool teamExists, const ICoord2D *pixel, const Coord3D 
 	* command would be if clicked
 	* NOTE: draw can be null, in which case we give a hint for the location */
 // ------------------------------------------------------------------------------------------------
+#if RTS_ZEROHOUR
+/// GeneralsX: does this rally point order take the building's rally point away (Common/GXRallyRemove.h)?
+static Bool gxRallyRemoveClick( Object *obj, const Coord3D *pos )
+{
+	static Int s_on = -1;		// GXHud.ini RallyRemove, read once: Field Desk writes it while the game is closed
+	if( s_on < 0 )
+	{
+		s_on = gxLooksSetting( "RallyRemove", 1 ) != 0 ? 1 : 0;
+		fprintf( stderr, "[GXRALLY] rally point removal %d\n", s_on );
+	}
+	ExitInterface *exitInterface = obj != nullptr ? obj->getObjectExitInterface() : nullptr;
+	const Coord3D *rally = exitInterface != nullptr ? exitInterface->getRallyPoint() : nullptr;
+	if( rally == nullptr || pos == nullptr )
+		return FALSE;
+	return GXRallyRemove::clickRemoves( s_on == 1, TheNetwork != nullptr, obj->isLocallyControlled(), rally->x - pos->x, rally->y - pos->y );
+}
+#endif
+
 GameMessage::Type CommandTranslator::evaluateContextCommand( Drawable *draw,
 																														 const Coord3D *pos,
 																														 CommandEvaluateType type )
@@ -2764,6 +2785,11 @@ GameMessage::Type CommandTranslator::evaluateContextCommand( Drawable *draw,
 						GameMessage *newMsg = TheMessageStream->appendMessage(msgType);
 						newMsg->appendObjectIDArgument(draw->getObject()->getID());
 						newMsg->appendLocationArgument(*pos);
+#if RTS_ZEROHOUR
+						// GeneralsX: a click on the building's own flag takes the rally point away (Common/GXRallyRemove.h)
+						if( gxRallyRemoveClick( draw->getObject(), pos ) )
+							newMsg->appendIntegerArgument( GXRallyRemove::REMOVE );
+#endif
 					}
 				}
 			} else if (type == DO_HINT) {

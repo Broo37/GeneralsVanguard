@@ -54,6 +54,7 @@ static void plainGame()		// without a list: the plain game's names, and only tho
 	for( const char *fx : { "FX_ChappoNuke", "FX_MegaChappoNuke", "FX_NukeGLA", "FX_BaikonurNuke", "WeaponFX_NukeCannon", "My_Shell", "" } )
 		CHECK( sizeOf( fx ) == 0.0f );
 	CHECK( sizeOf( "FX_Nuke" ) == SIZE && smallOf( "FX_Nuke" ).size == 0.0f && sizeOf( nullptr ) == 0.0f );
+	CHECK( sizeOf( "SupW_FX_Nuke" ) == SIZE && smallOf( "SupW_FX_Nuke" ).size == 0.0f && sizeOf( "My_Nuke" ) == 0.0f );	// the other plain missile
 	for( const auto &m : MISSILE )
 		CHECK( GXNuke::partOf( m.system ) == m.big && smallPartOf( m.system ).part == m.little && !smallPartOf( m.system ).shared );
 	for( const char *system : { "", "Nuke", "NukeCannonMushroomStem", "NukeGLARing", "NukeFlareX", "ExplosionNeutron" } )

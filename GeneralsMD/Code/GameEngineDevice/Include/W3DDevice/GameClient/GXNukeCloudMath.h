@@ -76,7 +76,7 @@ namespace GXNuke
 			e->numbers(&size, 1);
 			return size;
 		}
-		if (fx == nullptr || strcmp(fx, "FX_Nuke") != 0 || (e != nullptr && e->has("None")) || smallOf(fx).size > 0.0f)
+		if (fx == nullptr || (strcmp(fx, "FX_Nuke") != 0 && strcmp(fx, "SupW_FX_Nuke") != 0) || (e != nullptr && e->has("None")) || smallOf(fx).size > 0.0f)
 			return 0.0f;
 		return SIZE;
 	}

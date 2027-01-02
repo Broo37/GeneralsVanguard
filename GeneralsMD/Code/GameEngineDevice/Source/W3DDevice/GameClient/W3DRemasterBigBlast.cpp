@@ -71,7 +71,7 @@ namespace
 
 	struct Origin { float x, y, frame, lit; unsigned int id; bool nuke; float speed = 1.0f; bool little = false; bool bare = false; bool truck = false; };	///< bare: no room for its cloud in this frame; id 0 = a smaller nuke that stays classic; where a cloud was: what its systems leave behind stays hidden; lit: the frame its gas caught fire, < 0 = not yet
 	std::vector<Origin> s_origins;
-	struct Owned { UnsignedInt start; unsigned int origin; };	///< origin: 0 = none of ours
+	struct Owned { UnsignedInt start; unsigned int origin; int part; };	///< origin: 0 = none of ours; part: the role it plays there
 	std::unordered_map<UnsignedInt, Owned> s_owned;	///< by system id; only the systems partOf names
 	std::unordered_map<const ParticleSystemTemplate*, int> s_parts;	///< templates live as long as the game
 	struct Meaning { ZHRFuelAir::Sign sign; float nuke; GXNuke::Small little; GXTruck::Blast truck; };
@@ -470,7 +470,19 @@ float W3DRemasterBigBlast_Shows(ParticleSystem* sys)
 			pos = *first->getPosition();
 		else if (rides)
 			return 1.0f;	// (nothing of it to see yet: ask again when it has a particle)
-		Owned o = { born, originAt(pos, part->second, born) };
+		Owned o = { born, originAt(pos, part->second, born), part->second };
+		if (o.origin == 0 && (s_mode & SMALL) && part->second > PART_NUKE && part->second < PART_SMALL)
+		{
+			// a smaller nuke may start the missile's own systems: with no missile at that spot it is the smaller one's part
+			const GXNuke::SmallPart little = GXNuke::smallPartOf(tmpl->getName().str());
+			if (little.part != GXNuke::PART_NONE)
+			{
+				o.part = (little.shared ? PART_SHARED : PART_SMALL) + (int)little.part;
+				o.origin = originAt(pos, o.part, born);
+				if (o.origin == 0)
+					o.part = part->second;
+			}
+		}
 		if (o.origin == 0 && part->second > PART_SMALL && ZHRFuelAir::partOf(tmpl->getName().str()) == ZHRFuelAir::PART_OPENING)
 			o.origin = originAt(pos, ZHRFuelAir::PART_OPENING, born);	// (a fuel air bomb opens with a Nuke Cannon's blast wave)
 		if (o.origin == 0 && (s_mode & TRUCKS) && part->second > PART_SMALL && part->second < PART_TRUCK)	// (a smaller nuke's list has the truck's puff too)
@@ -481,24 +493,25 @@ float W3DRemasterBigBlast_Shows(ParticleSystem* sys)
 		}
 		own = s_owned.insert_or_assign(id, o).first;
 	}
+	const int role = own->second.part;
 	if (own->second.origin == 0 || !s_drawn)
 		return 1.0f;
 	for (const Origin& o : s_origins)
 		if (o.id == own->second.origin && o.bare)
 			return 1.0f;
-	if (part->second == ZHRFuelAir::PART_GAS)
+	if (role == ZHRFuelAir::PART_GAS)
 		for (const Origin& o : s_origins)
 			if (o.id == own->second.origin)
 				return ZHRFuelAir::gasLeft(o.lit < 0.0f ? -1.0f : seconds(s_now - o.lit));
-	if (part->second >= PART_TRUCK && part->second % 100 == (int)GXTruck::PART_FLARE)
+	if (role >= PART_TRUCK && role % 100 == (int)GXTruck::PART_FLARE)
 	{
 		for (const Origin& o : s_origins)
 			if (o.id == own->second.origin)
 				return GXTruck::flareLeft(seconds(s_now - o.frame));
 		return 0.0f;
 	}
-	const bool nukes = part->second > PART_NUKE && part->second < PART_TRUCK, flash = nukes && part->second % 100 == (int)GXNuke::PART_FLASH;
-	if (flash || (nukes && part->second % 100 == (int)GXNuke::PART_HAZE))	// (the haze outlives the smoke)
+	const bool nukes = role > PART_NUKE && role < PART_TRUCK, flash = nukes && role % 100 == (int)GXNuke::PART_FLASH;
+	if (flash || (nukes && role % 100 == (int)GXNuke::PART_HAZE))	// (the haze outlives the smoke)
 	{
 		for (const Origin& o : s_origins)
 			if (o.id == own->second.origin)

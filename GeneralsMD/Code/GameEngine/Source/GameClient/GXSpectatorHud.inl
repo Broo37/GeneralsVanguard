@@ -6654,15 +6654,19 @@ static void drawGirlCards()
 			const Int bpad = S( 10.0f );
 			Rect bubble;
 			Int lineW = tw( line ), lineH = th( 13 );
+			Bool wrapped = FALSE;
 			if (line != nullptr)
 			{
 				// in a corner her words wrap to the corner's width and the bubble sits over her head
 				const Int wrap = corner.fits ? max( S( 120.0f ), corner.right - corner.left - 2 * bpad ) : 0;
-				line->setWordWrap( corner.fits && lineW > wrap ? wrap : 0 );
+				wrapped = corner.fits && lineW > wrap;
+				line->setWordWrap( wrapped ? wrap : 0 );
 				line->getSize( &lineW, &lineH );
 				lineH = max( lineH, th( 13 ) );
 			}
 			bubble.w = max( tw( head ), lineW ) + 2 * bpad;
+			if (wrapped)
+				bubble.w = max( bubble.w, corner.right - corner.left );		// words on two lines fill the corner, edge to edge
 			bubble.h = th( 16 ) + lineH + S( 3.0f ) + 2 * bpad;
 			if (corner.fits)
 			{

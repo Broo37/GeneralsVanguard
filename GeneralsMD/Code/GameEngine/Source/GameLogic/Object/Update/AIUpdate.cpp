@@ -54,6 +54,9 @@
 
 #include "GameLogic/AI.h"
 #include "Common/GXAllFire.h"
+#include "Common/GXRallyInside.h"	// GeneralsX: a rally point on a bunker, tunnel or transport
+#include "GameClient/GXBattlefieldLooks.h"	// gxLooksSetting
+#include "GameNetwork/NetworkInterface.h"	// TheNetwork
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/GXPatrolRule.h"	// GeneralsX: patrol routes
 #include "GameLogic/GXPlaySoldier.h"	// GeneralsX: play a soldier
@@ -1342,8 +1345,86 @@ Bool AIUpdateInterface::gxQueueEnter( Object *container, CommandSourceType cmdSo
 	return TRUE;
 }
 
+// GeneralsX: RallyInside (Common/GXRallyInside.h). Simulation state only, apart from the switch: never in a network match.
+Bool gxRallyInsideOn()
+{
+	static const Bool s_on = gxLooksSetting( "RallyInside", 1 ) != 0;
+	return s_on && TheNetwork == nullptr;
+}
+
+Bool gxIsRallyContainer( const Object *container, const Player *owner )
+{
+	if( owner == nullptr || !AIUpdateInterface::gxIsEnterQueueTarget( container ) || container->isEffectivelyDead()
+		|| container->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) || container->testStatus( OBJECT_STATUS_SOLD )
+		|| container->isKindOf( KINDOF_IGNORED_IN_GUI ) || container->isKindOf( KINDOF_MOB_NEXUS ) || container->isKindOf( KINDOF_PARACHUTE )
+		|| container->isAirborneTarget() )
+		return FALSE;
+	const ContainModuleInterface *contain = container->getContain();
+	// A Barracks or a repair pad holds only who needs healing; an Overlord without its bunker has no room at all.
+	return !contain->isHealContain() && contain->getContainMax() != 0 && owner->getRelationship( container->getTeam() ) != ENEMIES;
+}
+
+Object *gxRallyContainerAt( const Coord3D *pos, const Player *owner )
+{
+	if( pos == nullptr || owner == nullptr || !gxRallyInsideOn() )
+		return nullptr;
+	PartitionFilterAlive alive;
+	PartitionFilter *filters[] = { &alive, nullptr };
+	ObjectIterator *found = ThePartitionManager->iterateObjectsInRange( pos, GXRallyInside::ON_BUILDING, FROM_CENTER_2D, filters );
+	MemoryPoolObjectHolder hold( found );
+	for( Object *obj = found->first(); obj != nullptr; obj = found->next() )
+	{
+		const Coord3D *at = obj->getPosition();
+		if( GXRallyInside::means( obj->isKindOf( KINDOF_STRUCTURE ), at->x - pos->x, at->y - pos->y ) && gxIsRallyContainer( obj, owner ) )
+			return obj;
+	}
+	return nullptr;
+}
+
+const Coord3D *gxRallyFlagSpot( const Coord3D *pos, const Player *owner )
+{
+	const Object *container = gxRallyContainerAt( pos, owner );
+	if( container == nullptr )
+		return pos;
+	static Coord3D s_roof;
+	s_roof = *container->getPosition();
+	s_roof.z += container->getGeometryInfo().getMaxHeightAbovePosition();
+	return &s_roof;
+}
+
+/// What the unit that just ended its walk out of a factory shall get into, or nullptr.
+static const Object *gxRallyTargetOf( const Object *unit )
+{
+	if( !gxRallyInsideOn() )
+		return nullptr;
+	Object *factory = TheGameLogic->findObjectByID( unit->getProducerID() );
+	const Player *owner = unit->getControllingPlayer();
+	// A Supply Center's trucks and workers go and gather, wherever its flag stands.
+	if( factory == nullptr || owner == nullptr || owner->getPlayerType() != PLAYER_HUMAN || factory->getControllingPlayer() != owner
+		|| factory->isKindOf( KINDOF_FS_SUPPLY_CENTER ) )
+		return nullptr;
+	ExitInterface *door = factory->getObjectExitInterface();
+	const Object *container = door != nullptr ? gxRallyContainerAt( door->getRallyPoint(), owner ) : nullptr;
+	if( container == nullptr )
+		return nullptr;
+	const Coord3D *at = container->getPosition(), *me = unit->getPosition();
+	return GXRallyInside::arrived( container->getGeometryInfo().getBoundingCircleRadius(), at->x - me->x, at->y - me->y ) ? container : nullptr;
+}
+
 void AIUpdateInterface::friend_gxEnterQueueCarrierExit( const StateMachine *machine, StateID id, StateExitType status )
 {
+	// GeneralsX: RallyInside (Common/GXRallyInside.h). The walk out of the factory ended: a rally point on a bunker, tunnel or
+	// transport means get in, and that is an enter chain of one. EXIT_RESET = the player gave it another order on the way.
+	if( machine == m_stateMachine && id == AI_FOLLOW_EXITPRODUCTION_PATH && status != EXIT_RESET && m_gxEnterQueueCount == 0 )
+	{
+		const Object *container = gxRallyTargetOf( getObject() );
+		if( container != nullptr )
+		{
+			m_gxEnterQueue[ m_gxEnterQueueCount++ ] = container->getID();
+			m_gxEnterQueuePending = TRUE;
+		}
+		return;
+	}
 	// Only the MAIN machine's AI_ENTER / AI_FOLLOW_PATH carry the queue: guard machines reuse AIEnterState, jets subclass
 	// AIFollowPathState, and the exit-production path shares its class under another id.
 	if( machine != m_stateMachine || ( id != AI_ENTER && id != AI_FOLLOW_PATH ) )

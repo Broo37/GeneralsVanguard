@@ -60,6 +60,7 @@
 #include "Common/GXCheatPalette.h"	// GeneralsX: the Debug menu's Powers tab and Spawned list
 #if RTS_ZEROHOUR
 #include "GameLogic/GXCheatPower.h"	// GeneralsX: MSG_GX_CHEAT_FIRE_POWER
+#include "Common/GXRallyInside.h"	// GeneralsX: a rally point on a bunker, tunnel or transport
 #include "Common/GXProRules.h"		// GeneralsX: SHIFT_PLACE_BUILDINGS, onDozerConstruct
 #include "GameLogic/GXFogOrder.h"	// GeneralsX: orders into the fog
 #include "GameLogic/GXPlaySoldier.h"	// GeneralsX: play a soldier
@@ -170,7 +171,21 @@ static void doSetRallyPoint( Object *obj, const Coord3D& pos )
 	NameKeyType key = NAMEKEY( "BasicHumanLocomotor" );
 	LocomotorSet locomotorSet;
 	locomotorSet.addLocomotor( TheLocomotorStore->findLocomotorTemplate( key ) );
-	if( TheAI->pathfinder()->clientSafeQuickDoesPathExist( locomotorSet, obj->getPosition(), &pos ) == FALSE )
+	Bool gxWayThere = TheAI->pathfinder()->clientSafeQuickDoesPathExist( locomotorSet, obj->getPosition(), &pos );
+#if RTS_ZEROHOUR
+	// GeneralsX: RallyInside (Common/GXRallyInside.h). Nobody can walk to the middle of a bunker: ask for a spot beside it.
+	const Object *gxInto = gxRallyContainerAt( &pos, obj->getControllingPlayer() );
+	for( Int i = 0; i < 8 && gxInto != nullptr && !gxWayThere; ++i )
+	{
+		const Real away = gxInto->getGeometryInfo().getBoundingCircleRadius() + 2.0f * PATHFIND_CELL_SIZE_F;
+		Coord3D beside = pos;
+		beside.x += away * Cos( i * PI / 4.0f );
+		beside.y += away * Sin( i * PI / 4.0f );
+		beside.z = TheTerrainLogic->getGroundHeight( beside.x, beside.y );
+		gxWayThere = TheAI->pathfinder()->clientSafeQuickDoesPathExist( locomotorSet, obj->getPosition(), &beside );
+	}
+#endif
+	if( gxWayThere == FALSE )
 	{
 
 		// user feedback
@@ -203,6 +218,14 @@ static void doSetRallyPoint( Object *obj, const Coord3D& pos )
 		// GeneralsX: The display name can be map text (a map.ini DisplayName); message() would
 		// run the finished line through printf a second time.
 		TheInGameUI->messageNoFormat( info );
+#if RTS_ZEROHOUR
+		if( gxInto != nullptr )
+		{
+			const UnicodeString &name = gxInto->getTemplate()->getDisplayName();
+			info.format( L"New units that fit get in: %ls", name.isEmpty() ? L"this one" : name.str() );
+			TheInGameUI->messageNoFormat( info );
+		}
+#endif
 
 		// play a sound for setting the rally point
 		static AudioEventRTS rallyPointSet("RallyPointSet");

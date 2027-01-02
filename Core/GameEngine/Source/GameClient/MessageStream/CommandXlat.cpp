@@ -109,6 +109,7 @@
 #if RTS_ZEROHOUR
 #include "GameClient/GXPhotoMode.h"	// GeneralsX: photo mode takes its own pictures
 #endif
+#include "Common/GXRallyInside.h"	// GeneralsX: a rally point on a bunker, tunnel or transport
 #include "GameClient/GXAimCircle.h"
 #include "GameClient/GXAttackAlert.h"
 #include "GameClient/GXRecorder.h"
@@ -2708,6 +2709,34 @@ GameMessage::Type CommandTranslator::evaluateContextCommand( Drawable *draw,
 		}
 #endif
 		// ********************************************************************************************
+#if RTS_ZEROHOUR
+		// GeneralsX: RallyInside (Common/GXRallyInside.h): a factory is selected and the order click is on a bunker, a garrison, a
+		// tunnel or a parked transport. Alternate mouse only: with the classic one this click selects the thing.
+		else if( draw && TheGlobalData->m_useAlternateMouse && gxRallyInsideOn() && !draw->isSelected()
+						&& gxIsRallyContainer( obj, ThePlayerList->getLocalPlayer() )
+						&& TheInGameUI->canSelectedObjectsDoAction( InGameUI::ACTIONTYPE_SET_RALLY_POINT, nullptr, InGameUI::SELECTION_ALL, FALSE ) )
+		{
+			msgType = GameMessage::MSG_SET_RALLY_POINT;
+			if( type == DO_COMMAND )
+			{
+				const DrawableList *factories = TheInGameUI->getAllSelectedDrawables();
+				for( DrawableListCIt it = factories->begin(); it != factories->end(); ++it )
+				{
+					if( *it == nullptr || (*it)->getObject() == nullptr )
+						continue;
+					GameMessage *order = TheMessageStream->appendMessage( msgType );
+					order->appendObjectIDArgument( (*it)->getObject()->getID() );
+					order->appendLocationArgument( *obj->getPosition() );
+				}
+			}
+			else if( type == DO_HINT )
+			{
+				msgType = GameMessage::MSG_ENTER_HINT;		// the "get in" cursor
+				hintMessage = TheMessageStream->appendMessage( msgType );
+				hintMessage->appendObjectIDArgument( obj->getID() );
+			}
+		}
+#endif
 		else if ( !draw && TheInGameUI->canSelectedObjectsDoAction( InGameUI::ACTIONTYPE_SET_RALLY_POINT, nullptr, InGameUI::SELECTION_ALL, FALSE ))
 		{
 			msgType = GameMessage::MSG_SET_RALLY_POINT;

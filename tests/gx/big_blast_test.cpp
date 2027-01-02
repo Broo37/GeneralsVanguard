@@ -138,7 +138,8 @@ int main()
 		CHECK( smallPartOf( "NeutronFlare" ).shared && smallPartOf( "NeutronDustRingDust" ).part == GXNuke::PART_CLOUD );
 		for( const char *stays : { "", "Nuke", "NukeRadiationInitial", "NukeCannonMuzzleFlash", "SeismicShockwave", "NewNukeMushroomStem", "NukeDustShockwave" } )
 			CHECK( smallPartOf( stays ).part == GXNuke::PART_NONE );
-		for( const float size : { 0.30f, 0.42f, 0.55f, 0.80f } )
+		CHECK( smallPartOf( "RadiationFieldMedium" ).part == GXNuke::PART_HAZE && smallPartOf( "RadiationFieldSmall" ).part == GXNuke::PART_HAZE && GXNuke::smallHazeLeft( 0.0f ) > 0.1f && GXNuke::smallHazeLeft( 14.0f ) > 0.99f );
+		for( const float size : { 0.32f, 0.46f, 0.56f, 0.66f, 0.80f } )
 			for( float s = 0.0f; s < GXNuke::LIFE; s += 0.05f )
 			{
 				TestCloud c;

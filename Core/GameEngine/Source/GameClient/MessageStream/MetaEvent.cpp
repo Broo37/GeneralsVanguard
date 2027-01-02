@@ -121,6 +121,10 @@ static GXChord s_gxStrikeKey = { MK_K, NONE };
 /// Rebuild what I lost (GXRebuildLost.h). Ctrl+R: retail's CommandMap binds nothing to R. A chord another record holds wins
 /// (generateMetaMap).
 static GXChord s_gxRebuildKey = { MK_R, CTRL };
+/// The selected soldiers take the buildings near them, the hurt units go to be fixed (GXSendNearestKeys.h). Ctrl+D and Ctrl+T:
+/// retail's CommandMap binds nothing to D, and T only with all three. A chord another record holds wins (generateMetaMap).
+static GXChord s_gxFillKey = { MK_D, CTRL };
+static GXChord s_gxFixKey = { MK_T, CTRL };
 /// The idle-worker record's key as generateMetaMap left it (the GENERAL override, a CommandMap binding or the
 /// default). The meta map fires it; onKeyEvent only guards its key-up.
 static GXChord s_gxIdleWorker = { MK_I, SHIFT_CTRL };
@@ -202,6 +206,10 @@ static Bool gxLoadGeneralKeys(GXChord *idle)
 	s_gxStrikeKey.mods = NONE;
 	s_gxRebuildKey.key = MK_R;
 	s_gxRebuildKey.mods = CTRL;
+	s_gxFillKey.key = MK_D;
+	s_gxFillKey.mods = CTRL;
+	s_gxFixKey.key = MK_T;
+	s_gxFixKey.mods = CTRL;
 	UserPreferences prefs;
 	if (!prefs.load("CommandButtonHotKeys.ini"))
 		return FALSE;
@@ -220,6 +228,8 @@ static Bool gxLoadGeneralKeys(GXChord *idle)
 		{ "GXUnitEyesKey", &s_gxEyesKey, nullptr, FALSE },
 		{ "GXStrikePlanKey", &s_gxStrikeKey, nullptr, TRUE },
 		{ "GXRebuildKey", &s_gxRebuildKey, nullptr, FALSE },
+		{ "GXFillBuildingsKey", &s_gxFillKey, nullptr, FALSE },
+		{ "GXFixHurtUnitsKey", &s_gxFixKey, nullptr, FALSE },
 #endif
 #if GX_REMASTERED_UI	// the launcher offers the row only to an engine whose binary names it
 		{ "GXRemasteredKey", &s_gxRemastered, nullptr, FALSE },
@@ -762,6 +772,7 @@ static const char *gxArmGuardClose()
 #include "GameClient/GXLoadUpKey.h"
 #include "GameClient/GXPhotoMode.h"
 #include "GameClient/GXRebuildLost.h"
+#include "GameClient/GXSendNearestKeys.h"
 #include "GameClient/GXStrikeKey.h"
 
 /// "Ctrl+R", for the line that names the key; empty = no key.
@@ -1071,6 +1082,10 @@ void MetaEventTranslator::onKeyEvent(const GameMessage *msg, GameMessageDisposit
 			&& usable && isDown && gxStrikeKeyWorks();
 		const Bool rebuild = s_gxRebuildKey.key != MK_NONE && key == s_gxRebuildKey.key && newModState == s_gxRebuildKey.mods
 			&& usable && isDown;
+		const Bool fill = s_gxFillKey.key != MK_NONE && key == s_gxFillKey.key && newModState == s_gxFillKey.mods
+			&& usable && isDown && gxFillBuildingsOn();
+		const Bool fix = s_gxFixKey.key != MK_NONE && key == s_gxFixKey.key && newModState == s_gxFixKey.mods
+			&& usable && isDown && gxFixHurtUnitsOn();
 		const Bool isUp = (systemKeyState & KEY_STATE_UP) != 0;
 		const Bool isPress = (systemKeyState & KEY_STATE_DOWN) && !(systemKeyState & KEY_STATE_AUTOREPEAT);
 		const Int slot = ((UnsignedInt)key < 256u) ? (Int)key : -1;
@@ -1078,13 +1093,13 @@ void MetaEventTranslator::onKeyEvent(const GameMessage *msg, GameMessageDisposit
 		// A fresh press decides again, so a key-up lost to a focus change cannot linger.
 		if (isPress && slot >= 0)
 		{
-			if (fire || idle || remastered || cameraReset || guardClose || loadUp || photo || idleJet || eyes || strike || rebuild)
+			if (fire || idle || remastered || cameraReset || guardClose || loadUp || photo || idleJet || eyes || strike || rebuild || fill || fix)
 				m_gxChordHeld[slot >> 3] |= bit;
 			else
 				m_gxChordHeld[slot >> 3] &= (UnsignedByte)~bit;
 		}
 		const Bool held = slot >= 0 && (m_gxChordHeld[slot >> 3] & bit) != 0;
-		if (fire || remastered || cameraReset || guardClose || loadUp || photo || idleJet || eyes || strike || rebuild || (isUp && held))
+		if (fire || remastered || cameraReset || guardClose || loadUp || photo || idleJet || eyes || strike || rebuild || fill || fix || (isUp && held))
 		{
 			if (fire && isPress)
 			{
@@ -1103,7 +1118,8 @@ void MetaEventTranslator::onKeyEvent(const GameMessage *msg, GameMessageDisposit
 			const char *guardDid = (guardClose && isPress) ? gxArmGuardClose() : (loadUp && isPress) ? gxLoadUp()
 				: (photo && isPress) ? gxPhotoToggle() : (idleJet && isPress) ? gxNextIdleJet()
 				: (eyes && isPress) ? gxEyesToggle() : (strike && isPress) ? gxStrikeGo()
-				: (rebuild && isPress) ? gxRebuildKey() : nullptr;
+				: (rebuild && isPress) ? gxRebuildKey() : (fill && isPress) ? gxFillBuildings()
+				: (fix && isPress) ? gxFixHurtUnits() : nullptr;
 			if (GXKeyTraceEnabled())
 			{
 				fprintf(stderr, "[GXKEY] select-chord: key=0x%02x state=0x%x mods=%d -> %s\n", systemKey, systemKeyState, newModState,
@@ -1400,6 +1416,8 @@ static void gxWriteKeyList(const MetaMapRec *first)
 		{ "GXUnitEyesKey", s_gxEyesKey.key, s_gxEyesKey.mods, "A unit's eyes", "See the battle from the selected unit while it goes on. Left click: the next one you selected. Esc goes back." },
 		{ "GXStrikePlanKey", s_gxStrikeKey.key, s_gxStrikeKey.mods, "Strike plan", "With jets selected, point at a group of enemies: the jets share them, each gets the missiles that destroy it, then they fly home." },
 		{ "GXRebuildKey", s_gxRebuildKey.key, s_gxRebuildKey.mods, "Rebuild what I lost", "Free builders put every destroyed building back on its spot. Again: stop. Right click a price: forget that one." },
+		{ "GXFillBuildingsKey", s_gxFillKey.key, s_gxFillKey.mods, "Into the buildings nearby", "The selected soldiers spread over the houses and bunkers around them that have room." },
+		{ "GXFixHurtUnitsKey", s_gxFixKey.key, s_gxFixKey.mods, "Hurt units go to be fixed", "Each hurt unit you selected goes to the nearest building that can heal or repair it. The healthy ones stay." },
 #endif
 		{ "GXRemasteredKey", s_gxRemastered.mods != NONE ? s_gxRemastered.key : MK_NONE, s_gxRemastered.mods, "Remastered graphics on or off", "" },
 #if RTS_ZEROHOUR
@@ -1956,6 +1974,81 @@ void MetaMap::generateMetaMap()
 			fprintf(stderr, "[GXKEYS] GXRebuildKey: that key is already %s's - it keeps it, and the rebuild key is off\n", holder);
 			s_gxRebuildKey.key = MK_NONE;
 			s_gxRebuildKey.mods = NONE;
+		}
+	}
+
+	// GeneralsX: The key that fills the buildings nearby gives way the same way.
+	if (s_gxFillKey.key != MK_NONE)
+	{
+		const struct { const char *name; GXChord chord; } ours[] =
+		{
+			{ "GXSelectInfantryKey", s_gxSelectInfantry },
+			{ "GXSelectAllKey", s_gxSelectAllUnits },
+			{ "GXRemasteredKey", s_gxRemastered },
+			{ "GXIdleWorkerKey", s_gxIdleWorker },
+			{ "GXCameraResetKey", s_gxCameraReset },
+			{ "GXGuardCloseKey", s_gxGuardClose },
+			{ "GXLoadUpKey", s_gxLoadUp },
+			{ "GXPhotoModeKey", s_gxPhotoKey },
+			{ "GXIdleAircraftKey", s_gxIdleJet },
+			{ "GXUnitEyesKey", s_gxEyesKey },
+			{ "GXStrikePlanKey", s_gxStrikeKey },
+			{ "GXRebuildKey", s_gxRebuildKey },
+		};
+		const char *holder = nullptr;
+		for (size_t i = 0; holder == nullptr && i < ARRAY_SIZE(ours); ++i)
+		{
+			if (ours[i].chord.key == s_gxFillKey.key && ours[i].chord.mods == s_gxFillKey.mods)
+				holder = ours[i].name;
+		}
+		for (const MetaMapRec *r = getFirstMetaMapRec(); holder == nullptr && r != nullptr; r = r->m_next)
+		{
+			if (r->m_key == s_gxFillKey.key && r->m_modState == s_gxFillKey.mods)
+				holder = GameMessage::getCommandTypeAsString(r->m_meta);
+		}
+		if (holder != nullptr)
+		{
+			fprintf(stderr, "[GXKEYS] GXFillBuildingsKey: that key is already %s's - it keeps it, and this key is off\n", holder);
+			s_gxFillKey.key = MK_NONE;
+			s_gxFillKey.mods = NONE;
+		}
+	}
+
+	// GeneralsX: The key that sends hurt units to be fixed gives way the same way.
+	if (s_gxFixKey.key != MK_NONE)
+	{
+		const struct { const char *name; GXChord chord; } ours[] =
+		{
+			{ "GXSelectInfantryKey", s_gxSelectInfantry },
+			{ "GXSelectAllKey", s_gxSelectAllUnits },
+			{ "GXRemasteredKey", s_gxRemastered },
+			{ "GXIdleWorkerKey", s_gxIdleWorker },
+			{ "GXCameraResetKey", s_gxCameraReset },
+			{ "GXGuardCloseKey", s_gxGuardClose },
+			{ "GXLoadUpKey", s_gxLoadUp },
+			{ "GXPhotoModeKey", s_gxPhotoKey },
+			{ "GXIdleAircraftKey", s_gxIdleJet },
+			{ "GXUnitEyesKey", s_gxEyesKey },
+			{ "GXStrikePlanKey", s_gxStrikeKey },
+			{ "GXRebuildKey", s_gxRebuildKey },
+			{ "GXFillBuildingsKey", s_gxFillKey },
+		};
+		const char *holder = nullptr;
+		for (size_t i = 0; holder == nullptr && i < ARRAY_SIZE(ours); ++i)
+		{
+			if (ours[i].chord.key == s_gxFixKey.key && ours[i].chord.mods == s_gxFixKey.mods)
+				holder = ours[i].name;
+		}
+		for (const MetaMapRec *r = getFirstMetaMapRec(); holder == nullptr && r != nullptr; r = r->m_next)
+		{
+			if (r->m_key == s_gxFixKey.key && r->m_modState == s_gxFixKey.mods)
+				holder = GameMessage::getCommandTypeAsString(r->m_meta);
+		}
+		if (holder != nullptr)
+		{
+			fprintf(stderr, "[GXKEYS] GXFixHurtUnitsKey: that key is already %s's - it keeps it, and this key is off\n", holder);
+			s_gxFixKey.key = MK_NONE;
+			s_gxFixKey.mods = NONE;
 		}
 	}
 

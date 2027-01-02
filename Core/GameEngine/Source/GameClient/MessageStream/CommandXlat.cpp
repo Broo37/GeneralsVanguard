@@ -67,6 +67,7 @@
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/Shell.h"
 #include "GameClient/ControlBar.h"
+#include "GameClient/GXBuildTabsHooks.h"	// GeneralsX: the cheer key copies a building
 #include "GameClient/GXShortcutPower.h"
 #include "GameClient/SelectionInfo.h"
 #include "GameClient/SelectionXlat.h"
@@ -4315,7 +4316,13 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		// --------------------------------------------------------------------------------------------
 		case GameMessage::MSG_META_ALL_CHEER:
 		{
-			if ( TheGameLogic->isInMultiplayerGame() )
+			// GeneralsX: on a building the key copies it; and the cheer, a multiplayer thing in retail, works against the computer too
+			if ( gxCopyBuildingKey() )
+			{
+				disp = DESTROY_MESSAGE;
+				break;
+			}
+			if ( TheGameLogic->isInMultiplayerGame() || ( gxCheerOffline() && !TheGameLogic->isInReplayGame() && TheGameLogic->isInGame() ) )
 			{
 				TheAudio->addAudioEvent(&TheAudio->getMiscAudio()->m_allCheerSound);
 				disp = DESTROY_MESSAGE;

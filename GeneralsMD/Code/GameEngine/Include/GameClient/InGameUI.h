@@ -492,6 +492,7 @@ public:  // ********************************************************************
 	virtual Bool isPlacementAnchored();													///< is placement arrow anchor set
 	virtual void getPlacementPoints( ICoord2D *start, ICoord2D *end );///< get the placemnt arrow points
 	virtual Real getPlacementAngle();														///< placement angle of drawable at cursor when placing down structures
+	void gxTurnPlacement( Real angle );														///< GeneralsX: the building at the cursor faces this way (GXCopyBuilding.inl)
 
 	// Drawable selection mechanisms
 	virtual void selectDrawable( Drawable *draw );					///< Mark given Drawable as "selected"

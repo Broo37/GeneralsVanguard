@@ -2631,6 +2631,43 @@ static void play(const std::string &line)
 		hit.in.m_amount = cmd == "slay" ? HUGE_DAMAGE_AMOUNT : victim->getBodyModule()->getMaxHealth() * d / 100.0f;
 		victim->attemptDamage(&hit);
 	}
+	else if (cmd == "name")		// name m1 XXBob: made unit 1 has a name the map's scripts could use
+	{
+		char called[64] = "";
+		sscanf(rest, "%*s %63s", called);
+		if (Object *o = made(atoi(s + 1))) o->setName(AsciiString(called));
+		else fprintf(stderr, "[STEPS] FAILED: name: no object %s\n", s);
+	}
+	else if (cmd == "site" || cmd == "give")		// site 1250 540 cancel: call off your site nearest to there; give 1130 430 1: the building nearest to there is player 1's
+	{
+		char what[32] = "";
+		sscanf(rest, "%f %f %31s", &a, &b, what);
+		Object *best = nullptr;
+		Real away = 60.0f * 60.0f;
+		for (Object *o = TheGameLogic->getFirstObject(); o; o = o->getNextObject())
+		{
+			const Real dx = o->getPosition()->x - a, dy = o->getPosition()->y - b, r = dx * dx + dy * dy;
+			if (!o->isKindOf(KINDOF_STRUCTURE) || o->isEffectivelyDead() || r >= away) continue;
+			if (cmd == "site" && (!o->testStatus(OBJECT_STATUS_UNDER_CONSTRUCTION) || !o->isLocallyControlled())) continue;
+			best = o;
+			away = r;
+		}
+		Money *m = ThePlayerList->getLocalPlayer()->getMoney();
+		if (best == nullptr) { fprintf(stderr, "[STEPS] FAILED: %s: nothing at %.0f %.0f\n", c, a, b); return; }
+		if (cmd == "give")
+		{
+			const UnsignedInt before = m->countMoney();
+			best->setTeam(ThePlayerList->getNthPlayer(atoi(what))->getDefaultTeam());
+			fprintf(stderr, "[STEPS] give %u %s to %s: your money %u, then %u\n", (UnsignedInt)best->getID(), best->getTemplate()->getName().str(), what, before, m->countMoney());
+			return;
+		}
+		TheInGameUI->deselectAllDrawables();
+		GameMessage *pick = TheMessageStream->appendMessage(GameMessage::MSG_CREATE_SELECTED_GROUP);
+		pick->appendBooleanArgument(TRUE);
+		pick->appendObjectIDArgument(best->getID());
+		TheMessageStream->appendMessage(GameMessage::MSG_DOZER_CANCEL_CONSTRUCT);
+		fprintf(stderr, "[STEPS] site %u called off at %.0f%%, your money %u\n", (UnsignedInt)best->getID(), best->getConstructionPercent(), m->countMoney());
+	}
 	else if (cmd == "near")		// near 1250 540 120: every building there: object id, owner, health, how far it is built
 	{
 		sscanf(rest, "%f %f %f", &a, &b, &d);

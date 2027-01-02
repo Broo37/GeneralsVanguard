@@ -3747,6 +3747,7 @@ bool GameLogic::onDozerCancelConstruct(MAYBE_UNUSED GameMessage *msg, AIGroupPtr
 			amount = (UnsignedInt)own;
 #endif
 		money->deposit( amount, TRUE, FALSE );
+		fprintf( stderr, "[GXPROBE] site %u called off: %u back\n", (UnsignedInt)building->getID(), amount );
 	}
 
 	//

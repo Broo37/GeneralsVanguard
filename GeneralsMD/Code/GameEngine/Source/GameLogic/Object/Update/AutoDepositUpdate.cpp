@@ -166,6 +166,7 @@ UpdateSleepTime AutoDepositUpdate::update()
 		if( modData->m_isActualMoney )
 		{
 			getObject()->getControllingPlayer()->getMoney()->deposit( moneyAmount );
+			fprintf( stderr, "[GXPROBE] f=%u deposit %d from %u\n", TheGameLogic->getFrame(), moneyAmount, (UnsignedInt)getObject()->getID() );
 			getObject()->getControllingPlayer()->getScoreKeeper()->addMoneyEarned( modData->m_depositAmount);
 		}
 

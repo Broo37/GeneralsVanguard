@@ -82,6 +82,39 @@ inline Box around( int textX, int textY, int textW, int textH, int unit )
 	return b;
 }
 
+/// A body that would start left of the screen starts at its edge; its right edge stays.
+inline Box onScreenLeft( Box body )
+{
+	if (body.x < 0)
+	{
+		body.w += body.x;
+		body.x = 0;
+	}
+	return body;
+}
+
+/// The typed caption's bar and tag take the caption's own colour. A white or grey one would make the tag a white
+/// slab, so it becomes the green of a signal lamp.
+inline Rgb captionTint( int r, int g, int b )
+{
+	const int most = r > g ? (r > b ? r : b) : (g > b ? g : b);
+	const int least = r < g ? (r < b ? r : b) : (g < b ? g : b);
+	const Rgb own = { r, g, b };
+	const Rgb lamp = { 112, 214, 140 };
+	return most - least < 48 ? lamp : own;
+}
+
+/// Where a block of spoken lines starts so that it does not lie on the caption's plate: y as planned, or moved up
+/// above the plate when the two would share screen. All in pixels; `caption` includes its tag.
+inline int clearOf( const Box &caption, int x, int y, int w, int h )
+{
+	const bool sideBySide = x >= caption.x + caption.w || x + w <= caption.x;
+	const bool apart = y >= caption.y + caption.h || y + h <= caption.y;
+	if (sideBySide || apart)
+		return y;
+	return caption.y - h;
+}
+
 /// Every part of the plate for a body. tagTextW: how wide the tag's word is drawn.
 inline Plate plate( const Box &body, int unit, int tagTextW )
 {

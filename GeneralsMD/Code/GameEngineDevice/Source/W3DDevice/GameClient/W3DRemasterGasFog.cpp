@@ -64,6 +64,7 @@ namespace
 	};
 
 	int s_mode = -1;			///< GXHud.ini ToxinFog, read once
+	const GXForgetSwitch s_again( &s_mode );
 	int s_thickness = 2;
 	IGxFogPass* s_pass = nullptr;
 	bool s_asked = false, s_dead = false, s_wanted = false, s_armed = false, s_drawn = false;
@@ -263,6 +264,16 @@ namespace
 		return share;
 	}
 
+	/// Switched off in the match: every field shows its flat puddles again.
+	void dropFields()
+	{
+		if (s_mode != 0 || s_followed.empty())
+			return;
+		for (Field& f : s_fields)
+			f.used = false;
+		s_followed.clear();
+	}
+
 	bool begin()
 	{
 		if (s_mode < 0)
@@ -413,7 +424,16 @@ void W3DRemasterGasFog_Draw(RenderInfoClass& rinfo)
 	s_drawn = false;
 	W3DRemasterBigBlast_Drawn(false);
 	if (!begin())
+	{
+		dropFields();
+		if (s_mode == 0 && s_wanted && s_pass != nullptr)	// (and no 3D blasts: begin())
+		{
+			s_wanted = false;
+			DX8Ring::Drain();
+			s_pass->Want(FALSE);
+		}
 		return;
+	}
 	if (s_mode != 0)
 	{
 		for (ParticleSystem* sys : TheParticleSystemManager->getRenderableSystems())	// on the screen or not
@@ -422,6 +442,8 @@ void W3DRemasterGasFog_Draw(RenderInfoClass& rinfo)
 		drift();
 		forget();
 	}
+	else
+		dropFields();
 	const RGBColor& a = TheGlobalData->m_terrainAmbient[0];
 	const RGBColor& d = TheGlobalData->m_terrainDiffuse[0];
 	const float amb[3] = { a.red, a.green, a.blue }, dif[3] = { d.red, d.green, d.blue };

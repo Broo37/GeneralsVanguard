@@ -45,6 +45,7 @@
 namespace
 {
 	int s_mode = -1;	///< the resolved switch (-1 = not read yet)
+	const GXForgetSwitch s_again( &s_mode );
 	ZHRShock::Pool s_pool;
 	std::unordered_map<unsigned int, ZHRShock::Spec> s_pick;	///< FXList name key -> its ring (kind 0 = none)
 	AsciiString s_map;

@@ -1857,6 +1857,7 @@ static void gxSpectatorHudUpdate();		// the General's button state, once per upd
 static void gxVoteKickFreeStrings();	// GeneralsX: GXVoteKickHud.inl, included at the end of this file
 static void gxSwMoreFree();	// GeneralsX: the superweapon rows' "+N more" strings, below
 static Int s_gxFactoryPicturesOn = -1;	// GeneralsX: GXHud.ini FactoryPictures; -1 = not read yet for this match
+static const GXForgetSwitch s_gxFactoryPicturesOnAgain( &s_gxFactoryPicturesOn );
 Bool GXFactoryPicturesOn( void )
 {
 	if (s_gxFactoryPicturesOn < 0)
@@ -1867,6 +1868,7 @@ Bool GXFactoryPicturesOn( void )
 	return s_gxFactoryPicturesOn == 1;
 }
 static Int s_gxCaptureBarOn = -1;	// GeneralsX: GXHud.ini CaptureBar; -1 = not read yet for this match
+static const GXForgetSwitch s_gxCaptureBarOnAgain( &s_gxCaptureBarOn );
 bool gxCaptureBarOn()
 {
 	if (s_gxCaptureBarOn < 0)
@@ -2077,6 +2079,7 @@ void InGameUI::init()
 // the game's own still circles back. The setting is read once a match. Display only.
 //-------------------------------------------------------------------------------------------------
 static Int s_gxAimCirclesOn = -1;
+static const GXForgetSwitch s_gxAimCirclesOnAgain( &s_gxAimCirclesOn );
 static Bool gxAimCirclesOn()
 {
 	if( s_gxAimCirclesOn < 0 )
@@ -3282,6 +3285,7 @@ struct GXSubtitleLine
 static Bool s_gxSubtitleFromEva = FALSE;
 static GXSubtitleLine s_gxSubtitles[GXSubtitle::SLOTS];
 static Int s_gxSubtitlesOn = -1;	// -1 = not read yet for this match
+static const GXForgetSwitch s_gxSubtitlesOnAgain( &s_gxSubtitlesOn );
 static Int s_gxSubtitlesEva = -1;
 
 Bool GXSubtitlesOn( void )
@@ -9746,6 +9750,7 @@ AsciiString gxLooksTestArg(const char *name)
 bool RemasterBattleScars_On()
 {
 	static Int s_on = -1;
+	static const GXForgetSwitch s_again( &s_on );
 	if (s_on < 0)
 		s_on = gxLooksSetting("BattleScars", 1) != 0 ? 1 : 0;
 	return s_on == 1;
@@ -9753,6 +9758,8 @@ bool RemasterBattleScars_On()
 
 // GeneralsX @feature Photo mode, same reason.
 #include "GXPhotoMode.inl"
+// GeneralsX @feature The switches of Options > Battle looks, same reason.
+#include "GXLiveSwitch.inl"
 // GeneralsX @feature Space skips a mission's scene, same reason.
 #include "GXSceneSkip.inl"
 // GeneralsX @feature The game saves itself every few minutes, same reason.

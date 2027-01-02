@@ -78,6 +78,8 @@ namespace
 	std::unordered_map<UnsignedInt, Meaning> s_signs;	///< by effect list
 
 	int s_mode = -1;
+	const GXForgetSwitch s_again( &s_mode );
+	int s_modeBefore = 0;	///< the mode s_signs and s_parts were looked up for
 	float s_now = 0.0f;
 	bool s_drawn = false;
 	unsigned int s_total = 0;
@@ -211,6 +213,8 @@ namespace
 
 	void effectShown(UnsignedInt nameKey, Real, Int, const Coord3D* pos)	///< FXList: only where the watching player can see it
 	{
+		if (!W3DRemasterBigBlast_On())	// (the listening goes on when it was switched off)
+			return;
 		auto it = s_signs.find(nameKey);
 		if (it == s_signs.end())
 		{
@@ -341,6 +345,15 @@ bool W3DRemasterBigBlast_On()
 		if (!TheGlobalData->m_headless)
 			s_mode = (gxLooksSetting("BigBlasts", 0) > 0 ? BOMBS : 0) | (gxLooksSetting("BigNukes", 0) > 0 ? NUKES : 0) | (gxLooksSetting("SmallNukes", 0) > 0 ? SMALL : 0)
 				| (gxLooksSetting("FireTrucks", 0) > 0 ? TRUCKS : 0);
+		if (s_mode != s_modeBefore)	// switched in the match: a blast that is on its way ends the classic way
+		{
+			s_modeBefore = s_mode;
+			s_bombs.clear();
+			s_origins.clear();
+			s_owned.clear();
+			s_signs.clear();
+			s_parts.clear();
+		}
 		gxLooksLog("BigNukes: %s", (s_mode & NUKES) == 0 ? "off" : "on (a nuclear missile raises a 3D mushroom; Native renderer only)");
 		gxLooksLog("SmallNukes: %s", (s_mode & SMALL) == 0 ? "off" : "on (Nuke Cannon shells and other smaller nukes raise a little 3D mushroom; Native renderer only)");
 		gxLooksLog("FireTrucks: %s", (s_mode & TRUCKS) == 0 ? "off" : "on (a bomb truck, oil derricks and some buildings go up as a rolling 3D fire cloud; Native renderer only)");

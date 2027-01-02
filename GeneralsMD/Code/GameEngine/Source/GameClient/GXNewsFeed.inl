@@ -6,6 +6,7 @@
 // ---------------------------------------------------------------------------------------------------------------------
 static GXNewsFeed::Feed s_news;
 static Int s_newsOn = -1;						///< -1 = not read yet for this match
+static const GXForgetSwitch s_newsOnAgain( &s_newsOn );
 static UnsignedInt s_newsDrawnMs = 0;
 static Bool s_newsOpen = FALSE, s_newsPress = FALSE;
 

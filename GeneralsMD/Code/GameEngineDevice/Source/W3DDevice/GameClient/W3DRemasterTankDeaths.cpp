@@ -114,6 +114,7 @@ std::vector<Death> s_deaths;
 double s_lastTime = -1.0;	// effect clock: game time in seconds (logic frames)
 UnsignedInt s_logged = 0;
 int s_on = -1;
+const GXForgetSwitch s_again( &s_on );
 bool s_logAll = false;	// -remasterTankDeaths log: testing aid, also logs every vehicle death (frame, template, place)
 
 // Drawables already handled at their destruction. A tank / truck draw module calls us from its own destructor and then
@@ -1185,8 +1186,18 @@ void W3DRemasterTankDeaths_ModelDrawGone(const Drawable* drawable, RenderObjClas
 
 void W3DRemasterTankDeaths_Update()
 {
-	if (TheGameLogic == nullptr || TheGlobalData == nullptr || !W3DRemasterTankDeaths_On())
+	if (TheGameLogic == nullptr || TheGlobalData == nullptr)
 		return;
+	if (!W3DRemasterTankDeaths_On())
+	{
+		if (!s_deaths.empty() || !s_lying.empty() || !s_watched.empty())	// switched off in the match: nothing stays in the air, no fire burns on
+		{
+			for (Death& d : s_deaths)
+				endDeath(d);
+			W3DRemasterTankDeaths_Reset();
+		}
+		return;
+	}
 	// The effect clock follows the game (logic frames): it stops in a pause, runs fast in a
 	// fast replay, and a picture at a given logic frame always shows the same moment of the effect.
 	const UnsignedInt frame = TheGameLogic->getFrame();

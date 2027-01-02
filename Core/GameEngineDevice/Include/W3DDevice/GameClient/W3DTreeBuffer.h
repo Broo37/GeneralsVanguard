@@ -240,6 +240,7 @@ private:
 	Int			m_numTrees;						///< Number of trees in m_trees.
 	Bool		m_anythingChanged;	///< Set to true if visibility or sorting changed.
 	Bool		m_anyPushChanged;		///< Set to true if push aside is active.
+	Bool		m_gxWindSlots = FALSE;	///< GeneralsX: the buffers are made for the wind (W3DRemasterWind.h), not for the old sway.
 	Bool		m_updateAllKeys;  ///< Set to true when the view changes.
 	Bool		m_initialized;		///< True if the subsystem initialized.
 	Bool		m_isTerrainPass;  ///< True if the terrain was drawn in this W3D scene render pass.

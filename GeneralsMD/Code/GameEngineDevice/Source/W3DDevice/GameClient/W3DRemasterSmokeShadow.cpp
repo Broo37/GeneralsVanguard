@@ -33,6 +33,7 @@ namespace
 {
 	TextureClass* s_spotTex = nullptr;
 	int s_mode = -1;			// GXHud.ini SmokeShadows (2 = with a log line), read once
+	const GXForgetSwitch s_again( &s_mode );
 	unsigned int s_nextLog = 0;
 	unsigned int s_frames = 0, s_spotsTotal = 0;
 

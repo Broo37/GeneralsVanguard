@@ -48,6 +48,7 @@
 namespace
 {
 	int s_mode = -1;	///< the resolved switch (-1 = not read yet)
+	const GXForgetSwitch s_again( &s_mode );
 
 	int resolveMode()
 	{

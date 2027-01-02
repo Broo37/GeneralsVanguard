@@ -26,6 +26,7 @@ namespace
 const Int kBatch = 2048;	// quads per draw call (index buffer of kBatch * 6 16-bit indices)
 
 Int s_on = -1;
+const GXForgetSwitch s_again( &s_on );
 double s_time = 0.0;
 DX8IndexBufferClass* s_ib = nullptr;
 TextureClass* s_texSoft = nullptr;

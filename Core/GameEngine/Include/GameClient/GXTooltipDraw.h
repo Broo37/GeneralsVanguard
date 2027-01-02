@@ -22,6 +22,7 @@
 #include "GameClient/GameWindowManager.h"
 #include "Common/GlobalData.h"
 #include "GameClient/GameFont.h"
+#include "GameClient/GXBattlefieldLooks.h"	// GXForgetSwitch
 #include "GameClient/GXTooltipCard.h"
 #include "GameClient/GXTooltipParts.h"
 #include "GameClient/GXTooltipSay.h"
@@ -454,6 +455,7 @@ namespace GXTooltipDraw
 	inline Bool cardSetting()
 	{
 		static Int setting = -1;
+		static const GXForgetSwitch again( &setting );
 		return hudSwitch( "tooltipcard", setting );
 	}
 
@@ -461,6 +463,7 @@ namespace GXTooltipDraw
 	inline Bool girlSetting()
 	{
 		static Int setting = -1;
+		static const GXForgetSwitch again( &setting );
 		return hudSwitch( "tooltipgirl", setting );
 	}
 
@@ -468,6 +471,7 @@ namespace GXTooltipDraw
 	inline Int cardSize()
 	{
 		static Int size = -1;
+		static const GXForgetSwitch again( &size );
 		if( size >= 0 )
 			return size;
 		size = GXTooltipCard::SIZE_USUAL;

@@ -58,6 +58,9 @@ int main()
 	b.factory = false;
 	b.warFactory = true;
 	CHECK( !isFactory( b ) );				// a war factory that is also a command centre
+	b = barracks();
+	b.target = true;
+	CHECK( !isFactory( b ) );				// Chaos's bunker that trains soldiers, and the rally point is on that very bunker
 
 	// switch, Shift, network, replay, selected is a factory, factories owned
 	CHECK( forAll( true, true, false, false, true, 6 ) );

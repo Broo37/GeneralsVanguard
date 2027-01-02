@@ -11,6 +11,9 @@ class Object;
 /// selected one too. FALSE: nothing was sent, go on as before.
 extern Bool gxRallyAllSend( const Coord3D *pos );
 
+/// Would a click on this thing send every factory's new units into it? Sends nothing.
+extern Bool gxRallyAllInto( const Object *container );
+
 /// Logic: this building's order found a path or not. TRUE: the order is one of a lot, so no line and no sound for it.
 extern Bool gxRallyAllResult( const Object *obj, const Coord3D *pos, Bool pathFound );
 

@@ -5574,8 +5574,12 @@ static GXGirlPlace::Corner girlCorner( Int size, Bool *right )
 {
 	*right = s_girlPlace != GXGirlPlace::P_LEFT;
 	Int gapLeft = 0, gapRight = 0;
-	if (s_girlPlace == GXGirlPlace::P_BAR || !girlGap( *right, TRUE, &gapLeft, &gapRight ))
+	if (s_girlPlace == GXGirlPlace::P_BAR || !girlGap( *right, FALSE, &gapLeft, &gapRight ))
 		return GXGirlPlace::cornerFor( 0, 0, 0, 0, 0 );
+	// Beside the unit box she stands in the middle of the corner, as she does beside the minimap; the faction crest
+	// hangs over the box's corner higher up (drawCornerLogo), so only her words end before it.
+	if (*right)
+		return GXGirlPlace::cornerFor( gapLeft, gapRight, TheDisplay->getHeight(), size, S( 8.0f ), S( 7 ) + S( 63 ) / 2, S( 4.0f ) );
 	return GXGirlPlace::cornerFor( gapLeft, gapRight, TheDisplay->getHeight(), size, S( 8.0f ) );
 }
 

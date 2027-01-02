@@ -808,6 +808,7 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 
 		// GeneralsX @bugfix w1semannn 07/06/2026 Fix tooltip height clipping with Unicode fonts (Issue #153)
 		// Use overrideTooltipGadgetFont to set Arial Unicode MS and get the correct font for measurement
+		// GeneralsX: with a mod's window file it sets nothing and gives back the box's own font, so that is what is measured
 		GameFont *tooltipFont = TheControlBar->overrideTooltipGadgetFont(win);
 		if (!tooltipFont)
 			tooltipFont = win->winGetFont();

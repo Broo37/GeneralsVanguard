@@ -5394,7 +5394,8 @@ static const GXStrikeWarn::Settings &strikeSettings()
 // for a danger, a small note at the screen's edge for everyday news, the whole girl above the HUD for a special
 // moment. Her pictures are the user's own files in the user-data Textures folder (GXGirl_<side>_<face>.tga); without
 // them the cards show without a face. "Girls = Off" in GXGirl.ini switches her off, "GoodNews = Off" keeps the
-// warnings only. Drawing and reading only: nothing here reaches the simulation.
+// warnings only, "Reminders = Off" and "Comfort = Off" leave out what she says about unused things and after a defeat.
+// Drawing and reading only: nothing here reaches the simulation.
 // ---------------------------------------------------------------------------------------------------------------------
 
 static GXGirl::State s_girl;
@@ -5406,7 +5407,7 @@ static Bool s_girlWhoLooked = FALSE;
 static Image *s_girlPic[GXGirl::G_COUNT][GXGirl::F_COUNT];
 static Bool s_girlPicLooked[GXGirl::G_COUNT][GXGirl::F_COUNT];
 static UnsignedInt s_girlFrame = 0;
-static Bool s_girlGreeted = FALSE, s_girlWon = FALSE;
+static Bool s_girlGreeted = FALSE, s_girlWon = FALSE, s_girlLost = FALSE;
 static UnsignedInt s_girlSalt = 0;		///< mixed into the pick of a line, so a match does not open with the same words; the clock's, never the game's dice
 static Bool s_girlSaveLoaded = FALSE;		///< this match came from a saved game: no greeting
 static char s_girlSpeech[2][GXGirl::LINE_CHARS];		///< what she says in the strike box: a strike fired, one ready soon
@@ -5415,7 +5416,13 @@ static GXGirl::MoneyWatch s_girlMoney;
 static GXGirl::IdleSeen s_girlIdle;				///< kept by the game's own idle-worker list (InGameUI::addIdleWorker); not cleared with a match's cards
 static GXGirl::IdleWatch s_girlIdleWatch;
 static UnsignedInt s_girlTipSecond = 0;
-/// Her report at a victory, taken when the victory is told.
+static GXGirl::PointWatch s_girlPoints;			///< her reminders: promotion points to spend
+static GXGirl::StandList s_girlPowers;			///< powers ready now, by their template's id
+static GXGirl::StandList s_girlFactories;		///< the player's factories with an empty queue, by object id
+static GXGirl::RemindGate s_girlGate;
+static UnsignedInt s_girlRemindSecond = 0;
+static UnicodeString s_girlPower;						///< name of the power she reminds of
+/// Her report at the end of a match, taken when the end is told.
 struct GirlReport
 {
 	Bool has;
@@ -5432,13 +5439,19 @@ static void girlReset()
 	s_girlWhoLooked = FALSE;
 	s_girlWho = GXGirl::G_NONE;
 	s_girlFrame = 0;
-	s_girlGreeted = s_girlWon = FALSE;
+	s_girlGreeted = s_girlWon = s_girlLost = FALSE;
 	s_girlSalt = timeGetTime();
 	s_girlSpeech[0][0] = s_girlSpeech[1][0] = 0;
 	s_girlSpeechId[0] = s_girlSpeechId[1] = -1;
 	GXGirl::reset( s_girlMoney );
 	GXGirl::reset( s_girlIdleWatch );
 	s_girlTipSecond = 0;
+	GXGirl::reset( s_girlPoints );
+	GXGirl::reset( s_girlPowers );
+	GXGirl::reset( s_girlFactories );
+	GXGirl::reset( s_girlGate );
+	s_girlRemindSecond = 0;
+	s_girlPower.clear();
 	s_girlReport.has = FALSE;
 }
 
@@ -5546,7 +5559,9 @@ static Bool girlDraw( GXGirl::Face face, const Rect &r, Bool head )
 	Region2D uv;
 	uv.lo.x = uv.lo.y = 0.0f;
 	uv.hi.x = uv.hi.y = 1.0f;
-	if (head)
+	if (head && face == GXGirl::F_EXPLAIN)
+		GXGirl::explainBox( uv.lo.x, uv.lo.y, uv.hi.x, uv.hi.y );		// with her raised finger
+	else if (head)
 		GXGirl::headBox( uv.lo.x, uv.lo.y, uv.hi.x, uv.hi.y );
 	pic->setUV( &uv );
 	TheDisplay->drawImage( pic, r.x, r.y, r.x + r.w, r.y + r.h, 0xFFFFFFFF );
@@ -5608,37 +5623,54 @@ static Bool girlFilm()
 	return TheInGameUI != nullptr && !TheInGameUI->getInputEnabled();
 }
 
+/// Her report: the match's length and the local player's own score sheet, as they are now.
+static void girlTakeReport()
+{
+	Player *local = ThePlayerList != nullptr ? ThePlayerList->getLocalPlayer() : nullptr;
+	ScoreKeeper *score = local != nullptr ? local->getScoreKeeper() : nullptr;
+	if (score == nullptr)
+		return;
+	s_girlReport.has = TRUE;
+	GXGirl::clockText( TheGameLogic->getFrame(), LOGICFRAMES_PER_SECOND, s_girlReport.clock );
+	s_girlReport.number[0] = score->getTotalUnitsLost();
+	s_girlReport.number[1] = score->getTotalBuildingsLost();
+	s_girlReport.number[2] = score->getTotalUnitsDestroyed();
+	s_girlReport.number[3] = score->getTotalBuildingsDestroyed();
+	GXRecorder::note( "girl.report", "time=%s lost=%d/%d destroyed=%d/%d", s_girlReport.clock, s_girlReport.number[0],
+			s_girlReport.number[1], s_girlReport.number[2], s_girlReport.number[3] );
+}
+
 /// A moment happened (the HUD's side). The limits decide whether and how she shows it; a line is picked for it.
 static void girlTell( GXGirl::Moment moment )
 {
 	if (!inMatch() || TheGameLogic == nullptr || !girlHasCommander())
 		return;
 	// No news over a film: the upgrades and buildings a map hands out at its start come here. A danger is still
-	// told, and so is the win, which a map often shows as a film.
-	if (GXGirl::designOf( moment ) != GXGirl::D_SPEECH && moment != GXGirl::M_VICTORY && girlFilm())
+	// told, and so is the end of the match, which a map often shows as a film.
+	if (GXGirl::designOf( moment ) != GXGirl::D_SPEECH && !GXGirl::hasReport( moment ) && girlFilm())
+		return;
+	// After a defeat everything the player had is blown up at once: none of that is news any more. An ally can still
+	// win the match for both.
+	if (s_girlLost && moment != GXGirl::M_VICTORY)
 		return;
 	// Nor before she has greeted (or, in a loaded game, would have): what a map grants at its very start, such as
 	// the upgrade a starting building brings along, is not news.
-	if (!s_girlGreeted && GXGirl::designOf( moment ) != GXGirl::D_SPEECH && moment != GXGirl::M_VICTORY)
+	if (!s_girlGreeted && GXGirl::designOf( moment ) != GXGirl::D_SPEECH && !GXGirl::hasReport( moment ))
 		return;
 	if (moment == GXGirl::M_VICTORY)
 	{
 		if (s_girlWon)
 			return;		// told once: a map's own Victory and the last enemy falling can both report it
 		s_girlWon = TRUE;
-		Player *winner = ThePlayerList != nullptr ? ThePlayerList->getLocalPlayer() : nullptr;
-		ScoreKeeper *score = winner != nullptr ? winner->getScoreKeeper() : nullptr;
-		if (score != nullptr)
-		{
-			s_girlReport.has = TRUE;
-			GXGirl::clockText( TheGameLogic->getFrame(), LOGICFRAMES_PER_SECOND, s_girlReport.clock );
-			s_girlReport.number[0] = score->getTotalUnitsLost();
-			s_girlReport.number[1] = score->getTotalBuildingsLost();
-			s_girlReport.number[2] = score->getTotalUnitsDestroyed();
-			s_girlReport.number[3] = score->getTotalBuildingsDestroyed();
-			GXRecorder::note( "girl.report", "time=%s lost=%d/%d destroyed=%d/%d", s_girlReport.clock, s_girlReport.number[0],
-					s_girlReport.number[1], s_girlReport.number[2], s_girlReport.number[3] );
-		}
+		girlTakeReport();
+	}
+	if (moment == GXGirl::M_DEFEAT)
+	{
+		if (s_girlWon || !girlSettings().on || !girlSettings().comfort)
+			return;
+		s_girlLost = TRUE;		// told once: the map's own Defeat and the last building falling can both report it
+		s_girl.noteCount = 0;
+		girlTakeReport();
 	}
 	const GXGirl::Settings &set = girlSettings();
 	const UnsignedInt frame = TheGameLogic->getFrame();
@@ -5650,7 +5682,9 @@ static void girlTell( GXGirl::Moment moment )
 	const Bool danger = strikes.strikeCount > 0 || strikes.soonCount > 0;
 	// the whole girl needs a picture; without one a special moment is a note
 	const Bool noBuddy = GXGirl::designOf( moment ) == GXGirl::D_BUDDY && girlPicture( GXGirl::faceOf( moment ) ) == nullptr;
-	const int shown = GXGirl::tell( s_girl, girlSettings(), moment, frame, LOGICFRAMES_PER_SECOND, danger || noBuddy );
+	// the strike that ended the match may still be in its box: she comes all the same
+	const int shown = GXGirl::tell( s_girl, girlSettings(), moment, frame, LOGICFRAMES_PER_SECOND,
+			(danger && moment != GXGirl::M_DEFEAT) || noBuddy );
 	if (shown < 0 || !set.on)
 		return;
 	GXGirl::Note *said = nullptr;
@@ -5760,6 +5794,160 @@ static void girlTips( UnsignedInt frame )
 	}
 }
 
+/// Promotion points that could buy something now, by the general's promotion screen's own three sets of buttons
+/// (ControlBar::populatePurchaseScience); 0 when nothing there can be bought with them.
+static Int girlPointsToSpend( const Player *local )
+{
+	const Int points = local->getSciencePurchasePoints();
+	const PlayerTemplate *pt = local->getPlayerTemplate();
+	if (points <= 0 || pt == nullptr || TheControlBar == nullptr || TheScienceStore == nullptr)
+		return 0;
+	const AsciiString sets[3] = { pt->getPurchaseScienceCommandSetRank1(), pt->getPurchaseScienceCommandSetRank3(),
+		pt->getPurchaseScienceCommandSetRank8() };
+	for (Int s = 0; s < 3; ++s)
+	{
+		const CommandSet *cs = sets[s].isEmpty() ? nullptr : TheControlBar->findCommandSet( sets[s] );
+		for (Int i = 0; cs != nullptr && i < MAX_COMMANDS_PER_SET; ++i)
+		{
+			const CommandButton *b = cs->getCommandButton( i );
+			if (b != nullptr && b->getCommandType() == GUI_COMMAND_PURCHASE_SCIENCE && !BitIsSet( b->getOptions(), SCRIPT_ONLY )
+					&& !b->getScienceVec().empty() && local->isCapableOfPurchasingScience( b->getScienceVec()[0] ))
+				return points;
+		}
+	}
+	return 0;
+}
+
+/// One of the player's things: a finished factory with an empty queue goes on the list.
+static void girlSeeFactory( Object *obj, void *userData )
+{
+	if (obj == nullptr || obj->isEffectivelyDead() || obj->isDisabled()
+			|| !(obj->isKindOf( KINDOF_FS_BARRACKS ) || obj->isKindOf( KINDOF_FS_WARFACTORY ) || obj->isKindOf( KINDOF_FS_AIRFIELD ))
+			|| obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) || obj->testStatus( OBJECT_STATUS_SOLD ))
+		return;
+	const ProductionUpdateInterface *pu = obj->getProductionUpdateInterface();
+	if (pu != nullptr && pu->firstProduction() == nullptr)
+		GXGirl::standSee( s_girlFactories, (unsigned)obj->getID(), *(const UnsignedInt *)userData );
+}
+
+/// Could this factory start a unit right now? No with every unit at its limit, a full airfield or too little money.
+static Bool girlCanMake( Object *factory )
+{
+	Bool can = FALSE;
+	gxForBuildPages( factory, [&can, factory]( const CommandSet *page ) {
+		for (Int i = 0; i < MAX_COMMANDS_PER_SET && !can; ++i)
+		{
+			const CommandButton *b = page->getCommandButton( i );
+			can = b != nullptr && b->getCommandType() == GUI_COMMAND_UNIT_BUILD && b->getThingTemplate() != nullptr
+					&& TheBuildAssistant->canMakeUnit( factory, b->getThingTemplate() ) == CANMAKE_OK;
+		}
+		return can;
+	} );
+	return can;
+}
+
+/// Tells a reminder; its note when it shows, else null (then it stays due).
+static GXGirl::Note *girlRemindOf( GXGirl::Moment moment, UnsignedInt frame )
+{
+	girlTell( moment );
+	for (Int i = s_girl.noteCount - 1; i >= 0; --i)
+		if (s_girl.notes[i].moment == moment && s_girl.notes[i].from == frame)
+		{
+			GXGirl::reminded( s_girlGate, frame );
+			return &s_girl.notes[i];
+		}
+	return nullptr;
+}
+
+/// Her reminders, looked at once a second: a power standing ready, promotion points to spend, a factory that could
+/// build and does not. One at a time; each is told once for what it is about.
+static void girlReminders( UnsignedInt frame )
+{
+	const GXGirl::Settings &set = girlSettings();
+	Player *local = ThePlayerList != nullptr ? ThePlayerList->getLocalPlayer() : nullptr;
+	const UnsignedInt second = frame / LOGICFRAMES_PER_SECOND;
+	if (!set.reminders || local == nullptr || !local->isPlayerActive() || second == s_girlRemindSecond)
+		return;
+	s_girlRemindSecond = second;
+	const GXStrikeWarn::State &strikes = GXStrikeWarn::state();
+	const Bool may = GXGirl::mayRemind( s_girlGate, s_girl, frame, LOGICFRAMES_PER_SECOND, strikes.strikeCount > 0 || strikes.soonCount > 0 );
+	const Bool calm = may && !GXGirl::fighting( s_girl, frame, LOGICFRAMES_PER_SECOND );
+	Bool told = FALSE;
+
+	// powers: what the side bar shows as ready. A scan, a repair or cash is no use of its own and never told.
+	const CommandButton *ready[GXGirl::MAX_STAND];
+	const Int readyCount = gxReadyShortcutButtons( ready, GXGirl::MAX_STAND );
+	if (readyCount >= 0)
+	{
+		GXGirl::standBegin( s_girlPowers );
+		for (Int i = 0; i < readyCount; ++i)
+		{
+			const SpecialPowerTemplate *power = ready[i]->getSpecialPowerTemplate();
+			if (!GXStrikeWarn::harmless( SpecialPowerMaskType::getNameFromSingleBit( (Int)power->getSpecialPowerType() ) ))
+				GXGirl::standSee( s_girlPowers, power->getID(), frame );
+		}
+		GXGirl::standEnd( s_girlPowers );
+		unsigned who = 0;
+		if (may && GXGirl::standDue( s_girlPowers, frame, LOGICFRAMES_PER_SECOND, set.powerSeconds, &who ) > 0)
+			for (Int i = 0; i < readyCount && !told; ++i)
+				if (ready[i]->getSpecialPowerTemplate()->getID() == who)
+				{
+					s_girlPower.clear();
+					const UnicodeString name = TheGameText->fetch( ready[i]->getTextLabel() );
+					for (Int c = 0; c < name.getLength() && c < 48; ++c)
+						if (name.getCharAt( c ) != L'&')
+							s_girlPower.concat( (WideChar)towupper( name.getCharAt( c ) ) );
+					told = girlRemindOf( GXGirl::M_POWER_UNUSED, frame ) != nullptr;
+					if (told)
+						GXGirl::standSaid( s_girlPowers, who );
+				}
+	}
+
+	// promotion points
+	const Int points = girlPointsToSpend( local );
+	if (GXGirl::pointsTick( s_girlPoints, points, frame, LOGICFRAMES_PER_SECOND, set.pointsSeconds ) && calm && !told)
+		if (GXGirl::Note *note = girlRemindOf( GXGirl::M_SPARE_POINTS, frame ))
+		{
+			note->count = points;
+			GXGirl::pointsSaid( s_girlPoints );
+			told = TRUE;
+		}
+
+	// factories
+	UnsignedInt now = frame;
+	GXGirl::standBegin( s_girlFactories );
+	local->iterateObjects( girlSeeFactory, &now );
+	GXGirl::standEnd( s_girlFactories );
+	const UnsignedInt cash = local->getMoney() != nullptr ? local->getMoney()->countMoney() : 0;
+	if (!calm || told || cash < set.factoryMoney
+			|| GXGirl::standDue( s_girlFactories, frame, LOGICFRAMES_PER_SECOND, set.factorySeconds, nullptr ) == 0)
+		return;
+	unsigned due[GXGirl::MAX_STAND];
+	Int dueCount = 0, longest = 0;
+	for (Int i = 0; i < s_girlFactories.count; ++i)
+		if (GXGirl::standIsDue( s_girlFactories, i, frame, LOGICFRAMES_PER_SECOND, set.factorySeconds ))
+		{
+			Object *obj = TheGameLogic->findObjectByID( (ObjectID)s_girlFactories.id[i] );
+			if (obj == nullptr || !girlCanMake( obj ))
+				continue;
+			if (dueCount == 0 || s_girlFactories.since[i] < s_girlFactories.since[longest])
+				longest = i;
+			due[dueCount++] = s_girlFactories.id[i];
+		}
+	if (dueCount == 0)
+		return;
+	if (GXGirl::Note *note = girlRemindOf( GXGirl::M_IDLE_FACTORY, frame ))
+	{
+		note->count = dueCount;
+		// the jump key goes to the one standing longest
+		const Object *obj = TheGameLogic->findObjectByID( (ObjectID)s_girlFactories.id[longest] );
+		if (obj != nullptr && TheRadar != nullptr)
+			TheRadar->createEvent( obj->getPosition(), RADAR_EVENT_INFORMATION );
+		for (Int i = 0; i < dueCount; ++i)
+			GXGirl::standSaid( s_girlFactories, due[i] );
+	}
+}
+
 /// The notes at the right edge (newest on top) and the whole girl above the HUD. Every frame, after the strike box.
 static void drawGirlCards()
 {
@@ -5786,9 +5974,16 @@ static void drawGirlCards()
 	if (!s_girlWon && TheGameLogic->getGameMode() != GAME_SINGLE_PLAYER && TheVictoryConditions != nullptr
 			&& TheVictoryConditions->isLocalAlliedVictory())
 		girlTell( GXGirl::M_VICTORY );
-	// her tips: never over a film, before the greeting, after the win or for a replay's viewer
-	if (s_girlGreeted && !s_girlWon && !girlFilm() && !TheGameLogic->isInReplayGame())
+	// Beaten while an ally fights on. Beaten for good is told by the map's Defeat (gxNoteMatchEnd).
+	if (!s_girlWon && !s_girlLost && TheGameLogic->getGameMode() != GAME_SINGLE_PLAYER && TheVictoryConditions != nullptr
+			&& TheVictoryConditions->isLocalDefeat())
+		girlTell( GXGirl::M_DEFEAT );
+	// her tips: never over a film, before the greeting, after the end or for a replay's viewer
+	if (s_girlGreeted && !s_girlWon && !s_girlLost && !girlFilm() && !TheGameLogic->isInReplayGame())
+	{
 		girlTips( frame );
+		girlReminders( frame );
+	}
 	GXGirl::tick( s_girl, frame );
 
 	const Int sw = TheDisplay->getWidth(), sh = TheDisplay->getHeight();
@@ -5803,7 +5998,9 @@ static void drawGirlCards()
 		const Color c = girlTone( GXGirl::toneOf( n.moment ) );
 		DisplayString *head = txt( "girl.head", i, 22, TRUE, (long long)n.from * 4096 + n.moment * 64 + n.count, [n]() {
 			UnicodeString u;
-			if (n.count > 1 && GXGirl::headlineMany( n.moment ) != nullptr)
+			if (n.moment == GXGirl::M_POWER_UNUSED && !s_girlPower.isEmpty())
+				u.format( L"%ls IS READY", s_girlPower.str() );
+			else if (n.count > 1 && GXGirl::headlineMany( n.moment ) != nullptr)
 				u.format( L"%d %hs", n.count, GXGirl::headlineMany( n.moment ) );
 			else
 				u.format( L"%hs", GXGirl::headline( n.moment ) );
@@ -5835,7 +6032,7 @@ static void drawGirlCards()
 	{
 		const GXGirl::Note n = s_girl.buddy;
 		const Bool green = GXGirl::toneOf( n.moment ) == GXGirl::T_GREEN;
-		const Color c = green ? GameMakeColor( 30, 140, 75, 255 ) : girlTone( GXGirl::toneOf( n.moment ) );
+		const Color c = green ? GameMakeColor( 30, 140, 75, 255 ) : GameMakeColor( 168, 98, 16, 255 );		// both dark enough for the white bubble
 		const Int size = S( 170.0f );
 		const Rect girl = { sw - S( 190.0f ) - size, (Int)(sh * 0.76f) - size, size, size };
 		if (girlDraw( GXGirl::faceOf( n.moment ), girl, FALSE ))
@@ -5862,8 +6059,8 @@ static void drawGirlCards()
 			box( inner, c );
 			put( head, bubble.x + bpad, bubble.y + bpad, c );
 			put( line, bubble.x + bpad, bubble.y + bpad + th( 16 ) + S( 3.0f ), GameMakeColor( 20, 26, 36, 255 ) );
-			// her report at a victory: the match's length and the player's own score sheet
-			if (n.moment == GXGirl::M_VICTORY && s_girlReport.has)
+			// her report at the end: the match's length and the player's own score sheet
+			if (GXGirl::hasReport( n.moment ) && s_girlReport.has)
 			{
 				static const char *const names[5] = { "Match time", "Units lost", "Buildings lost", "Enemy units destroyed", "Enemy buildings destroyed" };
 				const GirlReport rep = s_girlReport;
@@ -8064,8 +8261,12 @@ static void gxHonorsNoteShot( const Object *caster )
 	GXHonorsBoard::superweaponFired( family );
 }
 
+static void gxGirlMoment( Int moment );
+
 void InGameUI::gxNoteMatchEnd( Bool won )
 {
+	if (!won)
+		gxGirlMoment( GXGirl::M_DEFEAT );		// the faction girl comforts; the win has a call of its own (gxNoteVictory)
 	if (TheGameLogic == nullptr || !GXHonorsBoard::on())
 		return;
 	GXRenderSplit &split = GXRenderSplit::get();

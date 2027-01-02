@@ -16,6 +16,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "Common/GXPackLists.h"
 #include "W3DRemasterWakesSim.h"
 
 namespace ZHRRotor
@@ -49,22 +50,28 @@ namespace ZHRRotor
 	}
 
 	/// Is an aircraft with this object name a helicopter? (The game's helicopters: Chinook, Comanche, Helix, with every
-	/// general's prefix and the film versions; "Helicopter" / "Copter" for map or mod units.) Their rotor blades, wreck
+	/// general's prefix and the film versions; a mod's own are in its gxlists.txt, Common/GXPackLists.h.) Their rotor blades, wreck
 	/// hulls, rockets and the Helix's add-on bunker / tower / gun are separate objects and are not helicopters.
 	inline bool isRotorName(const char* name)
 	{
-		static const char* const yes[] = { "chinook", "comanche", "helix", "helicopter", "copter",
-			"littlebird", "skycrane", "vehiclemedic", "hind", "mi8", "helitrain" };	// GeneralsX: Shockwave Chaos's own
+		static const char* const yes[] = { "chinook", "comanche", "helix" };
 		static const char* const no[] = { "blades", "rubble", "hull", "missile", "rocket", "bunker", "tower", "cannon", "debris", "crate" };
+		const GXPackLists::Lists& lists = GXPackLists::lists();
 		bool hit = false;
-		for (size_t i = 0; i < sizeof(yes) / sizeof(yes[0]) && !hit; ++i)
-			hit = containsNoCase(name, yes[i]);
-		if (!hit)
-			return false;
-		for (size_t i = 0; i < sizeof(no) / sizeof(no[0]); ++i)
-			if (containsNoCase(name, no[i]))
+		for (const char* word : yes)
+			hit = hit || (containsNoCase(name, word) && lists.exact(GXPackLists::HELICOPTERS, word) == nullptr);
+		for (const char* word : no)
+			if (containsNoCase(name, word) && lists.exact(GXPackLists::HELICOPTERS, word) == nullptr)
 				return false;
-		return true;
+		for (const GXPackLists::Entry& e : lists.of[GXPackLists::HELICOPTERS])
+		{
+			if (!containsNoCase(name, e.name.c_str()))
+				continue;
+			if (e.has("No"))
+				return false;
+			hit = hit || e.has("Yes");
+		}
+		return hit;
 	}
 
 	const float HEIGHT_FULL = 8.0f;		///< at or below this height above the ground / water the wash is at full strength

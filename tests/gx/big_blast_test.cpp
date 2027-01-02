@@ -1,5 +1,5 @@
 // Host test for the big blasts' own rules (which effects, how a bomb grows and ends, where on the screen). No engine needed:
-//   cl /std:c++17 /EHsc /nologo tests\gx\big_blast_test.cpp && big_blast_test.exe
+//   cl /std:c++17 /EHsc /nologo /I Core\GameEngine\Include tests\gx\big_blast_test.cpp && big_blast_test.exe
 // Exit code 0 = all checks passed; each failed check prints its line.
 
 #include "../../Core/GameEngineDevice/Source/W3DDevice/GameClient/GXRender/Device/GxFogMath.h"
@@ -27,10 +27,56 @@ struct TestFrame
 	const TestCloud *clouds;
 };
 
+// A mod's list, as its gxlists.txt would have it
+static const char *const MOD_LIST =
+	"[NukeBlasts]\nFX_ChappoNuke = Big 1.0\nFX_MegaChappoNuke = Big 1.3\nMy_Shell = Small 0.66 1.6\n"
+	"[NukeParts]\nNewNukeMushroomStem = Cloud\nMegaNewNukeMushroomStem = Cloud\nNukeDustShockwave = Cloud\nMegaNukeBlastWaveMidAir = Cloud\n"
+	"NewNukeFla* = Flash\nMegaNewNukeFla* = Flash\nPostNuclear* = Haze\nMegaPostNuclear* = Haze\n"
+	"[SmallNukeParts]\nMy_Flare = Flash Shared\nNukeBombTruck = Family\nSiegeCannonShockwaveTruck = Family\n"
+	"MushroomExplosion2 = Ending\nMushroomRingSmoke = Ending\nShockwaveInvertedThree = Ending\n"
+	"[FuelBombs]\nFX_FuelAirBombExplosion = Burning\nMy_BigGas = BlastAlone Moab\n";
+
+static void plainGame()		// without a list: the plain game's names, and only those
+{
+	CHECK( GXPackLists::lists().names() == 0 );
+	using namespace GXNuke;
+	for( const char *fx : { "FX_ChappoNuke", "FX_MegaChappoNuke", "FX_Nuke", "My_Shell" } )
+		CHECK( sizeOf( fx ) == 0.0f );
+	CHECK( smallOf( "FX_Nuke" ).size == 0.80f && smallOf( "FX_Nuke" ).speed == 1.2f && smallOf( "WeaponFX_NukeCannon" ).size == 0.46f && smallOf( "My_Shell" ).size == 0.0f );
+	for( const char *system : { "NewNukeMushroomStem", "MegaNewNukeMushroomStem", "NewNukeFlash", "PostNuclearBlastRadiationCore", "MegaRadiationFieldLarge" } )
+		CHECK( GXNuke::partOf( system ) == GXNuke::PART_NONE );
+	CHECK( GXNuke::partOf( "RadiationFieldLarge" ) == PART_HAZE );
+	for( const char *system : { "My_Flare", "NukeBombTruckShockwave", "NukeBombTruckFlare", "SiegeCannonShockwaveTruckMushroomRing", "NukeCannonMushroomExplosion2", "NukeShockwaveInvertedThree" } )
+		CHECK( smallPartOf( system ).part == GXNuke::PART_NONE );
+	CHECK( smallPartOf( "NukeCannonMushroomStem" ).part == PART_CLOUD && smallPartOf( "NukeFlare" ).part == PART_FLASH && smallPartOf( "NeutronFlare" ).shared );
+	CHECK( ZHRFuelAir::signOf( "FX_FuelAirBombExplosion" ).step == ZHRFuelAir::STEP_NONE && ZHRFuelAir::signOf( "FX_DaisyCutterExplode" ).step == ZHRFuelAir::STEP_OPEN );
+}
+
+static void overrides()		// a list's line for a name the engine knows counts, one that says nothing does not
+{
+	GXPackLists::lists() = GXPackLists::parse( "[NukeBlasts]\nFX_Nuke = Big\nFX_NukeGLA = None\nWeaponFX_NukeCannon = Small 0.5\nFX_BaikonurNuke = Huge 9\n"
+		"[NukeParts]\nNukeMushroomStem = Cloud\nRadiationFieldLarge = None\n[SmallNukeParts]\nNukeGLA* = None\nNukeGLARing = Haze\nNeutronFlare = Cloud\n"
+		"[FuelBombs]\nFX_DaisyCutterIgnite = Blast\nFX_MOABExplode = None\nFX_MOABIgnite = Sparkle\n" );
+	using namespace GXNuke;
+	CHECK( sizeOf( "FX_Nuke" ) == SIZE && smallOf( "FX_Nuke" ).size == 0.0f && smallOf( "FX_NukeGLA" ).size == 0.0f );
+	CHECK( smallOf( "WeaponFX_NukeCannon" ).size == 0.5f && smallOf( "WeaponFX_NukeCannon" ).speed == 1.0f && smallOf( "FX_BaikonurNuke" ).size == 0.80f );
+	CHECK( GXNuke::partOf( "NukeMushroomStem" ) == PART_CLOUD && GXNuke::partOf( "RadiationFieldLarge" ) == GXNuke::PART_NONE );
+	CHECK( smallPartOf( "NukeGLAShockwave" ).part == GXNuke::PART_NONE && smallPartOf( "NukeGLARing" ).part == PART_HAZE && smallPartOf( "NukeCannonRing" ).part == PART_CLOUD );
+	CHECK( smallPartOf( "NeutronFlare" ).part == PART_CLOUD && !smallPartOf( "NeutronFlare" ).shared );
+	using ZHRFuelAir::signOf;
+	CHECK( signOf( "FX_DaisyCutterIgnite" ).step == ZHRFuelAir::STEP_BLAST && signOf( "FX_MOABExplode" ).step == ZHRFuelAir::STEP_NONE && !signOf( "FX_MOABExplode" ).moab );
+	CHECK( signOf( "FX_MOABIgnite" ).step == ZHRFuelAir::STEP_IGNITE && signOf( "FX_MOABIgnite" ).moab );
+}
+
 int main()
 {
+	plainGame();
+	overrides();
+	GXPackLists::lists() = GXPackLists::parse( MOD_LIST );		// from here on with a mod's list
+
 	using namespace ZHRFuelAir;
-	// ---- Chaos's effect lists
+	// ---- the effect lists of bombs
+	CHECK( signOf( "My_BigGas" ).step == STEP_BLAST_ALONE && signOf( "My_BigGas" ).moab );
 	CHECK( signOf( "FX_FuelAirBombExplosion" ).step == STEP_OPEN_BURNING && OWN_BLAST < WAIT_BLAST && !signOf( "FX_FuelAirBombExplosion" ).moab );
 	CHECK( signOf( "FX_DaisyCutterIgnite" ).step == STEP_IGNITE && signOf( "FX_DaisyCutterFinalExplosion" ).step == STEP_BLAST );
 	CHECK( signOf( "WeaponFX_MOAB_Blast" ).step == STEP_BLAST_ALONE && signOf( "WeaponFX_MOAB_Blast" ).moab );
@@ -89,6 +135,7 @@ int main()
 	{
 		using GXNuke::sizeOf;
 		using GXNuke::partOf;
+		CHECK( sizeOf( "FX_ChappoNuke" ) == 1.0f && sizeOf( "FX_MegaChappoNuke" ) == 1.3f );
 		CHECK( sizeOf( "FX_ChappoNuke" ) > 0.5f && sizeOf( "FX_MegaChappoNuke" ) > sizeOf( "FX_ChappoNuke" ) );
 		for( const char *other : { "", "FX_NukeInitial", "FX_Nuke", "WeaponFX_NukeCannon", "WeaponFX_MOAB_Blast" } )
 			CHECK( sizeOf( other ) == 0.0f );
@@ -96,7 +143,7 @@ int main()
 		CHECK( partOf( "NewNukeMushroomStem" ) == GXNuke::PART_CLOUD && partOf( "MegaNewNukeMushroomStem" ) == GXNuke::PART_CLOUD && partOf( "NukeDustShockwave" ) == GXNuke::PART_CLOUD && partOf( "MegaNukeBlastWaveMidAir" ) == GXNuke::PART_CLOUD );
 		for( const char *stays : { "", "Mega", "NukeRadiationInitial", "ChinaNukeInitialHeatRing", "NukeMushroomStem", "DaisyExplosion" } )
 			CHECK( partOf( stays ) == GXNuke::PART_NONE );
-		for( const float size : { GXNuke::SIZE, GXNuke::MEGA_SIZE } )
+		for( const float size : { GXNuke::sizeOf( "FX_ChappoNuke" ), GXNuke::sizeOf( "FX_MegaChappoNuke" ) } )
 		{
 			float lastTop = 0.0f, lastR = 0.0f;
 			bool fine = true, steady = true;
@@ -131,6 +178,8 @@ int main()
 		CHECK( smallOf( "WeaponFX_NukeCannon" ).size > 0.3f && smallOf( "FX_NukeGLA" ).size > smallOf( "WeaponFX_NukeCannon" ).size && smallOf( "WeaponFX_NukeCannon" ).speed > 1.0f );
 		for( const char *other : { "", "FX_ChappoNuke", "FX_NukeInitial", "WeaponFX_NukeCannonMuzzleFlash", "Neutron_WeaponFX_NukeCannon", "WeaponFX_MOAB_Blast", "FX_NukeCannonDamageTransition" } )
 			CHECK( smallOf( other ).size == 0.0f );
+		CHECK( smallOf( "My_Shell" ).size == 0.66f && smallOf( "My_Shell" ).speed == 1.6f );
+		CHECK( smallPartOf( "My_Flare" ).part == GXNuke::PART_FLASH && smallPartOf( "My_Flare" ).shared && smallPartOf( "NukeBombTruck" ).part == GXNuke::PART_NONE );
 		CHECK( smallOf( nullptr ).size == 0.0f && GXNuke::sizeOf( "WeaponFX_NukeCannon" ) == 0.0f );
 		for( const char *cloud : { "NukeCannonMushroomStem", "NukeCannonMushroomExplosion2", "NukeGLAMushroomCloudRing", "NukeBombTruckShockwave", "NukeBaikonurRing", "NukeShockwaveInvertedThree", "NukeMushroomRingSmoke", "SiegeCannonShockwaveTruckMushroomRing", "NukeCannonBlastWave" } )
 			CHECK( smallPartOf( cloud ).part == GXNuke::PART_CLOUD && !smallPartOf( cloud ).shared && partOf( cloud ) != PART_GAS && GXNuke::partOf( cloud ) == GXNuke::PART_NONE );
@@ -188,7 +237,7 @@ int main()
 	{
 		const char *const plain[] = { "WeaponFX_BombTruckDefaultBombDetonation", "Demo_WeaponFX_BombTruckDefaultBombDetonation",
 			"WeaponFX_BombTruckHighExplosiveBombDetonation", "Demo_WeaponFX_BombTruckHighExplosiveBombDetonation",
-			"WeaponFX_BombTruckHighExplosiveBioBombDetonation" };	// (the last: Chaos's GLA bomb truck itself)
+			"WeaponFX_BombTruckHighExplosiveBioBombDetonation" };	// (the last: one that always carries toxin)
 		CHECK( GXTruck::blastOf( plain[4] ).size == GXTruck::blastOf( plain[2] ).size && GXTruck::blastOf( plain[4] ).speed == GXTruck::blastOf( plain[2] ).speed );
 		for( const char *fx : plain )
 			CHECK( GXTruck::blastOf( fx ).size > 0.2f && GXTruck::blastOf( fx ).size < 0.8f && GXTruck::blastOf( fx ).speed >= 1.0f );

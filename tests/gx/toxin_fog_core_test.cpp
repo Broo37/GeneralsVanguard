@@ -1,5 +1,5 @@
 // Host test for the 3D toxin fog's own rules (which fields, how strong, where on the screen). No engine needed:
-//   cl /std:c++17 /EHsc /nologo tests\gx\toxin_fog_core_test.cpp && toxin_fog_core_test.exe
+//   cl /std:c++17 /EHsc /nologo /I Core\GameEngine\Include tests\gx\toxin_fog_core_test.cpp && toxin_fog_core_test.exe
 // Exit code 0 = all checks passed; each failed check prints its line.
 
 #include "../../Core/GameEngineDevice/Source/W3DDevice/GameClient/GXRender/Device/GxFogMath.h"
@@ -35,10 +35,40 @@ static TestCloud cloudAt( float x, float y, float radius )
 	return c;
 }
 
+// A mod's list, as its gxlists.txt would have it
+static const char *const MOD_LIST =
+	"[GasWords]\nNerveGas = Viral Field\nAnthraxCloud = Cloud\nViralAcidCloud = Cloud\nOmega = Viral\nAlpha = Toxin\nBeta = Anthrax\n"
+	"[GasPictures]\nEXViralGas01 = 0.28 1.0 0.61\nEXViral2 = 1.0 0.21 0.21\nNoColour = 1.0\n";
+
+static void withoutAndOverrides()
+{
+	using namespace ZHRGas;
+	const auto is = []( const char *name, int kind, int role ) { const Gas g = classify( name ); return g.kind == kind && g.role == role; };
+	// without a list: the plain game's words, and only those
+	CHECK( GXPackLists::lists().names() == 0 );
+	CHECK( is( "PoisonFieldLarge", KIND_TOXIN, ROLE_FIELD ) && is( "AnthraxFieldMedium", KIND_ANTHRAX, ROLE_FIELD ) && is( "GC_Chem_AnthraxGammaFieldSmall", KIND_GAMMA, ROLE_FIELD ) );
+	CHECK( is( "GLAViralOutbreakClouds", KIND_VIRAL, ROLE_FIELD ) && is( "GLAViralOutbreakFumes", KIND_VIRAL, ROLE_CLOUD ) );
+	CHECK( is( "ToxinPuddleLarge", KIND_TOXIN, ROLE_RING ) && is( "AnthraxPuddle", KIND_ANTHRAX, ROLE_PUDDLE ) );
+	CHECK( is( "NerveGasFieldSmall", KIND_NONE, ROLE_NONE ) && is( "AnthraxCloud_Beta", KIND_NONE, ROLE_NONE ) && is( "PoisonFieldBetaSmallMedium", KIND_TOXIN, ROLE_FIELD ) );
+	float tint[3];
+	pictureTint( "EXViral2.tga", tint );
+	CHECK( tint[0] == 1.0f && tint[1] == 1.0f && tint[2] == 1.0f );
+
+	// whole names, and another meaning for a word the engine knows
+	GXPackLists::lists() = GXPackLists::parse( "[Gas]\nMy_Mist = Viral Cloud\nAnthraxFieldLarge = None\nToxinPuddle* = Gamma Field\nAnthraxFieldSmall = Toxin\n"
+		"[GasWords]\nPoison = Viral Field\nToxin = None\n" );
+	CHECK( is( "My_Mist", KIND_VIRAL, ROLE_CLOUD ) && is( "My_MistTrail", KIND_NONE, ROLE_NONE ) && is( "AnthraxFieldLarge", KIND_NONE, ROLE_NONE ) );
+	CHECK( is( "ToxinPuddleContinuous", KIND_GAMMA, ROLE_FIELD ) && is( "AnthraxFieldSmall", KIND_ANTHRAX, ROLE_FIELD ) );	// (the last: a line with only half an answer)
+	CHECK( is( "PoisonFieldLarge", KIND_VIRAL, ROLE_FIELD ) && is( "GC_Chem_ToxinPuddle", KIND_NONE, ROLE_NONE ) );
+}
+
 int main()
 {
 	using namespace ZHRGas;
-	// ---- which particle systems are fields (Chaos's and the plain game's names)
+	withoutAndOverrides();
+	GXPackLists::lists() = GXPackLists::parse( MOD_LIST );		// from here on with a mod's list
+
+	// ---- which particle systems are fields (a mod's and the plain game's names)
 	const auto is = []( const char *name, int kind, int role ) { const Gas g = classify( name ); return g.kind == kind && g.role == role; };
 	CHECK( is( "PoisonFieldLarge", KIND_TOXIN, ROLE_FIELD ) && is( "AnthraxFieldMedium", KIND_ANTHRAX, ROLE_FIELD ) );
 	CHECK( is( "GC_Chem_AnthraxGammaFieldSmall", KIND_GAMMA, ROLE_FIELD ) && is( "GC_Chem_AnthraxFieldGammaLarge", KIND_GAMMA, ROLE_FIELD ) );
@@ -53,6 +83,9 @@ int main()
 	for( const char *other : { "", "RadiationFieldLarge", "FireFieldSmall", "CleanupPuddle", "NapalmFuelPuddleLarge", "AnthraxBombExplosion", "ToxinSpray", "ViralTarget",
 			"ScudMissleLauncherViralExplosionTrailSmoke", "AnthraxTrail01", "NurgleViralAcidMissileExhaust" } )
 		CHECK( is( other, KIND_NONE, ROLE_NONE ) );
+	// a name with several words: the same one decides as ever
+	CHECK( is( "AnthraxCloud_OmegaGamma", KIND_VIRAL, ROLE_CLOUD ) && is( "AnthraxCloud_GammaAlpha", KIND_GAMMA, ROLE_CLOUD ) && is( "AnthraxCloud_AlphaBeta", KIND_TOXIN, ROLE_CLOUD ) );
+	CHECK( is( "AnthraxCloudField", KIND_ANTHRAX, ROLE_FIELD ) && is( "AnthraxCloudPuddle", KIND_ANTHRAX, ROLE_CLOUD ) && is( "NerveGas", KIND_NONE, ROLE_NONE ) && is( "AnthraxCloudFire", KIND_NONE, ROLE_NONE ) );
 	CHECK( KIND_COUNT * ROLE_COUNT < 256 );	// both fit one byte
 
 	// ---- a cloud's fog drifts after it, the same way whatever the number of pictures; a field stands still
@@ -93,7 +126,9 @@ int main()
 		CHECK( c[0] > 2.0f * c[1] );	// white puddles with a red picture: red
 		pictureTint( "EXViralGas01.tga", tint );
 		fogColour( KIND_GAMMA, 227 / 255.0f * tint[0], 0.0f, 235 / 255.0f * tint[2], c, ROLE_CLOUD );
-		CHECK( c[2] > 1.5f * c[0] && c[0] > c[1] && near( c[2], 0.6, 1e-3 ) );	// Chaos's magenta key is seen deep purple
+		CHECK( c[2] > 1.5f * c[0] && c[0] > c[1] && near( c[2], 0.6, 1e-3 ) );	// a magenta key is seen deep purple
+		pictureTint( "NoColour.tga", tint );	// (its line has no three numbers)
+		CHECK( tint[0] == 1.0f && tint[1] == 1.0f && tint[2] == 1.0f );
 		pictureTint( "EXPuddle.tga", tint );
 		CHECK( tint[0] == 1.0f && tint[1] == 1.0f && tint[2] == 1.0f );
 		fogColour( KIND_VIRAL, 47 / 255.0f, 57 / 255.0f, 2 / 255.0f, c );

@@ -19,14 +19,16 @@
 // 0 Hour Remastered's gas clouds, the sums: toxin and anthrax fields drawn as 3D ground fog (GXHud.ini ToxinFog). Plain C++, so
 // tests/gx can check them. DRAWING ONLY: a poison field is a logic object that fires a weapon about twice a second; that
 // weapon's effect starts a field particle system whose emission radius is the damage radius. Those systems are read, nothing else.
-// Ours: Chaos's "PoisonFieldBeta..." / "PoisonFieldGamma..." count as anthrax beta / gamma; its drifting clouds (Anthrax Bomb, SCUD
-// Storm, Nurgle), viral fields, nerve gas and a Toxin Tractor's sprayed ring are fog too; stream puddles inside a fog give way.
+// Ours: drifting clouds, viral fields and a Toxin Tractor's sprayed ring are fog too; stream puddles inside a fog give way. The words
+// and pictures only a mod has are in its gxlists.txt (Common/GXPackLists.h).
 
 #pragma once
 
 #include <ctype.h>
 #include <math.h>
 #include <string.h>
+
+#include "Common/GXPackLists.h"
 
 namespace ZHRGas
 {
@@ -77,35 +79,64 @@ namespace ZHRGas
 		return false;
 	}
 
+	/// A word in a system's name: the gas it stands for, and where it makes gas of the system
+	enum { IN_FIELD = 1, IN_PUDDLE = 2, MAKES_CLOUD = 4 };
+	struct Word { const char* word; int kind, at; };
+
+	/// The gas a line of a pack's list names, KIND_NONE = none
+	inline int listedKind(const GXPackLists::Entry& e)
+	{
+		return e.has("Viral") ? KIND_VIRAL : e.has("Gamma") ? KIND_GAMMA : e.has("Toxin") ? KIND_TOXIN : e.has("Anthrax") ? KIND_ANTHRAX : KIND_NONE;
+	}
+
 	/// Which gas a particle system is and what it does, by its name. Sprays, trails and blasts stay as they are.
 	inline Gas classify(const char* name)
 	{
 		const Gas none = { KIND_NONE, ROLE_NONE };
+		const GXPackLists::Lists& lists = GXPackLists::lists();
+		if (const GXPackLists::Entry* e = lists.find(GXPackLists::GAS, name))	// the whole name
+		{
+			const Gas is = { listedKind(*e), e->has("Field") ? ROLE_FIELD : e->has("Ring") ? ROLE_RING : e->has("Cloud") ? ROLE_CLOUD : e->has("Puddle") ? ROLE_PUDDLE : ROLE_NONE };
+			if (is.kind != KIND_NONE && is.role != ROLE_NONE)
+				return is;
+			if (e->has("None"))
+				return none;
+		}
 		if (containsNoCase(name, "Fire"))
 			return none;
-		const bool anthrax = containsNoCase(name, "Anthrax"), outbreak = containsNoCase(name, "ViralOutbreak");
+
+		// its words: the plain game's, and the pack's (which may give one of ours another meaning)
+		bool says[KIND_COUNT] = {};
+		int at = 0;
+		const auto take = [&](const Word& w)
+		{
+			if (!containsNoCase(name, w.word))
+				return;
+			says[w.kind] = true;
+			at |= w.at;
+		};
+		static const Word WORDS[] = { { "Anthrax", KIND_ANTHRAX, IN_FIELD | IN_PUDDLE }, { "Viral", KIND_VIRAL, IN_FIELD | IN_PUDDLE }, { "Gamma", KIND_GAMMA, 0 },
+			{ "Poison", KIND_NONE, IN_FIELD }, { "Toxin", KIND_NONE, IN_PUDDLE } };
+		for (const Word& w : WORDS)
+			if (lists.exact(GXPackLists::GAS_WORDS, w.word) == 0)
+				take(w);
+		for (const GXPackLists::Entry& e : lists.of[GXPackLists::GAS_WORDS])
+			take({ e.name.c_str(), listedKind(e), (e.has("Field") ? IN_FIELD : 0) | (e.has("Puddle") ? IN_PUDDLE : 0) | (e.has("Cloud") ? MAKES_CLOUD : 0) });
+
+		const bool outbreak = containsNoCase(name, "ViralOutbreak");
 		Gas gas = none;
 		if (containsNoCase(name, "Field"))
-		{
-			if (anthrax || containsNoCase(name, "Poison") || containsNoCase(name, "Viral") || containsNoCase(name, "NerveGas"))
-				gas.role = ROLE_FIELD;
-		}
-		else if (containsNoCase(name, "AnthraxCloud") || containsNoCase(name, "ViralAcidCloud") || (outbreak && containsNoCase(name, "Fumes")))
+			gas.role = (at & IN_FIELD) ? ROLE_FIELD : ROLE_NONE;
+		else if ((at & MAKES_CLOUD) || (outbreak && containsNoCase(name, "Fumes")))
 			gas.role = ROLE_CLOUD;
 		else if (outbreak && containsNoCase(name, "Clouds"))
 			gas.role = ROLE_FIELD;
-		else if (containsNoCase(name, "Puddle") && (anthrax || containsNoCase(name, "Toxin") || containsNoCase(name, "Viral")))
+		else if (containsNoCase(name, "Puddle") && (at & IN_PUDDLE))
 			gas.role = containsNoCase(name, "Large") ? ROLE_RING : ROLE_PUDDLE;
 		if (gas.role == ROLE_NONE)
 			return none;
-		if (containsNoCase(name, "Viral") || containsNoCase(name, "NerveGas") || containsNoCase(name, "Omega"))
-			gas.kind = KIND_VIRAL;
-		else if (containsNoCase(name, "Gamma"))
-			gas.kind = KIND_GAMMA;
-		else if (containsNoCase(name, "Alpha"))
-			gas.kind = KIND_TOXIN;
-		else
-			gas.kind = anthrax || containsNoCase(name, "Beta") ? KIND_ANTHRAX : KIND_TOXIN;
+		// a name that says two gases: the first of these
+		gas.kind = says[KIND_VIRAL] ? KIND_VIRAL : says[KIND_GAMMA] ? KIND_GAMMA : says[KIND_TOXIN] ? KIND_TOXIN : says[KIND_ANTHRAX] ? KIND_ANTHRAX : KIND_TOXIN;
 		return gas;
 	}
 
@@ -213,15 +244,20 @@ namespace ZHRGas
 		return 1.0f - 0.6f * t;
 	}
 
-	/// The game multiplies the colour key with the particle's picture. Puddles and smoke are grey; these pictures of Chaos have a
-	/// colour of their own (their average, the strongest part = 1): its magenta clouds are seen purple
+	/// The game multiplies the colour key with the particle's picture. The plain game's puddles and smoke are grey; a mod's pictures may
+	/// have a colour of their own (their average, the strongest part = 1): a magenta cloud can be seen purple
 	inline void pictureTint(const char* picture, float out[3])
 	{
-		static const float gas[3] = { 0.28f, 1.0f, 0.61f }, omega[3] = { 1.0f, 0.44f, 0.22f }, viral[3] = { 1.0f, 0.21f, 0.21f };
-		const float* tint = containsNoCase(picture, "EXViralGas01") ? gas : (containsNoCase(picture, "EXAnthrxOmga") ? omega
-			: (containsNoCase(picture, "EXViral2") ? viral : 0));
-		for (int k = 0; k < 3; ++k)
-			out[k] = tint ? tint[k] : 1.0f;
+		out[0] = out[1] = out[2] = 1.0f;
+		for (const GXPackLists::Entry& e : GXPackLists::lists().of[GXPackLists::GAS_PICTURES])
+		{
+			float tint[3];
+			if (!containsNoCase(picture, e.name.c_str()) || e.numbers(tint, 3) != 3)
+				continue;
+			for (int k = 0; k < 3; ++k)
+				out[k] = tint[k];
+			return;
+		}
 	}
 
 	/// The fog's colour from the system's brightest colour key: the game's own hue, a little calmer, never too dark to read

@@ -8,6 +8,7 @@
 
 #include "Common/GlobalData.h"
 #include "Common/GXKeptWrecks.h"
+#include "Common/GXPackLists.h"
 #include "Common/KindOf.h"
 #include "Common/DrawModule.h"
 #include "Common/NameKeyGenerator.h"
@@ -277,7 +278,10 @@ void runFx(Wreck& w, UnsignedInt frame)
 			sys = startSystem(s_sparkNames, w.pos, w.sparks);
 			if (sys != nullptr)
 			{
-				sys->scaleColors(1.0f, 0.25f, 0.05f);	// GeneralsX: Shockwave Chaos's picture for it (EXFire01.tga) is grey
+				// GeneralsX: a mod whose picture for it (EXFire01.tga) is grey says so in its list
+				const GXPackLists::Fire look = GXPackLists::fireOf(GXPackLists::lists());
+				if (look.tint)
+					sys->scaleColors(look.ember[0], look.ember[1], look.ember[2]);
 				sys->setLifetimeRange(7.0f, 11.0f);
 				sys->setSizeMultiplier(1.6f);
 			}

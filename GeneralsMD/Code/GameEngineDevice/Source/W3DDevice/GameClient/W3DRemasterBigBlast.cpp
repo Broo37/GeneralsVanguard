@@ -16,8 +16,8 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// W3DRemasterBigBlast.h. Follows a bomb by its effect lists as 0 Hour Remastered does (its W3DRemasterFuelAir.cpp), with Chaos's own
-// lists: there the parachute opens the bomb (FX_FuelAirBombExplosion) and the MOAB goes off at once (WeaponFX_MOAB_Blast).
+// W3DRemasterBigBlast.h. Follows a bomb by its effect lists as 0 Hour Remastered does (its W3DRemasterFuelAir.cpp), and a mod's
+// lists (gxlists.txt) too: there a bomb may open already lit, and the MOAB may go off at once (WeaponFX_MOAB_Blast).
 // Ours: the nuclear missile's mushroom (BigNukes, GXNukeCloudMath.h) and the smaller nukes' (SmallNukes), a switch each.
 // And a bomb truck's fire cloud (FireTrucks, GXFireTruckMath.h): the fuel air bomb's, smaller, at once.
 
@@ -43,7 +43,7 @@ namespace
 	const float SAME_BOMB = 60.0f;		///< the gas falls a little between a bomb's effects
 	const float FIRE_REACH = 340.0f;	///< a bomb's particles are never further from its middle
 	const float HIGHEST = 120.0f;		///< a bomb that goes off higher above the ground keeps its classic look
-	const float HIGHEST_NUKE = 200.0f;	///< Chaos lets the missile's gas go off up to 110 above the ground or a roof
+	const float HIGHEST_NUKE = 200.0f;	///< a missile may go off up to 110 above the ground or a roof
 	const int PART_NUKE = 100;			///< + GXNuke::Part, beside ZHRFuelAir::Part
 	const int PART_SMALL = 200, PART_SHARED = 300;	///< the same for a smaller nuke's (GXNuke::smallPartOf)
 	const int PART_TRUCK = 400, PART_TRUCK_SHARED = 500, PART_TRUCK_RIDES = 600;	///< a bomb truck's (GXTruck::partOf)

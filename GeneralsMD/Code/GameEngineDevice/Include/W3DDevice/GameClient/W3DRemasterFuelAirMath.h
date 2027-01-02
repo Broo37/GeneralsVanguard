@@ -25,6 +25,8 @@
 #include <math.h>
 #include <string.h>
 
+#include "Common/GXPackLists.h"
+
 namespace ZHRFuelAir
 {
 	inline float smooth(float a, float b, float x)
@@ -71,16 +73,22 @@ namespace ZHRFuelAir
 		return (c < 1.0f ? c : 1.0f) * (1.0f - smooth(FRONT_START + 0.08f, FRONT_START + 0.26f, ignite));
 	}
 
-	/// What an effect list of Chaos (and of the plain game) means for such a bomb
+	/// What an effect list (the plain game's here, a mod's in its gxlists.txt) means for such a bomb
 	enum Step { STEP_NONE = 0, STEP_OPEN, STEP_OPEN_BURNING, STEP_IGNITE, STEP_BLAST, STEP_BLAST_ALONE };	///< BURNING: lit as it opens, goes off by itself; BLAST: ends a bomb that is there; ALONE: also one of its own
-	const float OWN_BLAST = 1.1f;	///< Chaos's gas is lit the moment it is let out and goes off 1.0 to 1.1 s later; its own effects are not always shown
+	const float OWN_BLAST = 1.1f;	///< a BURNING bomb's gas is lit the moment it is let out and goes off 1.0 to 1.1 s later; its own effects are not always shown
 	struct Sign { int step; bool moab; };
 	inline Sign signOf(const char* fx)
 	{
 		static const struct { const char* name; Sign sign; } KNOWN[] = {
-			{ "FX_FuelAirBombExplosion", { STEP_OPEN_BURNING, false } }, { "FX_DaisyCutterExplode", { STEP_OPEN, false } }, { "FX_DaisyCutterIgnite", { STEP_IGNITE, false } },
+			{ "FX_DaisyCutterExplode", { STEP_OPEN, false } }, { "FX_DaisyCutterIgnite", { STEP_IGNITE, false } },
 			{ "FX_DaisyCutterFinalExplosion", { STEP_BLAST, false } }, { "FX_MOABExplode", { STEP_OPEN, true } }, { "FX_MOABIgnite", { STEP_IGNITE, true } },
 			{ "FX_MOABFinalExplosion", { STEP_BLAST, true } }, { "WeaponFX_MOAB_Blast", { STEP_BLAST_ALONE, true } } };
+		static const struct { const char* word; int step; } WORDS[] = { { "Open", STEP_OPEN }, { "Burning", STEP_OPEN_BURNING }, { "Ignite", STEP_IGNITE },
+			{ "Blast", STEP_BLAST }, { "BlastAlone", STEP_BLAST_ALONE }, { "None", STEP_NONE } };
+		if (const GXPackLists::Entry* e = GXPackLists::lists().exact(GXPackLists::FUEL_BOMBS, fx))
+			for (const auto& w : WORDS)
+				if (e->has(w.word))
+					return { w.step, w.step != STEP_NONE && e->has("Moab") };
 		for (const auto& k : KNOWN)
 			if (fx != nullptr && strcmp(fx, k.name) == 0)
 				return k.sign;

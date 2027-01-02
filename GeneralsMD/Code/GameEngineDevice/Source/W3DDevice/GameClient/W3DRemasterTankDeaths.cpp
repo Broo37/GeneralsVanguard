@@ -15,6 +15,7 @@
 #include "Common/KindOf.h"
 #include "Common/DrawModule.h"
 #include "Common/FileSystem.h"
+#include "Common/GXPackLists.h"
 #include "Common/ThingTemplate.h"
 #include "GameClient/ClientRandomValue.h"
 #include "GameClient/Display.h"
@@ -149,8 +150,8 @@ bool skippedModel(RenderObjClass* robj)
 	return false;
 }
 
-// GeneralsX: the barricade fire first: FireTankSmall is the same fire with EXFire01.tga, which Shockwave Chaos ships in grey
-const char* const s_fireNames[] = { "FireBurningBarricade01", "FireTankSmall", "SmolderingFire", "TankFire", nullptr };
+// GeneralsX: a mod whose FireTankSmall does not look like a fire names another one in its list (FirstFire, Common/GXPackLists.h)
+const char* const s_fireNames[] = { "FireTankSmall", "SmolderingFire", "TankFire", nullptr };
 const char* const s_smokeNames[] = { "SmokeBurningBarricade01", "SmolderingSmoke", "SmallLightSmokeColumn", nullptr };
 const char* const s_landFireNames[] = { "SmolderingFire", "FireTankSmall", nullptr };
 const char* const s_trailNames[] = { "SmallLightSmokeColumn", "SmolderingSmoke", nullptr };
@@ -196,7 +197,16 @@ ParticleSystemID startSystem(const char* const* names, const Coord3D& pos, float
 {
 	if (!particleBudgetOk(share))
 		return INVALID_PARTICLE_SYSTEM_ID;
-	const ParticleSystemTemplate* tmpl = findFirst(names);
+	GXPackLists::Fire look;
+	const ParticleSystemTemplate* tmpl = nullptr;
+	if (names == s_fireNames)
+	{
+		look = GXPackLists::fireOf(GXPackLists::lists());
+		if (!look.first.empty())
+			tmpl = TheParticleSystemManager->findTemplate(look.first.c_str());
+	}
+	if (tmpl == nullptr)
+		tmpl = findFirst(names);
 	if (tmpl == nullptr)
 		return INVALID_PARTICLE_SYSTEM_ID;
 	ParticleSystem* sys = TheParticleSystemManager->createParticleSystem(tmpl);
@@ -204,8 +214,8 @@ ParticleSystemID startSystem(const char* const* names, const Coord3D& pos, float
 		return INVALID_PARTICLE_SYSTEM_ID;
 	if (share >= 1.0f)
 		sys->setPriority(CRITICAL);
-	if (names == s_fireNames)
-		sys->scaleColors(1.0f, 0.55f, 0.15f);	// GeneralsX: Shockwave Chaos's fire pictures are pale; its own fires colour them too
+	if (look.tint)	// GeneralsX: the mod's fire pictures are pale
+		sys->scaleColors(look.fire[0], look.fire[1], look.fire[2]);
 	sys->setPosition(&pos);
 	sys->setSaveable(FALSE);	// never in save games
 	return sys->getSystemID();

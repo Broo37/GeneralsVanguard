@@ -101,9 +101,9 @@ int main( int argc, char **argv )
 		CHECK( pool.count <= MAX_RINGS );
 		CHECK( radiusAt( nuke, 1.0f ) > radiusAt( nuke, 0.5f ) && fade( 1.0f ) == 0.0f );
 		CHECK( pick( "FX_NukeCannonMuzzleFlash", 0, 4 ).kind == KIND_NONE );
-		CHECK( pick( "WeaponFX_NukeClearTankShellDetonation", 0, 0 ).kind == KIND_NONE );	// Chaos: one tank shell
+		CHECK( pick( "WeaponFX_NukeClearTankShellDetonation", 0, 0 ).kind == KIND_NONE );	// one tank shell
 		CHECK( pick( "WeaponFX_NukeTankDetonation", 15, 2 ).kind == KIND_NONE );
-		CHECK( pick( "WeaponFX_SoyuzMissileDetonation", 250, 4 ).kind == KIND_BIGBOMB );	// Chaos: a bomb of its own
+		CHECK( pick( "WeaponFX_SoyuzMissileDetonation", 250, 4 ).kind == KIND_BIGBOMB );	// a bomb of its own
 	}
 
 	// ---- wrecks: a wreck's light only goes down, and never below the charred floor
@@ -137,8 +137,14 @@ int main( int argc, char **argv )
 	// ---- helicopter dust and wakes
 	CHECK( ZHRRotor::isRotorName( "AmericaVehicleComanche" ) );
 	CHECK( ZHRRotor::isRotorName( "AmericaVehicleChinook" ) );
-	CHECK( ZHRRotor::isRotorName( "Infa_ChinaVehicleHind" ) && ZHRRotor::isRotorName( "Salv_GLAVehicleMI8Gunship" ) );	// Chaos
-	CHECK( !ZHRRotor::isRotorName( "AmericaJetRaptor" ) && !ZHRRotor::isRotorName( "RA2Kirov" ) );
+	CHECK( ZHRRotor::isRotorName( "Nuke_ChinaVehicleHelix" ) && !ZHRRotor::isRotorName( "HelixBlades" ) && !ZHRRotor::isRotorName( nullptr ) );
+	CHECK( !ZHRRotor::isRotorName( "Infa_ChinaVehicleHind" ) && !ZHRRotor::isRotorName( "Salv_GLAVehicleMI8Gunship" ) );	// a mod's: only with its list
+	GXPackLists::lists() = GXPackLists::parse( "[Helicopters]\nhind = Yes\nMI8 = Yes\n" );
+	CHECK( ZHRRotor::isRotorName( "Infa_ChinaVehicleHind" ) && ZHRRotor::isRotorName( "Salv_GLAVehicleMI8Gunship" ) && ZHRRotor::isRotorName( "AmericaVehicleComanche" ) );
+	CHECK( !ZHRRotor::isRotorName( "AmericaJetRaptor" ) && !ZHRRotor::isRotorName( "RA2Kirov" ) && !ZHRRotor::isRotorName( "MI8HipRocket" ) );
+	GXPackLists::lists() = GXPackLists::parse( "[Helicopters]\nHelix = No\nGyro = Yes\nTower = Yes\nDrone = No\n" );		// the list's word counts
+	CHECK( !ZHRRotor::isRotorName( "ChinaVehicleHelix" ) && ZHRRotor::isRotorName( "My_TowerGyro" ) && !ZHRRotor::isRotorName( "My_GyroDrone" ) && !ZHRRotor::isRotorName( "My_GyroHull" ) );
+	GXPackLists::lists() = GXPackLists::Lists();
 	CHECK( ZHRRotor::strength( 5.0f ) > ZHRRotor::strength( 80.0f ) && ZHRRotor::strength( ZHRRotor::HEIGHT_NONE ) == 0.0f );
 	{
 		auto world = std::make_unique<ZHRWakes::World>();

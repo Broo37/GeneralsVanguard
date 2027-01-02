@@ -17,13 +17,15 @@
 */
 
 // A nuclear missile over its life as one cloud of the kind GX_FOG_KIND_NUKE (gx_fog_nuke.frag): a white flash, a fireball that lifts off,
-// a mushroom that rolls and climbs behind a wall of dust, grey smoke that drifts apart. It keeps the time of Chaos's own (FX_ChappoNuke:
-// 16 s). Plain sums only, no random numbers, no game headers: tests/gx checks them. Drawing only.
+// a mushroom that rolls and climbs behind a wall of dust, grey smoke that drifts apart. It keeps the time
+// of a big classic effect (16 s). Which effects and particle systems are meant: the plain game's are here, a mod's in its gxlists.txt
+// (Common/GXPackLists.h). Plain sums only, no random numbers, no game headers: tests/gx checks them. Drawing only.
 
 #pragma once
 
 #include <string.h>
 
+#include "Common/GXPackLists.h"
 #include "W3DRemasterFuelAirMath.h"
 
 namespace GXNuke
@@ -32,14 +34,18 @@ namespace GXNuke
 	using ZHRFuelAir::rise;
 
 	const float LIFE = 18.0f;	///< seconds until the last glow in the ground has gone (the smoke: 17)
-	const float SIZE = 1.0f, MEGA_SIZE = 1.3f;	///< (Chaos's own climbs out of the picture: this cap stays in it)
+	const float SIZE = 1.0f;	///< of a big one the list gives no size (one much bigger climbs out of the picture)
 
-	/// The effect list that raises the mushroom, two seconds after the missile hits: its size, 0 = not one
+	/// The effect list that raises the mushroom, two seconds after the missile hits: its size, 0 = not one. Only a pack's list names any:
+	/// the plain game's missile plays FX_Nuke, a smaller one's
 	inline float sizeOf(const char* fx)
 	{
-		if (fx == nullptr)
+		const GXPackLists::Entry* e = GXPackLists::lists().find(GXPackLists::NUKE_BLASTS, fx);
+		if (e == nullptr || !e->has("Big"))
 			return 0.0f;
-		return strcmp(fx, "FX_ChappoNuke") == 0 ? SIZE : (strcmp(fx, "FX_MegaChappoNuke") == 0 ? MEGA_SIZE : 0.0f);
+		float size = SIZE;
+		e->numbers(&size, 1);
+		return size;
 	}
 
 	/// The smaller ones (SmallNukes): the same mushroom, smaller and quicker. By what sets them off: how far each really reaches.
@@ -48,18 +54,23 @@ namespace GXNuke
 	{
 		static const struct { const char* fx; Small is; } LIST[] = {
 			{ "Nuke_WeaponFX_NapalmMissileDetonation", { 0.32f, 2.4f } },	// a nuclear tank dies
-			{ "FX_NukeCarpetBombExplosion", { 0.32f, 2.4f } },				// ... and the Rad Cannon's shell
 			{ "WeaponFX_NukeCannon", { 0.46f, 2.0f } },						// (the plain one, and the nuclear general's MiG)
-			{ "Nuke_WeaponFX_NukeCannon", { 0.56f, 1.8f } },					// (his cannon, Helix and charges: Chaos makes them bigger)
+			{ "Nuke_WeaponFX_NukeCannon", { 0.56f, 1.8f } },					// (his cannon, Helix and charges)
 			{ "FX_ChinaPowerPlantDeath", { 0.46f, 2.0f } },
 			{ "FX_ChinaVehicleNukeCannonDeathExplosion", { 0.46f, 2.0f } },
-			{ "FX_SiegeCannonShockwaveNukeDetonation", { 0.46f, 2.0f } },
-			{ "FX_Demo_BombTruckNukeDetonation", { 0.66f, 1.6f } },
 			{ "FX_NukeGLA", { 0.80f, 1.2f } },								// a missile silo dies
 			{ "FX_Nuke", { 0.80f, 1.2f } },
-			{ "FX_NukeBunkerNuke", { 0.80f, 1.2f } },
 			{ "FX_BaikonurNuke", { 0.80f, 1.2f } },
 			{ "WeaponFX_CINEConvoyNuke", { 0.80f, 1.2f } } };
+		if (const GXPackLists::Entry* e = GXPackLists::lists().find(GXPackLists::NUKE_BLASTS, fx))
+		{
+			float is[2] = { 0.0f, 1.0f };
+			e->numbers(is, 2);
+			if (e->has("Small") && is[0] > 0.0f && is[1] > 0.0f)
+				return { is[0], is[1] };
+			if (e->has("Big") || e->has("None"))
+				return { 0.0f, 1.0f };
+		}
 		if (fx != nullptr)
 			for (const auto& l : LIST)
 				if (strcmp(fx, l.fx) == 0)
@@ -67,58 +78,72 @@ namespace GXNuke
 		return { 0.0f, 1.0f };
 	}
 
-	/// The particle systems it takes the place of (the mega missile's have the same names behind "Mega"), and the orange haze of the radiation
-	/// that comes half way through: it marks a deadly place, so it is only let in as the smoke goes
-	/// Chaos's own blinding flash stays at first and goes as the mushroom takes over.
+	/// The particle systems it takes the place of, and the orange haze of the radiation that comes half way through: it marks a deadly place,
+	/// so it is only let in as the smoke goes. The effect's own blinding flash stays at first and goes as the mushroom takes over.
 	enum Part { PART_NONE = 0, PART_CLOUD, PART_HAZE, PART_FLASH };
 	inline float flashLeft(float b) { return 1.0f - smooth(0.8f, 2.5f, b); }	// (longer than the white ball: 1.4)
 	inline float hazeLeft(float b) { return 0.10f * smooth(7.0f, 9.0f, b) + 0.90f * smooth(12.0f, 17.0f, b); }
+	struct SmallPart { Part part; bool shared; };	///< shared: other explosions use that system too, so it is theirs only when it starts right with them
+	/// What a pack's list says of a system; false = nothing
+	inline bool listedPart(GXPackLists::Section section, const char* system, SmallPart& is)
+	{
+		const GXPackLists::Entry* e = GXPackLists::lists().find(section, system);
+		if (e == nullptr)
+			return false;
+		is.shared = e->has("Shared");
+		is.part = e->has("Cloud") ? PART_CLOUD : e->has("Haze") ? PART_HAZE : e->has("Flash") ? PART_FLASH : PART_NONE;
+		return is.part != PART_NONE || e->has("None");
+	}
 	inline Part partOf(const char* system)
 	{
-		static const char* const PARTS[] = { "NewNukeMushroomStem",
-			"NewNukeMushroomCloudRing", "NewNukeMushroomRing", "NewNukeMushroomRingSlow", "NewNukeMushroomExplosion", "NewNukeShockwave", "NewNukeShockwaveInverted",
-			"NukeDustShockwave", "NukeBlastWaveMidAir", "NukeBlastWaveMidAirSpherical", "NukeInitialBlastwaves" };
-		if (strncmp(system, "Mega", 4) == 0)
-			system += 4;
-		if (strncmp(system, "NewNukeFla", 10) == 0)	// NewNukeFlash, ...GroundAligned, ...Critical, NewNukeFlare
-			return PART_FLASH;
-		for (const char* p : PARTS)
-			if (strcmp(system, p) == 0)
-				return PART_CLOUD;
+		SmallPart listed = { PART_NONE, false };
+		if (listedPart(GXPackLists::NUKE_PARTS, system, listed))
+			return listed.part;
 		// (the glow on the ground adds up to one yellow patch: it waits with the haze)
-		return strncmp(system, "PostNuclear", 11) == 0 || strcmp(system, "RadiationFieldLarge") == 0 ? PART_HAZE : PART_NONE;
+		return strcmp(system, "RadiationFieldLarge") == 0 ? PART_HAZE : PART_NONE;
 	}
 
-	/// The same for the smaller ones. shared: other explosions use that system too, so it is theirs only when it starts right with them
-	struct SmallPart { Part part; bool shared; };
-	const float SMALL_WAIT = 5.2f, SHARED_WAIT = 0.7f;	///< seconds: Chaos starts the last of a list's systems this much later
+	/// The same for the smaller ones.
+	const float SMALL_WAIT = 5.2f, SHARED_WAIT = 0.7f;	///< seconds: the last of a list's systems may start this much later
 	/// What is left of the radiation's glow on the ground: it burned right over the stem. A little from the start: the place is deadly
 	inline float smallHazeLeft(float b) { return 0.22f + 0.78f * smooth(9.0f, 14.0f, b); }
+	inline Part endingOf(const char* ending)
+	{
+		if (strcmp(ending, "Flare") == 0)
+			return PART_FLASH;
+		static const char* const ENDINGS[] = { "MushroomExplosion", "MushroomCloudRing", "MushroomRing", "MushroomStem", "Ring", "BlastWave", "Shockwave", "ShockwaveInverted" };
+		for (const char* p : ENDINGS)
+			if (strcmp(ending, p) == 0)
+				return PART_CLOUD;
+		const GXPackLists::Entry* e = GXPackLists::lists().exact(GXPackLists::SMALL_NUKE_PARTS, ending);
+		return e != nullptr && e->has("Ending") ? PART_CLOUD : PART_NONE;
+	}
 	inline SmallPart smallPartOf(const char* system)
 	{
+		SmallPart listed = { PART_NONE, false };
+		if (listedPart(GXPackLists::SMALL_NUKE_PARTS, system, listed))
+			return listed;
 		if (strcmp(system, "RadiationFieldMedium") == 0 || strcmp(system, "RadiationFieldSmall") == 0)
 			return { PART_HAZE, false };
-		static const char* const FLASHES[] = { "NeutronFlare", "SSNRFlare", "ImpactFlare", "ImpactFlare2" };
-		static const char* const CLOUDS[] = { "NeutronDustRingDust", "Blastwave", "seismicDust", "UpgradeCarpetBombWave", "UpgradeCarpetBombExplosionPuff" };
-		for (const char* p : FLASHES)
-			if (strcmp(system, p) == 0)
-				return { PART_FLASH, true };
+		if (strcmp(system, "NeutronFlare") == 0)
+			return { PART_FLASH, true };
+		static const char* const CLOUDS[] = { "NeutronDustRingDust", "seismicDust", "UpgradeCarpetBombWave", "UpgradeCarpetBombExplosionPuff" };
 		for (const char* p : CLOUDS)
 			if (strcmp(system, p) == 0)
 				return { PART_CLOUD, true };
-		static const char* const FAMILIES[] = { "NukeCannon", "NukeBombTruck", "NukeGLA", "NukeBaikonur", "SiegeCannonShockwaveTruck", "Nuke" };	// ("Nuke" last)
-		static const char* const PARTS[] = { "MushroomExplosion", "MushroomExplosion2", "MushroomCloudRing", "MushroomRing", "MushroomRing2", "MushroomRingSmoke",
-			"MushroomStem", "MushroomStem2", "Ring", "BlastWave", "Shockwave", "ShockwaveInverted", "ShockwaveInverted2", "ShockwaveInvertedTwo", "ShockwaveInvertedThree" };
+		// what starts like a family and goes on with one of the endings
+		static const char* const FAMILIES[] = { "NukeCannon", "NukeGLA", "NukeBaikonur", "Nuke" };
 		for (const char* f : FAMILIES)
 		{
-			const size_t n = strlen(f);
-			if (strncmp(system, f, n) != 0)
-				continue;
-			if (strcmp(system + n, "Flare") == 0)
-				return { PART_FLASH, false };
-			for (const char* p : PARTS)
-				if (strcmp(system + n, p) == 0)
-					return { PART_CLOUD, false };
+			const Part part = strncmp(system, f, strlen(f)) == 0 ? endingOf(system + strlen(f)) : PART_NONE;
+			if (part != PART_NONE)
+				return { part, false };
+		}
+		for (const GXPackLists::Entry& e : GXPackLists::lists().of[GXPackLists::SMALL_NUKE_PARTS])
+		{
+			const Part part = e.has("Family") && GXPackLists::same(e.name.c_str(), system, e.name.size()) ? endingOf(system + e.name.size()) : PART_NONE;
+			if (part != PART_NONE)
+				return { part, false };
 		}
 		return { PART_NONE, false };
 	}

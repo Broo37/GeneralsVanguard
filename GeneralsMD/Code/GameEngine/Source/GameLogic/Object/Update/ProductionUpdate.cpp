@@ -34,6 +34,7 @@
 #include "Common/BuildAssistant.h"
 #include "Common/CRCDebug.h"
 #include "Common/GameState.h"
+#include "Common/GXRepeatBuild.h"	// GeneralsX: repeat production
 #include "Common/Player.h"
 #include "Common/Radar.h"
 #include "Common/ThingFactory.h"
@@ -195,13 +196,104 @@ ProductionUpdate::ProductionUpdate( Thing *thing, const ModuleData* moduleData )
 	m_setFlags.clear();
 	m_flagsDirty = FALSE;
 	m_specialPowerConstructionCommandButton = nullptr;
+	for( Int k = 0; k < GX_REPEAT_KINDS; ++k )
+		m_gxRepeat[k] = nullptr;
+	m_gxRepeatCount = 0;
+	m_gxRepeatOwner = nullptr;
 
+}
+
+// GeneralsX: repeat production (Common/GXRepeatBuild.h) --------------------------------------------
+Int ProductionUpdate::s_gxRepeatKinds = 0;
+
+void ProductionUpdate::gxRepeatClear()
+{
+	static_assert( (Int)GX_REPEAT_KINDS == (Int)GXRepeatBuild::MAX_KINDS, "the list is as long as the rule says" );
+	s_gxRepeatKinds -= m_gxRepeatCount;
+	m_gxRepeatCount = 0;
+	m_gxRepeatOwner = nullptr;
+}
+
+void ProductionUpdate::gxRepeatForget( const ThingTemplate *unitType )
+{
+	const Int before = m_gxRepeatCount;
+	m_gxRepeatCount = GXRepeatBuild::forget( m_gxRepeat, m_gxRepeatCount, unitType );
+	s_gxRepeatKinds += m_gxRepeatCount - before;
+}
+
+Bool ProductionUpdate::gxRepeats( const ThingTemplate *unitType ) const
+{
+	for( Int k = 0; k < m_gxRepeatCount; ++k )
+		if( m_gxRepeat[k] == unitType || ( unitType != nullptr && m_gxRepeat[k]->isEquivalentTo( unitType ) ) )
+			return TRUE;
+	return FALSE;
+}
+
+/** Switch repeat for a unit: it is ordered again whenever none of it is left in the queue. The order comes from a click on
+	* the unit's build button in this factory; TRUE = it repeats now. */
+Bool ProductionUpdate::gxToggleRepeat( const ThingTemplate *unitType )
+{
+	Object *us = getObject();
+	const Player *player = us->getControllingPlayer();
+	if( unitType == nullptr || player == nullptr )
+		return FALSE;
+	if( m_gxRepeatOwner != player )
+		gxRepeatClear();
+	// the list holds one spelling of a unit: the one already on it, if it is there
+	for( Int k = 0; k < m_gxRepeatCount; ++k )
+		if( m_gxRepeat[k]->isEquivalentTo( unitType ) )
+			unitType = m_gxRepeat[k];
+	const Int before = m_gxRepeatCount;
+	bool on = false;
+	m_gxRepeatCount = GXRepeatBuild::toggle( m_gxRepeat, m_gxRepeatCount, unitType, &on );
+	s_gxRepeatKinds += m_gxRepeatCount - before;
+	m_gxRepeatOwner = m_gxRepeatCount > 0 ? player : nullptr;
+	setIdleSkip( FALSE );	// the next update() has a list to look at
+	if( on )
+		gxRepeatLook();		// the first one now, not a moment later
+	return on ? TRUE : FALSE;
+}
+
+/** Order one more of every unit on the list that has run out. What cannot be ordered this moment (no money, a full queue,
+	* no parking place, the factory without power) waits for the next look. */
+void ProductionUpdate::gxRepeatLook()
+{
+	Object *us = getObject();
+	const Player *player = us->getControllingPlayer();
+	if( player == nullptr || player != m_gxRepeatOwner )
+	{
+		gxRepeatClear();
+		return;
+	}
+	if( us->getStatusBits().test( OBJECT_STATUS_SOLD ) || us->getStatusBits().test( OBJECT_STATUS_UNDER_CONSTRUCTION ) )
+		return;
+	for( Int k = 0; k < m_gxRepeatCount; )
+	{
+		const ThingTemplate *unitType = m_gxRepeat[k];
+		const Bool canNow = TheBuildAssistant->canMakeUnit( us, unitType ) == CANMAKE_OK;
+		switch( GXRepeatBuild::step( (Int)countUnitTypeInQueue( unitType ), player->allowedToBuild( unitType ) != FALSE, canNow != FALSE ) )
+		{
+			case GXRepeatBuild::ORDER:
+				queueCreateUnit( unitType, requestUniqueUnitID() );
+				++k;
+				break;
+			case GXRepeatBuild::FORGET:
+				gxRepeatForget( unitType );		// the next one moved into this place
+				break;
+			default:
+				++k;
+				break;
+		}
+	}
 }
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 ProductionUpdate::~ProductionUpdate()
 {
+
+	s_gxRepeatKinds -= m_gxRepeatCount;	// GeneralsX: repeat production
+	m_gxRepeatCount = 0;
 
 	// destroy any queued productions
 	ProductionEntry *production;
@@ -455,6 +547,18 @@ Bool ProductionUpdate::cancelUnitCreate( ProductionID productionID )
 		// are we at the one we want get rid of it
 		if( production->m_productionID == productionID )
 		{
+			// GeneralsX: repeat production - taking a unit out of the queue by hand ends its repeat, or it would come straight back
+			if( production->m_type == PRODUCTION_UNIT && m_gxRepeatCount > 0 )
+			{
+				for( Int k = 0; k < m_gxRepeatCount; ++k )
+				{
+					if( m_gxRepeat[k]->isEquivalentTo( production->m_objectToProduce ) )
+					{
+						gxRepeatForget( m_gxRepeat[k] );
+						break;
+					}
+				}
+			}
 			return cancelUnitCreate( production );
 		}
 	}
@@ -625,6 +729,13 @@ UpdateSleepTime ProductionUpdate::update()
 
 	}
 
+	// GeneralsX: repeat production (Common/GXRepeatBuild.h) - what is on the list and has run out is ordered again
+	if( m_gxRepeatCount > 0 && GXRepeatBuild::looksNow( now, (UnsignedInt)us->getID() ) )
+	{
+		gxRepeatLook();
+		production = m_productionQueue;
+	}
+
 	// if nothing in the queue get outta here
 	if( production == nullptr )
 	{
@@ -638,7 +749,8 @@ UpdateSleepTime ProductionUpdate::update()
 				if( m_doors[ i ].m_doorOpenedFrame || m_doors[ i ].m_doorWaitOpenFrame || m_doors[ i ].m_doorClosedFrame )
 					doorsIdle = FALSE;
 		}
-		setIdleSkip( m_constructionCompleteFrame == 0 && m_flagsDirty == FALSE && doorsIdle );
+		setIdleSkip( m_constructionCompleteFrame == 0 && m_flagsDirty == FALSE && doorsIdle && m_gxRepeatCount == 0 );	// a repeat list waits for money
+
 		return UPDATE_SLEEP_NONE;
 	}
 

@@ -36,6 +36,7 @@
 
 // FORWARD REFERENCES //////////////////////////////////////////////////////////////////////////////
 class ProductionEntry;
+class Player;
 class ThingTemplate;
 class UpgradeTemplate;
 
@@ -177,6 +178,10 @@ public:
 	virtual const CommandButton* getSpecialPowerConstructionCommandButton() const = 0;
 	virtual void setSpecialPowerConstructionCommandButton( const CommandButton *commandButton ) = 0;
 
+	// GeneralsX: repeat production (Common/GXRepeatBuild.h)
+	virtual Bool gxToggleRepeat( const ThingTemplate * ) { return FALSE; }	///< switch it for this unit; TRUE = it repeats now
+	virtual Bool gxRepeats( const ThingTemplate * ) const { return FALSE; }
+
 };
 
 //-------------------------------------------------------------------------------------------------
@@ -241,7 +246,22 @@ public:
 	// DieModuleInterface
 	virtual void onDie( const DamageInfo *damageInfo ) override;
 
+	// GeneralsX: repeat production (Common/GXRepeatBuild.h)
+	virtual Bool gxToggleRepeat( const ThingTemplate *unitType ) override;
+	virtual Bool gxRepeats( const ThingTemplate *unitType ) const override;
+	static Int gxRepeatingAnywhere() { return s_gxRepeatKinds; }	///< kinds on repeat in all factories: 0 = nobody has a mark to draw
+
 protected:
+
+	void gxRepeatLook();								///< order what is on the repeat list and has run out
+	void gxRepeatForget( const ThingTemplate *unitType );
+	void gxRepeatClear();
+
+	enum { GX_REPEAT_KINDS = 9 };				///< GXRepeatBuild::MAX_KINDS
+	const ThingTemplate *m_gxRepeat[GX_REPEAT_KINDS];	///< the units this factory keeps making (NOT SAVED: a loaded game repeats nothing)
+	Int m_gxRepeatCount;
+	const Player *m_gxRepeatOwner;			///< whose list it is: a captured factory forgets it
+	static Int s_gxRepeatKinds;
 
 	void addToProductionQueue( ProductionEntry *production );				///< add to *END* of production queue list
 	void removeFromProductionQueue( ProductionEntry *production );	///< remove production from the queue list

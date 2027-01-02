@@ -41,6 +41,7 @@
 #include "GameClient/GXRelayList.h"		// S1-3: the signed relay list's home (getRelayAddress)
 #include "GameClient/Display.h"
 #include "GameClient/LookAtXlat.h"
+#include "GameClient/GXMasterVolume.h"
 #include "GameClient/Mouse.h"
 
 #include "GameLogic/ScriptEngine.h"
@@ -1044,6 +1045,15 @@ Real OptionPreferences::getMusicVolume()
 		volume = 0.0f;
 	}
 	return volume;
+}
+
+Real OptionPreferences::getMasterVolume() const
+{
+	OptionPreferences::const_iterator it = find("MasterVolume");
+	float volume = 0.0f;
+	if (it == end() || sscanf(it->second.str(), "%f", &volume) != 1)
+		return (Real)GXMasterVolumeRule::FULL;
+	return GXMasterVolumeRule::percent(volume);
 }
 
 Real OptionPreferences::getMoneyTransactionVolume() const

@@ -65,6 +65,7 @@
 
 #include "GameClient/ControlBar.h"
 #include "GameClient/Drawable.h"
+#include "GameClient/GXMasterVolume.h"
 #include "GameClient/View.h"
 #if RTS_ZEROHOUR
 #include "GameClient/GXPhotoMode.h"
@@ -1408,6 +1409,7 @@ void INI::parseAudioSettingsDefinition( INI *ini )
 	TheAudio->friend_getAudioSettings()->m_preferredSpeechVolume	= prefs.getSpeechVolume() / 100.0f;
 	TheAudio->friend_getAudioSettings()->m_preferredMusicVolume		= prefs.getMusicVolume() / 100.0f;
 	TheAudio->friend_getAudioSettings()->m_preferredMoneyTransactionVolume = prefs.getMoneyTransactionVolume() / 100.0f;
+	TheAudio->setMasterVolume(GXMasterVolumeRule::gain(prefs.getMasterVolume()));	// GeneralsX: kept until the device is open
 
 	// GeneralsX: DO NOT "APPLY" THESE HERE. It is the obvious-looking fix and
 	// it is wrong, measured: this parse runs BEFORE AudioManager::init(), while m_script*Volume is

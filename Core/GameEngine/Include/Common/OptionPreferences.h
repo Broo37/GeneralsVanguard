@@ -135,6 +135,7 @@ public:
 	Real getSpeechVolume();
 	Real getMusicVolume();
 	Real getMoneyTransactionVolume() const;
+	Real getMasterVolume() const;		///< GeneralsX: 0..100 over all of them, 100 without the line
 	Bool saveCameraInReplays();
 	Bool useCameraInReplays();
 	Bool getPlayerObserverEnabled() const;

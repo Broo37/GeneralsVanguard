@@ -3350,6 +3350,24 @@ static void gxSubtitleDraw( const AsciiString &fontName )
 	if (TheDisplay == nullptr || TheFontLibrary == nullptr)
 		return;
 	const UnsignedInt now = timeGetTime();
+	{
+		// PROBE ONLY: XX_SUB_DEMO=1 shows a typed caption and two spoken lines three seconds into the match
+		static const Bool demo = getenv( "XX_SUB_DEMO" ) != nullptr;
+		static UnsignedInt first = 0;
+		static Int told = 0;
+		const Bool playing = TheGameLogic != nullptr && TheGameLogic->isInGame() && !TheGameLogic->isInShellGame();
+		if (playing && first == 0)
+			first = now;
+		if (demo && playing && told == 0 && now - first > 3000 && TheInGameUI != nullptr)
+		{
+			told = 1;
+			GXSubtitleShow( UnicodeString( L"*General, enemy armour is moving on the northern bridge. Hold the line until the convoy is across." ) );
+			s_gxSubtitleFromEva = TRUE;
+			GXSubtitleShow( UnicodeString( L"*Our base is under attack." ) );
+			s_gxSubtitleFromEva = FALSE;
+			TheInGameUI->militarySubtitle( "XXDEMO", 12000 );
+		}
+	}
 	Int order[GXSubtitle::SLOTS];
 	Int count = 0;
 	for (Int i = 0; i < GXSubtitle::SLOTS; ++i)
@@ -6918,6 +6936,8 @@ void InGameUI::militarySubtitle( const AsciiString& label, Int duration )
 	UpdateDiplomacyBriefingText(label, FALSE);
 
 	UnicodeString title = TheGameText->fetch(label);
+	if( getenv( "XX_SUB_DEMO" ) != nullptr && label == "XXDEMO" )
+		title = UnicodeString( L"Operation Last Light\nSector 7, Kazakhstan\n0600 hours" );
 	if( duration > 0 )
 		gxNoteCaption( title );	// GeneralsX: the objective list keeps it
 

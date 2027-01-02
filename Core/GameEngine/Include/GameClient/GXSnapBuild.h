@@ -128,4 +128,61 @@ namespace GXSnapBuild
 		}
 		return false;
 	}
+
+	/// The player turns the building that was pressed at `press` (its angle is the facing it had there) to `angle`. Flush as it
+	/// stands, its corners would be in the neighbour, so it gives way by the least that fits: straight to one of its four sides,
+	/// else across. FALSE = no room near by, `out` is the spot of the press.
+	template <class Ask>
+	bool turned( const Spot &press, const Shape &me, float angle, Ask ask, Spot &out )
+	{
+		const int RINGS = 4, HALVES = 4;		// 1 + 4 * 8 + 4 questions, or 1 + 3 * 8 + 4 + 4 * 4: within TRIES
+		out = press;
+		out.angle = angle;
+		out.dist = 0.0f;
+		if( ask( out ) == FITS )
+			return true;
+		Spot spot = out;
+		const auto stand = [&]( Spot &where, int i, float dist )		// 0..3 to his sides, 4..7 across
+		{
+			const float way = press.angle + (float)( i % 4 ) * 1.5707963f + ( i < 4 ? 0.0f : 0.78539816f );
+			where.x = press.x + dist * std::cos( way );
+			where.y = press.y + dist * std::sin( way );
+			where.dist = dist;
+		};
+		const auto go = [&]( int i, float dist )
+		{
+			stand( spot, i, dist );
+			return ask( spot ) == FITS;
+		};
+		const float ringWide = reachOf( me ) / (float)RINGS;
+		for( int ring = 1; ring <= RINGS; ++ring )
+		{
+			bool fits[8] = {}, side = false;
+			for( int i = 0; i < 4; ++i )
+			{
+				fits[i] = go( i, ringWide * (float)ring );
+				side = side || fits[i];
+			}
+			for( int i = 4; i < 8 && !side; ++i )
+				side = fits[i] = go( i, ringWide * (float)ring );
+			if( !side )
+				continue;
+			out.dist = ringWide * (float)( ring + 1 );
+			for( int i = 0; i < 8; ++i )
+			{
+				if( !fits[i] )
+					continue;
+				float good = ringWide * (float)ring, bad = good - ringWide;
+				for( int half = 0; half < HALVES; ++half )
+				{
+					const float middle = ( good + bad ) * 0.5f;
+					( go( i, middle ) ? good : bad ) = middle;
+				}
+				if( good < out.dist )
+					stand( out, i, good );
+			}
+			return true;
+		}
+		return false;
+	}
 }

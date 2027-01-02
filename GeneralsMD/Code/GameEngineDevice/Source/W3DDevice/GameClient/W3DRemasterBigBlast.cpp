@@ -433,13 +433,29 @@ unsigned int W3DRemasterBigBlast_Clouds(GxFogCloud* out, unsigned int room, bool
 	return n;
 }
 
+/// PROBE: on or off while the game runs (the bombs go on)
+static bool s_probeOff = false;
+bool W3DRemasterBigBlast_ProbeOff() { return s_probeOff; }
+void W3DRemasterBigBlast_Probe(int mode) { s_probeOff = mode == 0; }
+
 void W3DRemasterBigBlast_Drawn(bool drawn)
 {
-	s_drawn = drawn;
+	s_drawn = drawn && !s_probeOff;
 }
 
 float W3DRemasterBigBlast_Shows(ParticleSystem* sys)
 {
+	{	// PROBE, never merge: XX_HIDE=name,name hides those particle systems everywhere
+		static const char* hide = getenv("XX_HIDE");
+		if (hide != nullptr && sys->getTemplate() != nullptr)
+		{
+			const char* nm = sys->getTemplate()->getName().str();
+			const size_t len = strlen(nm);
+			for (const char* at = strstr(hide, nm); at != nullptr; at = strstr(at + 1, nm))
+				if ((at == hide || at[-1] == ',') && (at[len] == 0 || at[len] == ','))
+					return 0.0f;
+		}
+	}
 	const ParticleSystemTemplate* tmpl = s_origins.empty() ? nullptr : sys->getTemplate();
 	if (tmpl == nullptr)
 		return 1.0f;

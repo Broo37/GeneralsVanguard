@@ -5482,7 +5482,7 @@ static void girlReset()
 }
 
 /// GXGirl.ini in the user-data folder, read once a match. No file, or one that cannot be read, means the usual.
-static GXGirlPlace::Place s_girlPlace = GXGirlPlace::P_BAR;		///< GXGirl.ini "Place", read with her other settings
+static GXGirlPlace::Place s_girlPlace = GXGirlPlace::P_RIGHT;		///< GXGirl.ini "Place", read with her other settings
 
 static const GXGirl::Settings &girlSettings()
 {
@@ -5491,7 +5491,7 @@ static const GXGirl::Settings &girlSettings()
 	s_girlRead = TRUE;
 	s_girlSet = GXGirl::defaults();
 	s_girlText[0] = 0;
-	s_girlPlace = GXGirlPlace::P_BAR;
+	s_girlPlace = GXGirlPlace::P_RIGHT;
 	s_girlPanel = GXGirlPanel::PN_OFF;
 	s_girlMotion = FALSE;
 	AsciiString path = TheGlobalData->getPath_UserData();

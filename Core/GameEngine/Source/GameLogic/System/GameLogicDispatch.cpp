@@ -68,6 +68,9 @@
 #include "GameLogic/GXOrderQueueList.h"	// GeneralsX: orders one after another
 #include "GameLogic/GXPlaySoldier.h"	// GeneralsX: play a soldier
 #include "GameLogic/GXStrikePlan.h"	// GeneralsX: strike plan
+#if RTS_ZEROHOUR
+#include "GameLogic/GXStance.h"	// GeneralsX: unit stances
+#endif
 #endif
 #include "GameLogic/GXStress.h"	// GeneralsX: the spawn lattice's step, shared with the stress keep-out
 #include "GameLogic/Locomotor.h"
@@ -814,6 +817,12 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 		{
 			if (currentlySelectedGroup)
 				gxStrikeOrder( msg, msgPlayer, currentlySelectedGroup->getAllIDs() );
+			break;
+		}
+		case GameMessage::MSG_GX_STANCE:
+		{
+			if (currentlySelectedGroup)
+				gxStanceOrder( msg, msgPlayer, currentlySelectedGroup->getAllIDs() );
 			break;
 		}
 #endif

@@ -69,6 +69,7 @@
 #include "Common/GXSubtitle.h"				// mission subtitles: what a spoken line says
 #include "GameClient/GXSubtitleShow.h"
 #include "GameClient/GXSubtitleBox.h"			// the plate behind a caption and a spoken line
+#include "GameLogic/GXStance.h"				// unit stances: the chip asks the simulation
 #include "GameClient/GXMsgLayout.h"
 #include "GameClient/Anim2D.h"
 #include "GameClient/ControlBar.h"
@@ -1843,6 +1844,7 @@ InGameUI::InGameUI()
 }
 
 static void gxSpectatorHudFreeStrings();		// GeneralsX: GXSpectatorHud.inl, included at the end of this file
+static void gxStanceChipReset();					// unit stances, in GXSpectatorHud.inl too
 static void gxStrikeSoonBegin();					// strike warnings, in GXSpectatorHud.inl too
 static void gxStrikeSoon( const Object *launcher, const SpecialPowerTemplate *power, Int readySecs, Bool ready );
 static Bool gxSpectatorHudOn();
@@ -3512,6 +3514,7 @@ void InGameUI::reset()
 	m_soloMapFromSkirmish = FALSE;
 	m_inputEnabled = true;
 	gxSubtitleReset();	// GeneralsX: a line said in the match that is ending is not this one's
+	gxStanceChipReset();
 	gxPhotoReset();		// GeneralsX: photo mode ends with the match
 	gxKeptWrecksReset();
 	gxAutoSaveReset();	// GeneralsX: the minutes count anew in the next match, or from a loaded save

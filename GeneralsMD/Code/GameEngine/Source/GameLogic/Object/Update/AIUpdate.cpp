@@ -60,6 +60,7 @@
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/GXPatrolRule.h"	// GeneralsX: patrol routes
 #include "GameLogic/GXPlaySoldier.h"	// GeneralsX: play a soldier
+#include "GameLogic/GXStance.h"	// GeneralsX: unit stances
 #include "GameLogic/Locomotor.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/BodyModule.h"
@@ -5258,6 +5259,8 @@ Object* AIUpdateInterface::getNextMoodTarget( Bool calledByAI, Bool calledDuring
 	Object *obj = getObject();
 	if (gxFootControls( obj->getID() ))
 		return nullptr;	// GeneralsX: the player shoots for it
+	if (!GXStanceRule::takesTargets( gxStanceOf( obj->getID() ) ))
+		return nullptr;	// GeneralsX: hold fire (GameLogic/GXStance.h)
 
 	// if we're dead, we can't attack
 	if (obj->isEffectivelyDead())

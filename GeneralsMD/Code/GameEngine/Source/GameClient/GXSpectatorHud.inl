@@ -6904,6 +6904,7 @@ static void drawStrikeWarning()
 #include "GXRebuildLost.inl"
 #include "GXOrderQueueMarks.inl"
 #include "GXNewsFeed.inl"
+#include "GXStanceChip.inl"
 
 static Bool drawPlayerMode()
 {
@@ -6916,6 +6917,7 @@ static Bool drawPlayerMode()
 	drawGirlCards();
 	drawObjectives();
 	drawNews();
+	drawStance();
 	drawLostLine();
 	fitAttackMark();
 	GameWindow *bar = barWindow();
@@ -7811,6 +7813,8 @@ GameMessageDisposition Translator::translateGameMessage( const GameMessage *msg 
 			return mine;
 		if (newsMouse( msg, &mine ))
 			return mine;
+		if (stanceMouse( msg, &mine ))
+			return mine;
 	}
 	if (msg->getType() == GameMessage::MSG_RAW_MOUSE_RIGHT_DOUBLE_CLICK && spectatorInput())
 		return rightPressInstead( msg );
@@ -8240,6 +8244,7 @@ void gxNewsReset()
 	GXSpecHud::s_newsOpen = FALSE;
 	GXNewsFeed::reset( GXSpecHud::s_news );
 }
+static void gxStanceChipReset() { GXSpecHud::s_stanceOn = -1; }		// GeneralsX: unit stances, the switch is read once a match
 /// The span [x0,x1) x [y0, inset) the inset protects, FALSE when there is no inset this frame. The bar's HOME rect (and the toast), never
 /// the dragged position: the message list must not move when the strip does.
 Bool gxSpectatorHudInsetSpan( Int *x0, Int *x1, Int *y0 )

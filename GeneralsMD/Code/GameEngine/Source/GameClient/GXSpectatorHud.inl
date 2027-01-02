@@ -5503,9 +5503,12 @@ static const GXGirl::Settings &girlSettings()
 	return s_girlSet;
 }
 
+static Rect s_girlKeepOff = { 0, 0, 0, 0 };		///< the select keys' column as it was drawn last (GXHudKeys.inl): it stands in a corner too
+
 /// A free corner of the bar, from *gapLeft to *gapRight. Right: between the command bar's islands and the unit box.
-/// Left: between the minimap and the command bar. FALSE: no bar to stand beside now.
-static Bool girlGap( Bool right, Int *gapLeft, Int *gapRight )
+/// Left: between the minimap and the command bar. crest: keep off the faction crest too, which hangs over the unit
+/// box's upper corner. FALSE: no bar to stand beside now.
+static Bool girlGap( Bool right, Bool crest, Int *gapLeft, Int *gapRight )
 {
 	if (s_mode != MODE_PLAYER || TheDisplay == nullptr)
 		return FALSE;
@@ -5531,7 +5534,8 @@ static Bool girlGap( Bool right, Int *gapLeft, Int *gapRight )
 				*gapLeft = max( *gapLeft, min( r.x + r.w, *gapRight ) );
 		}
 		// the faction crest hangs over the unit box's corner (drawCornerLogo)
-		*gapRight -= S( 36 );
+		if (crest)
+			*gapRight -= S( 36 );
 	}
 	else
 	{
@@ -5542,6 +5546,15 @@ static Bool girlGap( Bool right, Int *gapLeft, Int *gapRight )
 		*gapLeft = ra.x + ra.w + S( 6 );
 		*gapRight = cw.x;
 	}
+	// the select keys' column takes its side of the corner
+	const Rect &k = s_girlKeepOff;
+	if (k.w > 0 && k.x < *gapRight && k.x + k.w > *gapLeft)
+	{
+		if (k.x + k.w / 2 < (*gapLeft + *gapRight) / 2)
+			*gapLeft = k.x + k.w + S( 4 );
+		else
+			*gapRight = k.x - S( 4 );
+	}
 	return TRUE;
 }
 
@@ -5550,7 +5563,7 @@ static GXGirlPlace::Corner girlCorner( Int size, Bool *right )
 {
 	*right = s_girlPlace != GXGirlPlace::P_LEFT;
 	Int gapLeft = 0, gapRight = 0;
-	if (s_girlPlace == GXGirlPlace::P_BAR || !girlGap( *right, &gapLeft, &gapRight ))
+	if (s_girlPlace == GXGirlPlace::P_BAR || !girlGap( *right, TRUE, &gapLeft, &gapRight ))
 		return GXGirlPlace::cornerFor( 0, 0, 0, 0, 0 );
 	return GXGirlPlace::cornerFor( gapLeft, gapRight, TheDisplay->getHeight(), size, S( 8.0f ) );
 }
@@ -6130,10 +6143,14 @@ static Rect girlPanelBox()
 {
 	Rect r = { 0, 0, 0, 0 };
 	Int gapLeft = 0, gapRight = 0;
-	if (s_girlPanel == GXGirlPanel::PN_OFF || !girlGap( s_girlPlace != GXGirlPlace::P_LEFT, &gapLeft, &gapRight ))
+	const Bool right = s_girlPlace != GXGirlPlace::P_LEFT;
+	if (s_girlPanel == GXGirlPanel::PN_OFF || !girlGap( right, FALSE, &gapLeft, &gapRight ))
 		return r;
+	// beside the unit box the panel starts under the faction crest (drawCornerLogo), and so may reach the box
 	const Int sh = TheDisplay->getHeight();
-	const GXGirlPanel::Box b = GXGirlPanel::panelFor( gapLeft, gapRight, sh / 2, sh, S( 240.0f ), S( 174.0f ), S( 4.0f ) );
+	const Rect up = screenRect( barChild( BW_UPGRADES ) );
+	const Int top = right && up.w > 0 ? up.y + S( 27 ) : sh / 2;
+	const GXGirlPanel::Box b = GXGirlPanel::panelFor( gapLeft, gapRight - (right ? S( 4 ) : 0), top, sh, S( 240.0f ), S( 174.0f ), S( 4.0f ) );
 	r.x = b.x;
 	r.y = b.y;
 	r.w = b.w;
@@ -7345,6 +7362,7 @@ static Bool drawPlayerMode()
 	drawPickKinds();
 	drawBuildTabs();
 	drawSelectKeys();
+	s_girlKeepOff = s_keyPanel;		// the faction girl's corner ends where this column stands
 	s_inputLive = TRUE;		// from here on the frame always ends with it
 	picksHush();
 

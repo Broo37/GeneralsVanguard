@@ -133,6 +133,18 @@ int main()
 	}
 	// under two thirds of her: no corner
 	CHECK( !cornerFor( 1000, 1150, 1080, 252, 8 ).fits );
+	{
+		// something hangs over the corner's right end: she stands in the middle all the same, her words end before it
+		const Corner plain = cornerFor( 1860, 2223, 1600, 252, 12 ), c = cornerFor( 1860, 2223, 1600, 252, 12, 57, 6 );
+		CHECK( c.fits && c.girl.x == plain.girl.x && c.girl.w == 252 );
+		CHECK( c.girl.x - 1860 == 2223 - ( c.girl.x + c.girl.w ) || c.girl.x - 1860 + 1 == 2223 - ( c.girl.x + c.girl.w ) );
+		CHECK( c.left == 1866 && c.right == 2223 - 57 - 6 );
+		CHECK( overHer( c, 296, true ) == c.right - 296 );		// centred over her it would reach under the crest
+		CHECK( overHer( c, 200, true ) == c.girl.x + 126 - 100 );
+		CHECK( overHer( c, 400, true ) == c.right - 400 );		// wider than the corner: it keeps the crest's side
+		CHECK( !cornerFor( 1860, 1900, 1600, 252, 12, 57, 6 ).fits );
+		CHECK( cornerFor( 1860, 2223, 1600, 252, 12, -5 ).right == plain.right );
+	}
 	CHECK( !cornerFor( 1000, 990, 1080, 252, 8 ).fits );
 
 	if (s_failed == 0)

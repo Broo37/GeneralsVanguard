@@ -30,6 +30,7 @@
 #include "GameClient/GXFactoryPicture.h"
 #include "GameClient/GXRankRing.h"
 #include "GameClient/GXFactoryPictureShow.h"
+#include "GameClient/GXGroupStrip.h"
 #include "GameClient/GXIncomeRate.h"
 #include "GameClient/GXOwnLook.h"
 #include "GameClient/GXOwnRowFit.h"
@@ -63,6 +64,7 @@
 #include "GameLogic/Module/DozerAIUpdate.h"
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/RankInfo.h"
+#include "GameLogic/Squad.h"
 #include "GameNetwork/NetworkInterface.h"
 
 #include <map>
@@ -599,6 +601,7 @@ static void loadPlayerStages();
 static void picksNewMatch();			// GXHudPicks.inl
 static void keysNewMatch();				// GXHudKeys.inl
 static void keysFreeFaces();
+static void groupsNewMatch();			// GXGroupStrip.inl
 static void tabsNewMatch();				// GXBuildTabs.inl
 static void lostNewMatch();				// GXRebuildLost.inl
 static void lostUpdate();
@@ -617,6 +620,7 @@ static void loadMatchState()
 		TheWritableGlobalData->m_useCameraInReplay = OptionPreferences().useCameraInReplays();
 	picksNewMatch();
 	keysNewMatch();
+	groupsNewMatch();
 	tabsNewMatch();
 	lostNewMatch();
 	loadChords();
@@ -6587,6 +6591,8 @@ static void drawStrikeWarning()
 #include "GXBuildTabs.inl"
 #include "GXRebuildLost.inl"
 
+#include "GXGroupStrip.inl"
+
 static Bool drawPlayerMode()
 {
 	s_queueTray.w = s_kindBox.w = s_keyPanel.w = s_keys[GXSelectKeys::ALERT].r.w = s_tabPage.w = 0;		// only what this frame draws takes clicks
@@ -6598,6 +6604,7 @@ static Bool drawPlayerMode()
 	drawGirlCards();
 	drawObjectives();
 	drawLostLine();
+	drawGroups();		// after what hangs over it at the left edge, before the queue strip, whose text may lie on it
 	fitAttackMark();
 	GameWindow *bar = barWindow();
 	if (s_boardHeld && IsInGameChatActive())
@@ -7487,6 +7494,9 @@ GameMessageDisposition Translator::translateGameMessage( const GameMessage *msg 
 			(msg->getArgument( 1 )->integer & KEY_STATE_AUTOREPEAT) != 0 ))
 			return DESTROY_MESSAGE;
 	{
+		GameMessageDisposition groups = KEEP_MESSAGE;		// the control groups at the left edge
+		if (groupsMouse( msg, &groups ))
+			return groups;
 		GameMessageDisposition mine = KEEP_MESSAGE;		// the objective list, whatever the look: it draws with the bar hidden too
 		if (objMouse( msg, &mine ))
 			return mine;
@@ -7879,7 +7889,13 @@ static Bool gxSpectatorHudDraw() { return GXSpecHud::draw(); }
 static Bool gxWeaponPicturesDraw( const std::vector<GxSwTime> &times, const std::vector<GxSwRow> &rows, Int right, Int top ) { return GXSpecHud::drawWeapons( times, rows, right, top ); }
 static void gxSpectatorHudNotDrawn() { GXSpecHud::clearReticle(); GXSpecHud::s_inputLive = FALSE; GXSpecHud::s_topInset = 0; GXSpecHud::s_insetSpanOn = FALSE; GXSpecHud::s_toastLineCount = 0; GXSpecHud::s_boardRect.w = 0; GXSpecHud::s_boardShown.w = 0; }
 /// InGameUI::postDraw's first call every frame, before the message list: a new frame for toastLayoutForFrame.
-static void gxSpectatorHudUnderWindows( Bool overlayHidden ) { ++GXSpecHud::s_frameSerial; GXSpecHud::underWindows( overlayHidden ); }
+static void gxSpectatorHudUnderWindows( Bool overlayHidden ) { GXSpecHud::s_groupTakenCount = 0; ++GXSpecHud::s_frameSerial; GXSpecHud::underWindows( overlayHidden ); }
+/// Words on the battlefield this frame, told by InGameUI::postDraw: the control groups at the left edge keep off them.
+static void gxGroupsKeepOff( Int x, Int y, Int w, Int h )
+{
+	if (GXSpecHud::s_groupTakenCount < (Int)ARRAY_SIZE( GXSpecHud::s_groupTaken ))
+		GXSpecHud::s_groupTaken[GXSpecHud::s_groupTakenCount++] = GXSpecHud::Rect{ x, y, w, h };
+}
 static void gxSpectatorHudUpdate() { GXSpecHud::trackGeneralPointUpdate(); }
 /// The caster layout is up: its VIEWING chip says how to leave at GAME OVER (InGameUI::update says it otherwise).
 static Bool gxSpectatorHudOn() { return GXSpecHud::s_modeOn; }

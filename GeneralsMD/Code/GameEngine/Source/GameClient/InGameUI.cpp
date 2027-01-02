@@ -2996,6 +2996,7 @@ void InGameUI::unregisterWindowLayout( WindowLayout *layout )
 static Bool gxSpectatorHudDraw();
 static void gxSpectatorHudReset();
 static void gxSpectatorHudNotDrawn();
+static void gxGroupsKeepOff( Int x, Int y, Int w, Int h );
 // GeneralsX: The replay strip (GXReplayStrip.inl, included after the HUD at the end of this file).
 static Bool gxReplayStripDraw();
 static void gxReplayStripNotDrawn();
@@ -5979,6 +5980,7 @@ void InGameUI::postDraw()
 
 				// draw the text
 				ds->draw( x, y, m_uiMessages[ i ].color, dropColor );
+				gxGroupsKeepOff( x, y, drawnW, lineH );
 
 				// increment text spot to next location
 				y += lineH;
@@ -6003,6 +6005,7 @@ void InGameUI::postDraw()
 			m_militarySubtitle->displayStrings[i]->draw(pos.x,pos.y, m_militarySubtitle->color,dropColor );
 			Int height;
 			m_militarySubtitle->displayStrings[i]->getSize(nullptr, &height);
+			gxGroupsKeepOff( pos.x, pos.y, m_militarySubtitle->displayStrings[i]->getWidth(), height );
 			pos.y += height;
 		}
 		if( m_militarySubtitle->blockDrawn )
@@ -6606,6 +6609,8 @@ void InGameUI::postDraw()
 				{
 					info->displayString->draw( drawX, startY, info->color, bgColor );
 				}
+
+				gxGroupsKeepOff( drawX, startY, info->displayString->getWidth(), info->displayString->getFont()->height );
 
 				// increment text spot to next location
 				startY -= info->displayString->getFont()->height;

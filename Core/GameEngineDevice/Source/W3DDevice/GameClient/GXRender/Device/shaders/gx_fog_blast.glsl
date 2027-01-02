@@ -490,7 +490,8 @@ MarchResult FuelAir(vec2 px, float tScene, float jit, float steps)
 	{
 		const vec3 toCap = vec3(0.0, 0.0, f.zp) - P;
 		const float far1 = length(toCap - u.sun.xyz * dot(toCap, u.sun.xyz)) / max(f.Rp, 1.0);
-		res.groundKeep *= 1.0 - 0.45 * ramp(1.15, 0.45, far1) * sat(cover * 2.0) * (1.0 - gone) * sat(dot(u.sunColor.rgb, vec3(0.35, 0.45, 0.2)) * 1.6);
+		res.groundKeep *= 1.0 - 0.45 * ramp(1.15, 0.45, far1) * sat(cover * 2.0) * (1.0 - gone) * sat(dot(u.sunColor.rgb, vec3(0.35, 0.45, 0.2)) * 1.6)
+			* ramp(reach, 0.55 * reach, pr);	// (a low sun throws it past the drawn box: gone before its edge)
 	}
 #endif
 	const float r2 = 1.0 / max(f.R * f.R, 400.0);

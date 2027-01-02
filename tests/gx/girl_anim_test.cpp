@@ -14,13 +14,16 @@ using namespace GXGirlAnim;
 int main()
 {
 	// the switch in GXGirl.ini
-	CHECK( !motionIn( "" ) );
-	CHECK( !motionIn( "Girls = On\nPanel = Both\n" ) );
+	CHECK( motionIn( "" ) );		// no line: she moves
+	CHECK( motionIn( "Girls = On\nPanel = Both\n" ) );
+	CHECK( !motionIn( "Motion = Off\n" ) );
+	CHECK( !motionIn( "motion=no\r\n" ) );
+	CHECK( !motionIn( "Motion = 0\n" ) );
 	CHECK( motionIn( "Motion = On\n" ) );
 	CHECK( motionIn( "Girls = On\r\nmotion=yes\r\n" ) );
 	CHECK( motionIn( "Motion = 1\n" ) );
 	CHECK( !motionIn( "Motion = Off\nMotion = On\n" ) );		// the first line counts
-	CHECK( !motionIn( "Motions = On\n" ) );
+	CHECK( motionIn( "Motions = Off\n" ) );		// another key
 
 	// the second frame's file
 	{

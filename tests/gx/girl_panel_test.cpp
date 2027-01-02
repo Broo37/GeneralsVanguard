@@ -13,8 +13,10 @@ using namespace GXGirlPanel;
 int main()
 {
 	// the switch in GXGirl.ini
-	CHECK( panelIn( "" ) == PN_OFF );
-	CHECK( panelIn( "Girls = On\nPlace = Right\n" ) == PN_OFF );
+	CHECK( panelIn( "" ) == PN_BOTH );		// no line: her own panel, body and close-up
+	CHECK( panelIn( "Girls = On\nPlace = Right\n" ) == PN_BOTH );
+	CHECK( panelIn( "Panel = Off\n" ) == PN_OFF );
+	CHECK( panelIn( "panel=\"no\"\n" ) == PN_OFF );
 	CHECK( panelIn( "Panel = Body\n" ) == PN_BODY );
 	CHECK( panelIn( "Girls = On\r\npanel=both\r\n" ) == PN_BOTH );
 	CHECK( panelIn( "Panel = \"Both\"\n" ) == PN_BOTH );
@@ -22,7 +24,8 @@ int main()
 	CHECK( panelIn( "Panel = 2\n" ) == PN_BOTH );
 	CHECK( panelIn( "Panel = Off\nPanel = Both\n" ) == PN_OFF );		// the first line counts
 	CHECK( panelIn( "Panel = 0\n" ) == PN_OFF );
-	CHECK( panelIn( "Panels = Both\n" ) == PN_OFF );
+	CHECK( panelIn( "Panels = Off\n" ) == PN_BOTH );		// another key
+	CHECK( panelIn( "Panel = sideways\n" ) == PN_BOTH );
 
 	// what she said: the newest first, four at most
 	{

@@ -134,6 +134,7 @@
 #include <rts/profile.h>
 
 #include "GXPlaySoldier.inl"	// GeneralsX: play a soldier
+#include "GXStance.inl"	// GeneralsX: unit stances
 
 struct QuitGameException {};
 // A start refused because the lobby does not fit the map, or because Limit Armies is on
@@ -503,6 +504,7 @@ void GameLogic::reset()
 	gxCheatLedger().reset();	// GeneralsX: the Debug menu's Spawned list is per match and not saved
 	gxPowerMarkersReset();		// GeneralsX: the Powers tab's off-map markers (display only) and Scud volleys go with the match; a load restores the volleys from their save block
 	gxFootReset();	// GeneralsX: nobody is played
+	gxStanceReset();	// GeneralsX: every unit is on free fire
 	gxStealthRevealReset();		// GeneralsX: nobody has Reveal stealth on; a load restores it from CHUNK_GXCheatPower
 
 	m_thingTemplateBuildableOverrides.clear();

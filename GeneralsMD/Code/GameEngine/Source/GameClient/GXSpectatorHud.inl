@@ -6586,6 +6586,7 @@ static void drawStrikeWarning()
 #include "GXHudPicks.inl"
 #include "GXBuildTabs.inl"
 #include "GXRebuildLost.inl"
+#include "GXStanceChip.inl"
 
 static Bool drawPlayerMode()
 {
@@ -6597,6 +6598,7 @@ static Bool drawPlayerMode()
 	drawAttackAlerts();
 	drawGirlCards();
 	drawObjectives();
+	drawStance();
 	drawLostLine();
 	fitAttackMark();
 	GameWindow *bar = barWindow();
@@ -7490,6 +7492,8 @@ GameMessageDisposition Translator::translateGameMessage( const GameMessage *msg 
 		GameMessageDisposition mine = KEEP_MESSAGE;		// the objective list, whatever the look: it draws with the bar hidden too
 		if (objMouse( msg, &mine ))
 			return mine;
+		if (stanceMouse( msg, &mine ))
+			return mine;
 	}
 	if (msg->getType() == GameMessage::MSG_RAW_MOUSE_RIGHT_DOUBLE_CLICK && spectatorInput())
 		return rightPressInstead( msg );
@@ -7884,6 +7888,7 @@ static void gxSpectatorHudUpdate() { GXSpecHud::trackGeneralPointUpdate(); }
 /// The caster layout is up: its VIEWING chip says how to leave at GAME OVER (InGameUI::update says it otherwise).
 static Bool gxSpectatorHudOn() { return GXSpecHud::s_modeOn; }
 Int gxSpectatorHudTopInset() { return GXSpecHud::s_topInset; }
+static void gxStanceChipReset() { GXSpecHud::s_stanceOn = -1; }		// GeneralsX: unit stances, the switch is read once a match
 /// The span [x0,x1) x [y0, inset) the inset protects, FALSE when there is no inset this frame. The bar's HOME rect (and the toast), never
 /// the dragged position: the message list must not move when the strip does.
 Bool gxSpectatorHudInsetSpan( Int *x0, Int *x1, Int *y0 )

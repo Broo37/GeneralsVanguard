@@ -5483,15 +5483,16 @@ static const GXGirl::Settings &girlSettings()
 	return s_girlSet;
 }
 
-static Bool girlFilm();
-
 /// The free corner of the bar she may stand in (GXGirl.ini "Place"), or fits = false: she stands above the bar.
 /// Right: between the command bar's islands and the unit box. Left: between the minimap and the command bar.
 static GXGirlPlace::Corner girlCorner( Int size, Bool *right )
 {
 	GXGirlPlace::Corner none = GXGirlPlace::cornerFor( 0, 0, 0, 0, 0 );
 	*right = s_girlPlace != GXGirlPlace::P_LEFT;
-	if (s_girlPlace == GXGirlPlace::P_BAR || s_mode != MODE_PLAYER || TheDisplay == nullptr || girlFilm())
+	if (s_girlPlace == GXGirlPlace::P_BAR || s_mode != MODE_PLAYER || TheDisplay == nullptr)
+		return none;
+	// a film takes the bar away, and the corner with it; a won or lost match only takes the orders away
+	if (TheDisplay->isLetterBoxed() || TheDisplay->isLetterBoxFading() || barWindow() == nullptr || barWindow()->winIsHidden())
 		return none;
 	const Rect cw = screenRect( barChild( BW_COMMAND ) );
 	if (cw.w <= 0 || cw.h <= 0)

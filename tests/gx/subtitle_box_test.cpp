@@ -50,6 +50,25 @@ int main()
 	const Plate t = plate( tiny, 40, 10 );
 	CHECK( t.cornerH.x >= tiny.x && t.cornerV.y >= tiny.y );
 
+	// the caption's plate near the screen's left edge
+	const Box off = { -12, 50, 100, 40 };
+	const Box on = onScreenLeft( off );
+	CHECK( on.x == 0 && on.w == 88 && on.y == 50 && on.h == 40 );
+	const Box in = { 5, 50, 100, 40 };
+	CHECK( onScreenLeft( in ).x == 5 && onScreenLeft( in ).w == 100 );
+
+	// the caption's colour: its own, unless that is white or grey
+	CHECK( captionTint( 255, 255, 255 ).g == 214 && captionTint( 255, 255, 255 ).r == 112 );
+	CHECK( captionTint( 128, 128, 128 ).g == 214 );
+	CHECK( captionTint( 255, 220, 0 ).r == 255 && captionTint( 255, 220, 0 ).b == 0 );
+
+	// spoken lines keep off the caption's plate
+	const Box cap = { 0, 800, 900, 160 };
+	CHECK( clearOf( cap, 400, 900, 1600, 200 ) == 600 );		// would lie on it: above it
+	CHECK( clearOf( cap, 1000, 900, 600, 200 ) == 900 );		// beside it
+	CHECK( clearOf( cap, 400, 500, 1600, 200 ) == 500 );		// already above it
+	CHECK( clearOf( cap, 400, 1000, 1600, 200 ) == 1000 );	// below it
+
 	if (s_failed == 0)
 		printf( "subtitle_box_test: all checks passed\n" );
 	return s_failed == 0 ? 0 : 1;

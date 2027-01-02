@@ -6,6 +6,8 @@ static Int s_gxSubBoxOn = -1;		///< -1 = not read yet for this match
 static DisplayString *s_gxSubBoxTag[GXSubtitleBoxRule::WHOS] = { nullptr, nullptr, nullptr };
 static Int s_gxSubBoxTagPx = 0;
 static Int s_gxCaptionW = 0, s_gxCaptionH = 0;		///< the typed caption's size once every letter is there
+static GXSubtitleBoxRule::Box s_gxCaptionBox = { 0, 0, 0, 0 };		///< the caption's plate with its tag, as drawn this frame
+static Bool s_gxCaptionBoxLive = FALSE;
 
 static Bool gxSubBoxOn()
 {
@@ -32,6 +34,7 @@ static void gxSubBoxReset()
 	gxSubBoxFreeTags();
 	s_gxSubBoxOn = -1;
 	s_gxCaptionW = s_gxCaptionH = 0;
+	s_gxCaptionBoxLive = FALSE;
 }
 
 /// The plate for a body of that place and size. unit: the height of the line's letters. alpha: the line's own fade.
@@ -108,17 +111,27 @@ static void gxCaptionMeasure( const UnicodeString &words, GameFont *titleFont, G
 }
 
 /// The plate behind the typed caption. (x, y): where its first line is drawn. drawnW, drawnH: the size of what is typed
-/// so far. unit: the height of its letters. colour: the caption's own colour, with its fade.
-static void gxCaptionPlate( Int x, Int y, Int drawnW, Int drawnH, Int unit, Color colour, const AsciiString &fontName )
+/// so far. letterH: the height of its letters. colour: the caption's own colour, with its fade.
+static void gxCaptionPlate( Int x, Int y, Int drawnW, Int drawnH, Int letterH, Color colour, const AsciiString &fontName )
 {
 	if (!gxSubBoxOn() || TheDisplay == nullptr)
 		return;
 	UnsignedByte r, g, b, a;
 	GameGetColorComponents( colour, &r, &g, &b, &a );
+	// the same measure as a spoken line's plate, whatever the size of the mod's caption letters
+	Int unit = TheDisplay->getHeight() / 64;
+	if (unit < 12)
+		unit = 12;
 	// + the typing block, which stands after the last letter
-	const Int w = max( s_gxCaptionW, drawnW ) + unit;
+	const Int w = max( s_gxCaptionW, drawnW ) + letterH;
 	const Int h = max( s_gxCaptionH, drawnH );
-	const GXSubtitleBoxRule::Box body = GXSubtitleBoxRule::around( x, y, w, h, unit );
-	const GXSubtitleBoxRule::Rgb tint = { r, g, b };
+	const GXSubtitleBoxRule::Box body = GXSubtitleBoxRule::onScreenLeft( GXSubtitleBoxRule::around( x, y, w, h, unit ) );
+	const GXSubtitleBoxRule::Rgb tint = GXSubtitleBoxRule::captionTint( r, g, b );
 	gxSubBoxDraw( GXSubtitleBoxRule::CAPTION, body.x, body.y, body.w, body.h, unit, a, tint, fontName );
+	const Int tagH = GXSubtitleBoxRule::tagHeight( unit );
+	s_gxCaptionBox.x = body.x;
+	s_gxCaptionBox.y = body.y - tagH;
+	s_gxCaptionBox.w = body.w;
+	s_gxCaptionBox.h = body.h + tagH;
+	s_gxCaptionBoxLive = TRUE;
 }

@@ -3408,6 +3408,15 @@ static void gxSubtitleDraw( const AsciiString &fontName )
 
 	// the block ends above the command bar; in a film (no bar) that is the lower part of the picture
 	Int y = (screenH * 76 / 100) - total;
+	if (boxed && s_gxCaptionBoxLive)
+	{
+		// the typed caption's plate is up: the spoken lines go above it, not across it
+		Int widest = 0;
+		for (Int n = 0; n < count; ++n)
+			widest = max( widest, w[n] + (padX * 2) );
+		y = GXSubtitleBoxRule::clearOf( s_gxCaptionBox, (screenW - widest) / 2, y - GXSubtitleBoxRule::tagHeight( pointSize ), widest,
+				total + GXSubtitleBoxRule::tagHeight( pointSize ) ) + GXSubtitleBoxRule::tagHeight( pointSize );
+	}
 	if (y < 0)
 		y = 0;
 	for (Int n = 0; n < count; ++n)
@@ -6044,6 +6053,7 @@ void InGameUI::postDraw()
 	}
 
 	gxSubtitleDraw( m_messageFont );	// GeneralsX: mission subtitles (Common/GXSubtitle.h)
+	s_gxCaptionBoxLive = FALSE;				// the subtitle box: the caption's plate is this frame's only
 
 	// draw superweapon timers
   // Also responsible for Eva saying "Superweapon is ready for launch"

@@ -2267,6 +2267,7 @@ void W3DView::stepView()
 #include "GameLogic/Module/ProductionUpdate.h"
 #include "GameLogic/Module/SpecialPowerModule.h"
 #include "GameLogic/ObjectCreationList.h"
+#include "GameClient/FXList.h"
 void W3DRemasterBigBlast_Probe(int mode);
 #include <chrono>
 #include <algorithm>
@@ -2662,6 +2663,14 @@ static void play(const std::string &line)
 		const Coord3D to = onGround(a, b), from = onGround(fx, fy);
 		const Object *o = ObjectCreationList::create(ocl, by, &from, &to, TRUE);
 		fprintf(stderr, "[STEPS] drop %s: %s\n", s, o ? o->getTemplate()->getName().str() : "-");
+	}
+	else if (cmd == "fx")		// fx FX_NukeGLA 2000 760: an effect list on the ground there
+	{
+		sscanf(rest, "%127s %f %f", s, &a, &b);
+		const FXList *list = TheFXListStore->findFXList(s);
+		if (list == nullptr) { fprintf(stderr, "[STEPS] FAILED: no effect list %s\n", s); return; }
+		const Coord3D at = onGround(a, b);
+		FXList::doFXPos(list, &at);
 	}
 	else if (cmd == "bench")		// frames and time since the last bench, under that one's name
 	{

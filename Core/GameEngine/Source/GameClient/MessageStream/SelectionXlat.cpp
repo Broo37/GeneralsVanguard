@@ -1437,8 +1437,17 @@ GameMessageDisposition SelectionTranslator::onMetaViewTeam(MAYBE_UNUSED const Ga
 	return DESTROY_MESSAGE;
 }
 
+#if RTS_ZEROHOUR
+Bool gxEscFirst();		///< GeneralsX: Esc drops what the cursor carries, if anything (InGameUI.cpp)
+#endif
+
 GameMessageDisposition SelectionTranslator::onMetaOptions(MAYBE_UNUSED const GameMessage *msg)
 {
+#if RTS_ZEROHOUR
+	if (gxEscFirst())
+		return DESTROY_MESSAGE;		// no menu this time
+#endif
+
 	// stop drawing selection feedback, as we're going to ignore the selection.
 	m_leftMouseButtonIsDown = FALSE;
 

@@ -5167,6 +5167,29 @@ Coord2D InGameUI::getScrollAmount()
 }
 
 //-------------------------------------------------------------------------------------------------
+/** GeneralsX: Esc first drops what the cursor carries: a power or an order that waits for its target, a building that waits
+	* for its spot, attack-move. The next Esc opens the menu. The units stay selected, as with a right click. "EscCancels = 0"
+	* in GXHud.ini: Esc always opens the menu, as the game did. The idea is from Zero Hour Reforged (olcayseygan). */
+//-------------------------------------------------------------------------------------------------
+Bool gxEscFirst()
+{
+	static const Bool s_on = gxHudSetting( "EscCancels", 1 ) != 0;
+	if( !s_on || TheInGameUI->isQuitMenuVisible() )
+		return FALSE;
+	const Bool placing = TheInGameUI->getPendingPlaceType() != nullptr;
+	if( !placing && TheInGameUI->getGUICommand() == nullptr && !TheInGameUI->isInAttackMoveToMode() )
+		return FALSE;
+	TheInGameUI->setGUICommand( nullptr );
+	TheInGameUI->clearAttackMoveToMode();
+	if( placing )
+	{
+		TheInGameUI->placeBuildAvailable( nullptr, nullptr );
+		TheInGameUI->setPreventLeftClickDeselectionInAlternateMouseModeForOneClick( FALSE );
+	}
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Like the building "placement" mode, clicking on some buttons in the UI require us to
 	* provide additional data by clicking on a target object/location in the world.  This
 	* is where we enable that "mode" so that we can get the additional data needed for a

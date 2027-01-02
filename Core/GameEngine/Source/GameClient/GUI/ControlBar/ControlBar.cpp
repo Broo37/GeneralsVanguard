@@ -5224,25 +5224,26 @@ GameFont *ControlBar::overrideTooltipGadgetFont( GameWindow *win )
 	if( !win )
 		return nullptr;
 
-	// GeneralsX: a mod's window file keeps its own fonts, and the caller measures with the same one. Asked once: the
-	// mounted files do not change while the game runs.
+	// Use the unicode font name from language data, default to "Arial Unicode MS"
+	AsciiString fontName = "Arial Unicode MS";
+	if( TheGlobalLanguageData && TheGlobalLanguageData->m_unicodeFontName.isNotEmpty() )
+		fontName = TheGlobalLanguageData->m_unicodeFontName;
+
+	// GeneralsX: a mod's window file keeps the font face it names for this box (it may hold the mod's icons). Only the
+	// face: the size stays the 12 pt below, which the tooltip and its card are laid out for; the file's own size, scaled
+	// with the screen, cut the card's title off. Asked once: the mounted files do not change while the game runs.
 	static const Bool s_modsWindow = gxTooltipWindowIsMods();
-	if( s_modsWindow && win->winGetFont() != nullptr )
+	if( s_modsWindow && win->winGetFont() != nullptr && win->winGetFont()->nameString.isNotEmpty() )
 	{
 		static Bool s_said = FALSE;
 		if( !s_said )
 		{
 			s_said = TRUE;
-			fprintf( stderr, "[GXTIP] the tooltip keeps the fonts of the mod's window file\n" );
+			fprintf( stderr, "[GXTIP] the tooltip keeps the font face of the mod's window file: %s\n", win->winGetFont()->nameString.str() );
 			fflush( stderr );
 		}
-		return win->winGetFont();
+		fontName = win->winGetFont()->nameString;
 	}
-
-	// Use the unicode font name from language data, default to "Arial Unicode MS"
-	AsciiString fontName = "Arial Unicode MS";
-	if( TheGlobalLanguageData && TheGlobalLanguageData->m_unicodeFontName.isNotEmpty() )
-		fontName = TheGlobalLanguageData->m_unicodeFontName;
 
 	// Get the font from the font library (12pt, not bold)
 	GameFont *newFont = TheFontLibrary->getFont( fontName, 12, FALSE );

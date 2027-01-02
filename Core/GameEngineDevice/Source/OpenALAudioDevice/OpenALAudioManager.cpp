@@ -1560,6 +1560,19 @@ static void logAudioDevice(ALCdevice* device, int askedRate)
 }
 
 //-------------------------------------------------------------------------------------------------
+// GeneralsX: over every source of this context, the movies' sound too. A reopened device keeps its context, and so this gain.
+void OpenALAudioManager::setMasterVolume(Real gain)
+{
+	AudioManager::setMasterVolume(gain);
+	if (m_alcContext == nullptr)
+		return;		// openDevice sets it
+	alListenerf(AL_GAIN, gain);
+	ALfloat now = 0.0f;
+	alGetListenerf(AL_GAIN, &now);
+	fprintf(stderr, "[GXAUDIO] master volume %d%%\n", (int)(now * 100.0f + 0.5f));
+}
+
+//-------------------------------------------------------------------------------------------------
 void OpenALAudioManager::openDevice(void)
 {
 	if (!TheGlobalData->m_audioOn) {
@@ -1595,6 +1608,7 @@ void OpenALAudioManager::openDevice(void)
 	}
 
 	logAudioDevice(m_alcDevice, (int)audioSettings->m_outputRate);
+	setMasterVolume(m_masterVolume);
 
 #if defined(ALC_SOFT_system_events) && defined(ALC_SOFT_reopen_device)
 	{

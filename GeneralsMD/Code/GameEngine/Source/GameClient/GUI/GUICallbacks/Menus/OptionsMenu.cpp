@@ -58,6 +58,7 @@
 #include "GameClient/GadgetComboBox.h"
 #include "GameClient/GadgetRadioButton.h"
 #include "GameClient/GadgetSlider.h"
+#include "GameClient/GXMasterVolume.h"
 #include "GameClient/HeaderTemplate.h"
 #include "GameClient/Shell.h"
 #include "GameClient/KeyDefs.h"
@@ -233,6 +234,47 @@ static OptionPreferences *pref = nullptr;
 
 #include "GXFirstPersonPanel.inl"		// GeneralsX: the First Person page
 
+/// GeneralsX: "Master Volume" as the first row of the Audio box. The rows that are there move closer together, so it needs no
+/// change in the mod's .wnd; a screen without these names stays as it is.
+static GameWindow *s_gxMasterVolume = nullptr;
+
+static void gxAddMasterVolume()
+{
+	s_gxMasterVolume = GXFirstPersonPanel::optionsWindow( "OptionsMenu.wnd:GXSliderMasterVolume" );
+	if (s_gxMasterVolume != nullptr)
+		return;
+	GameWindow *labels[3] = { GXFirstPersonPanel::optionsWindow( "OptionsMenu.wnd:MusicVolumeLabel" ),
+		GXFirstPersonPanel::optionsWindow( "OptionsMenu.wnd:SFXVolumeLabel" ), GXFirstPersonPanel::optionsWindow( "OptionsMenu.wnd:VoiceVolumeLabel" ) };
+	GameWindow *sliders[3] = { sliderMusicVolume, sliderSFXVolume, sliderVoiceVolume };
+	Int lx[3], ly[3], sx[3], sy[3];
+	for (Int i = 0; i < 3; ++i)
+	{
+		if (labels[i] == nullptr || sliders[i] == nullptr || labels[i]->winGetParent() == nullptr
+			|| labels[i]->winGetParent() != labels[0]->winGetParent() || sliders[i]->winGetParent() != labels[0]->winGetParent())
+			return;
+		labels[i]->winGetPosition( &lx[i], &ly[i] );
+		sliders[i]->winGetPosition( &sx[i], &sy[i] );
+	}
+	if (ly[1] <= ly[0] || ly[2] <= ly[1])
+		return;		// another order of rows
+	const Int top = GXMasterVolumeRule::rowTop( ly[0], ly[2], 0 );
+	Int lw = 0, lh = 0, sw = 0, sh = 0;
+	labels[0]->winGetSize( &lw, &lh );
+	sliders[0]->winGetSize( &sw, &sh );
+	GameWindow *parent = labels[0]->winGetParent();
+	CodeGuiLabelLike( labels[0], parent, "OptionsMenu.wnd:GXMasterVolumeLabel", lx[0], top, lw, lh, L"Master Volume" );
+	s_gxMasterVolume = CodeGuiHSliderLike( sliders[0], parent, "OptionsMenu.wnd:GXSliderMasterVolume", sx[0], top + sy[0] - ly[0], sw, sh,
+		0, GXMasterVolumeRule::FULL );
+	if (s_gxMasterVolume != nullptr)
+		s_gxMasterVolume->winSetTooltip( UnicodeString( L"Everything you hear at once: music, sounds, voices and movies." ) );
+	for (Int i = 0; i < 2; ++i)
+	{
+		const Int y = GXMasterVolumeRule::rowTop( ly[0], ly[2], i + 1 );
+		labels[i]->winSetPosition( lx[i], y );
+		sliders[i]->winSetPosition( sx[i], y + sy[i] - ly[i] );
+	}
+}
+
 static void setDefaults()
 {
 	constexpr const Bool ModifyDisplaySettings = FALSE;
@@ -295,6 +337,9 @@ static void setDefaults()
 	Int valMin, valMax;
 
 	//-------------------------------------------------------------------------------------------------
+	if (s_gxMasterVolume != nullptr)
+		GadgetSliderSetPosition(s_gxMasterVolume, GXMasterVolumeRule::FULL);	// GeneralsX
+
 	// slider music volume
 	GadgetSliderGetMinMax(sliderMusicVolume,&valMin, &valMax);
 	GadgetSliderSetPosition(sliderMusicVolume,REAL_TO_INT(TheAudio->getAudioSettings()->m_defaultMusicVolume * 100.0f));
@@ -671,6 +716,20 @@ static void saveOptions()
 				(*pref)["MoveScrollAnchor"] = "yes";
 		else
 				(*pref)["MoveScrollAnchor"] = "no";
+	}
+
+	//-------------------------------------------------------------------------------------------------
+	// GeneralsX: the master volume; no line is written while it was never moved
+	if (s_gxMasterVolume != nullptr)
+	{
+		val = GadgetSliderGetPosition(s_gxMasterVolume);
+		if (val != REAL_TO_INT(pref->getMasterVolume()))
+		{
+			AsciiString prefString;
+			prefString.format("%d", val);
+			(*pref)["MasterVolume"] = prefString;
+			TheAudio->setMasterVolume(GXMasterVolumeRule::gain((Real)val));
+		}
 	}
 
 	//-------------------------------------------------------------------------------------------------
@@ -1450,6 +1509,11 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 	DEBUG_LOG(("Scroll Speed %d", scrollPos));
 
  	// set volume sliders
+
+	// GeneralsX: and the one over all of them
+	gxAddMasterVolume();
+	if (s_gxMasterVolume != nullptr)
+		GadgetSliderSetPosition( s_gxMasterVolume, REAL_TO_INT(pref->getMasterVolume()) );
 
 	// set music volume slider
 	GadgetSliderSetPosition( sliderMusicVolume, REAL_TO_INT(pref->getMusicVolume()) );

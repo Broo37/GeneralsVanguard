@@ -240,6 +240,9 @@ class AudioManager : public SubsystemInterface
 		virtual void setVolume( Real volume, AudioAffect whichToAffect );
 		virtual Real getVolume( AudioAffect whichToGet );
 
+		// GeneralsX: one volume over everything that plays, movies too; 1 = as always. See GameClient/GXMasterVolume.h.
+		virtual void setMasterVolume( Real gain ) { m_masterVolume = gain; }
+
 		// To get a more 3-D feeling from the universe, we adjust the volume of the 3-D samples based
 		// on zoom.
 		virtual void set3DVolumeAdjustment( Real volumeAdjustment );
@@ -384,6 +387,7 @@ class AudioManager : public SubsystemInterface
 		Real m_systemSound3DVolume;
 		Real m_systemSpeechVolume;
 		Real m_zoomVolume;
+		Real m_masterVolume = 1.0f;
 
 
 		AudioEventRTS *m_silentAudioEvent;

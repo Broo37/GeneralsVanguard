@@ -89,6 +89,7 @@ public:
 	virtual Bool hasMusicTrackCompleted(const AsciiString &trackName, Int numberOfTimes) const;
 
 	virtual void openDevice(void);
+	virtual void setMasterVolume(Real gain) override;	///< GeneralsX: the listener's gain
 	virtual void closeDevice(void);
 	virtual void *getDevice(void) { return m_alcDevice; }
 

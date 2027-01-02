@@ -5412,6 +5412,9 @@ static GXGirl::Girl s_girlWho = GXGirl::G_NONE;
 static Bool s_girlWhoLooked = FALSE;
 static Image *s_girlPic[GXGirl::G_COUNT][GXGirl::F_COUNT];
 static Bool s_girlPicLooked[GXGirl::G_COUNT][GXGirl::F_COUNT];
+static Image *s_girlPicB[GXGirl::G_COUNT][GXGirl::F_COUNT];		///< each face's second frame (GameClient/GXGirlAnim.h)
+static Bool s_girlPicBLooked[GXGirl::G_COUNT][GXGirl::F_COUNT];
+static Bool s_girlMotion = TRUE;		///< GXGirl.ini "Motion", read with her other settings
 static UnsignedInt s_girlFrame = 0;
 static Bool s_girlGreeted = FALSE, s_girlWon = FALSE, s_girlLost = FALSE;
 static UnsignedInt s_girlSalt = 0;		///< mixed into the pick of a line, so a match does not open with the same words; the clock's, never the game's dice
@@ -5438,8 +5441,25 @@ struct GirlReport
 static GirlReport s_girlReport;
 
 /// A new match: nothing of the last one counts, and the file is read again.
+// her own panel (GameClient/GXGirlPanel.h)
+static GXGirlPanel::Panel s_girlPanel = GXGirlPanel::PN_BOTH;		///< GXGirl.ini "Panel", read with her other settings
+static GXGirlPanel::Log s_girlLog;			///< what she said this match, the newest first
+static GXGirlPanel::Poke s_girlPoke;
+static Int s_girlPokeLevel = 0;					///< how she took the last click (GXGirlPanel::POKE_*); 0 = no click yet
+static UnsignedInt s_girlPokeMs = 0, s_girlPokeSalt = 0;
+static Bool s_girlPokeRepeat = FALSE;		///< the last click has her say her last line again
+static Rect s_girlPanelRect = { 0, 0, 0, 0 };		///< where the panel was drawn, for the mouse
+static UnsignedInt s_girlPanelMs = 0;
+static Int s_girlPress = 0;							///< buttons that went down on the panel: their drags and their up are ours
+
 static void girlReset()
 {
+	GXGirlPanel::logReset( s_girlLog );
+	GXGirlPanel::pokeReset( s_girlPoke );
+	s_girlPokeLevel = 0;
+	s_girlPokeRepeat = FALSE;
+	s_girlPanelRect.w = 0;
+	s_girlPress = 0;
 	GXGirl::reset( s_girl );
 	s_girlRead = FALSE;
 	s_girlWhoLooked = FALSE;
@@ -5462,7 +5482,7 @@ static void girlReset()
 }
 
 /// GXGirl.ini in the user-data folder, read once a match. No file, or one that cannot be read, means the usual.
-static GXGirlPlace::Place s_girlPlace = GXGirlPlace::P_BAR;		///< GXGirl.ini "Place", read with her other settings
+static GXGirlPlace::Place s_girlPlace = GXGirlPlace::P_RIGHT;		///< GXGirl.ini "Place", read with her other settings
 
 static const GXGirl::Settings &girlSettings()
 {
@@ -5471,6 +5491,9 @@ static const GXGirl::Settings &girlSettings()
 	s_girlRead = TRUE;
 	s_girlSet = GXGirl::defaults();
 	s_girlText[0] = 0;
+	s_girlPlace = GXGirlPlace::P_RIGHT;
+	s_girlPanel = GXGirlPanel::PN_BOTH;
+	s_girlMotion = TRUE;
 	AsciiString path = TheGlobalData->getPath_UserData();
 	path.concat( "GXGirl.ini" );
 	FILE *file = fopen( path.str(), "rb" );
@@ -5486,52 +5509,124 @@ static const GXGirl::Settings &girlSettings()
 	s_girlText[got] = 0;
 	s_girlSet = GXGirl::settingsIn( s_girlText );
 	s_girlPlace = GXGirlPlace::placeIn( s_girlText );
+	s_girlPanel = GXGirlPanel::panelIn( s_girlText );
+	s_girlMotion = GXGirlAnim::motionIn( s_girlText );
 	return s_girlSet;
 }
 
-/// The free corner of the bar she may stand in (GXGirl.ini "Place"), or fits = false: she stands above the bar.
-/// Right: between the command bar's islands and the unit box. Left: between the minimap and the command bar.
-static GXGirlPlace::Corner girlCorner( Int size, Bool *right )
+static Rect s_girlKeepOff = { 0, 0, 0, 0 };		///< the select keys' column as it was drawn last (GXHudKeys.inl): it stands in a corner too
+
+/// A free corner of the bar, from *gapLeft to *gapRight. Right: between the command bar's islands and the unit box.
+/// Left: between the minimap and the command bar. crest: keep off the faction crest too, which hangs over the unit
+/// box's upper corner. FALSE: no bar to stand beside now.
+static Bool girlGap( Bool right, Bool crest, Int *gapLeft, Int *gapRight )
 {
-	GXGirlPlace::Corner none = GXGirlPlace::cornerFor( 0, 0, 0, 0, 0 );
-	*right = s_girlPlace != GXGirlPlace::P_LEFT;
-	if (s_girlPlace == GXGirlPlace::P_BAR || s_mode != MODE_PLAYER || TheDisplay == nullptr)
-		return none;
+	if (s_mode != MODE_PLAYER || TheDisplay == nullptr)
+		return FALSE;
 	// a film takes the bar away, and the corner with it; a won or lost match only takes the orders away
 	if (TheDisplay->isLetterBoxed() || TheDisplay->isLetterBoxFading() || barWindow() == nullptr || barWindow()->winIsHidden())
-		return none;
+		return FALSE;
 	const Rect cw = screenRect( barChild( BW_COMMAND ) );
 	if (cw.w <= 0 || cw.h <= 0)
-		return none;
-	Int gapLeft, gapRight;
-	if (*right)
+		return FALSE;
+	if (right)
 	{
 		// the unit box and the panel under it start the right island
 		const Rect up = screenRect( barChild( BW_UPGRADES ) ), rh = screenRect( barChild( BW_RIGHTHUD ) );
 		if (up.w <= 0 && rh.w <= 0)
-			return none;
-		gapRight = up.w > 0 && rh.w > 0 ? min( up.x, rh.x ) : up.w > 0 ? up.x : rh.x;
-		gapLeft = cw.x + cw.w;
+			return FALSE;
+		*gapRight = up.w > 0 && rh.w > 0 ? min( up.x, rh.x ) : up.w > 0 ? up.x : rh.x;
+		*gapLeft = cw.x + cw.w;
 		static const Int mid[4] = { BW_MONEY, BW_OPTIONS, BW_WORKER, BW_BEACON };
 		for (Int i = 0; i < 4; ++i)
 		{
 			const Rect r = screenRect( barChild( mid[i] ) );
-			if (r.w > 0 && r.x < gapRight)
-				gapLeft = max( gapLeft, min( r.x + r.w, gapRight ) );
+			if (r.w > 0 && r.x < *gapRight)
+				*gapLeft = max( *gapLeft, min( r.x + r.w, *gapRight ) );
 		}
 		// the faction crest hangs over the unit box's corner (drawCornerLogo)
-		gapRight -= S( 36 );
+		if (crest)
+			*gapRight -= S( 36 );
 	}
 	else
 	{
 		// the minimap's plate reaches a little beyond the radar window (drawBarPlates)
 		const Rect ra = screenRect( barChild( BW_RADAR ) );
 		if (ra.w <= 0)
-			return none;
-		gapLeft = ra.x + ra.w + S( 6 );
-		gapRight = cw.x;
+			return FALSE;
+		*gapLeft = ra.x + ra.w + S( 6 );
+		*gapRight = cw.x;
 	}
+	// the select keys' column takes its side of the corner
+	const Rect &k = s_girlKeepOff;
+	if (k.w > 0 && k.x < *gapRight && k.x + k.w > *gapLeft)
+	{
+		if (k.x + k.w / 2 < (*gapLeft + *gapRight) / 2)
+			*gapLeft = k.x + k.w + S( 4 );
+		else
+			*gapRight = k.x - S( 4 );
+	}
+	return TRUE;
+}
+
+/// The free corner of the bar she may stand in (GXGirl.ini "Place"), or fits = false: she stands above the bar.
+static GXGirlPlace::Corner girlCorner( Int size, Bool *right )
+{
+	*right = s_girlPlace != GXGirlPlace::P_LEFT;
+	Int gapLeft = 0, gapRight = 0;
+	if (s_girlPlace == GXGirlPlace::P_BAR || !girlGap( *right, FALSE, &gapLeft, &gapRight ))
+		return GXGirlPlace::cornerFor( 0, 0, 0, 0, 0 );
+	// Beside the unit box she stands in the middle of the corner, as she does beside the minimap; the faction crest
+	// hangs over the box's corner higher up (drawCornerLogo), so only her words end before it.
+	if (*right)
+		return GXGirlPlace::cornerFor( gapLeft, gapRight, TheDisplay->getHeight(), size, S( 8.0f ), S( 7 ) + S( 63 ) / 2, S( 4.0f ) );
 	return GXGirlPlace::cornerFor( gapLeft, gapRight, TheDisplay->getHeight(), size, S( 8.0f ) );
+}
+
+/// Her report at the end: the match's length and the player's own score sheet.
+static void girlReportTexts( UnsignedInt from, DisplayString **label, DisplayString **value, Int *labelW, Int *valueW )
+{
+	static const char *const names[5] = { "Match time", "Units lost", "Buildings lost", "Enemy units destroyed", "Enemy buildings destroyed" };
+	const GirlReport rep = s_girlReport;
+	*labelW = *valueW = 0;
+	for (Int i = 0; i < 5; ++i)
+	{
+		label[i] = txt( "girl.rlabel", i, 13, FALSE, i, [i]() { UnicodeString u; u.format( L"%hs", names[i] ); return u; } );
+		value[i] = txt( "girl.rvalue", i, 13, TRUE, (long long)from * 8 + i, [i, rep]() {
+			UnicodeString u;
+			if (i == 0)
+				u.format( L"%hs", rep.clock );
+			else
+				u.format( L"%d", rep.number[i - 1] );
+			return u;
+		} );
+		*labelW = max( *labelW, tw( label[i] ) );
+		*valueW = max( *valueW, tw( value[i] ) );
+	}
+}
+
+static void girlReportSize( UnsignedInt from, Int minW, Int *w, Int *h )
+{
+	DisplayString *label[5], *value[5];
+	Int labelW = 0, valueW = 0;
+	girlReportTexts( from, label, value, &labelW, &valueW );
+	*w = max( minW, labelW + S( 18.0f ) + valueW + 2 * S( 10.0f ) );
+	*h = 5 * (th( 13 ) + S( 2.0f )) + 2 * S( 10.0f );
+}
+
+static void girlReportDraw( UnsignedInt from, Color c, const Rect &card )
+{
+	DisplayString *label[5], *value[5];
+	Int labelW = 0, valueW = 0;
+	girlReportTexts( from, label, value, &labelW, &valueW );
+	const Int bpad = S( 10.0f ), rowH = th( 13 ) + S( 2.0f );
+	fill( card, GameMakeColor( 12, 16, 24, 232 ) );
+	box( card, c );
+	for (Int i = 0; i < 5; ++i)
+	{
+		put( label[i], card.x + bpad, card.y + bpad + i * rowH, GameMakeColor( 190, 204, 222, 255 ) );
+		put( value[i], card.x + card.w - bpad - tw( value[i] ), card.y + bpad + i * rowH, white() );
+	}
 }
 
 /// Is somebody playing whom she could talk to? Not an observer, not a replay's viewer without a side.
@@ -5555,16 +5650,21 @@ static GXGirl::Girl girlWho()
 	return s_girlWho;
 }
 
-/// The picture of one face, looked for once a run; null when the user has none.
-static Image *girlFile( GXGirl::Girl girl, GXGirl::Face face )
+/// The picture of one face, looked for once a run; null when the user has none. `second`: the face's second frame.
+static Image *girlFile( GXGirl::Girl girl, GXGirl::Face face, Bool second = FALSE )
 {
 	if (girl == GXGirl::G_NONE)
 		return nullptr;
-	if (!s_girlPicLooked[girl][face])
+	Bool &looked = second ? s_girlPicBLooked[girl][face] : s_girlPicLooked[girl][face];
+	Image *&kept = second ? s_girlPicB[girl][face] : s_girlPic[girl][face];
+	if (!looked)
 	{
-		s_girlPicLooked[girl][face] = TRUE;
+		looked = TRUE;
 		char name[32];
-		GXGirl::fileName( girl, face, name );
+		if (second)
+			GXGirlAnim::fileNameB( girl, face, name );
+		else
+			GXGirl::fileName( girl, face, name );
 		AsciiString path;
 		path.format( USER_TGA_DIR_PATH, TheGlobalData ? TheGlobalData->getPath_UserData().str() : "" );
 		path.concat( name );
@@ -5577,14 +5677,15 @@ static Image *girlFile( GXGirl::Girl girl, GXGirl::Face face )
 			pic->setTextureWidth( 512 );
 			pic->setTextureHeight( 512 );
 			pic->setImageSize( &size );
-			s_girlPic[girl][face] = pic;
+			kept = pic;
 		}
 	}
-	return s_girlPic[girl][face];
+	return kept;
 }
 
-/// The picture to show for a face: that face, else the nearest one the user has (a set may be half made).
-static Image *girlPicture( GXGirl::Face face )
+/// The face whose picture is shown for a face: that face, else the nearest one the user has (a set may be half
+/// made); F_COUNT when there is none.
+static GXGirl::Face girlFaceHave( GXGirl::Face face )
 {
 	static const GXGirl::Face closest[GXGirl::F_COUNT][GXGirl::F_COUNT] =
 	{
@@ -5597,17 +5698,37 @@ static Image *girlPicture( GXGirl::Face face )
 	};
 	const GXGirl::Girl girl = girlWho();
 	if (face < 0 || face >= GXGirl::F_COUNT)
-		return nullptr;
+		return GXGirl::F_COUNT;
 	for (Int i = 0; i < GXGirl::F_COUNT; ++i)
-		if (Image *pic = girlFile( girl, closest[face][i] ))
-			return pic;
-	return nullptr;
+		if (girlFile( girl, closest[face][i] ) != nullptr)
+			return closest[face][i];
+	return GXGirl::F_COUNT;
+}
+
+/// The picture to show for a face; null when the user has none.
+static Image *girlPicture( GXGirl::Face face )
+{
+	const GXGirl::Face have = girlFaceHave( face );
+	return have == GXGirl::F_COUNT ? nullptr : girlFile( girlWho(), have );
+}
+
+/// The picture to draw now. With "Motion" on, a face is a loop of two pictures (GameClient/GXGirlAnim.h): the second
+/// one when its turn has come and the user has it.
+static Image *girlPictureNow( GXGirl::Face face )
+{
+	const GXGirl::Face have = girlFaceHave( face );
+	if (have == GXGirl::F_COUNT)
+		return nullptr;
+	if (s_girlMotion && GXGirlAnim::frameFor( have, timeGetTime(), s_girlSalt ) == GXGirlAnim::FR_B)
+		if (Image *second = girlFile( girlWho(), have, TRUE ))
+			return second;
+	return girlFile( girlWho(), have );
 }
 
 /// Draws her picture into `r`: her head only, or the whole girl. FALSE when there is no picture.
 static Bool girlDraw( GXGirl::Face face, const Rect &r, Bool head )
 {
-	Image *pic = girlPicture( face );
+	Image *pic = girlPictureNow( face );
 	if (pic == nullptr || TheDisplay == nullptr || r.w <= 0 || r.h <= 0)
 		return FALSE;
 	Region2D uv;
@@ -5633,7 +5754,7 @@ Int gxGirlForTooltip()
 /// For the tooltip card: her explaining head into a square at x, y.
 void gxGirlDrawForTooltip( Int x, Int y, Int size )
 {
-	Image *pic = girlPicture( GXGirl::F_EXPLAIN );
+	Image *pic = girlPictureNow( GXGirl::F_EXPLAIN );
 	if (pic == nullptr || TheDisplay == nullptr || size <= 0)
 		return;
 	Region2D uv;
@@ -6007,6 +6128,401 @@ static void girlReminders( UnsignedInt frame )
 	}
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Her own panel (GameClient/GXGirlPanel.h, GXGirl.ini "Panel = Body" or "Both"): she is on the HUD for the whole match,
+// in the free corner of the bar. All she says is said there; her notes and the whole girl above the bar stay away.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// Dark enough for the white strip her words are in.
+static Color girlInk( GXGirl::Tone tone )
+{
+	return tone == GXGirl::T_RED ? GameMakeColor( 190, 44, 34, 255 )
+			: tone == GXGirl::T_AMBER ? GameMakeColor( 168, 98, 16, 255 ) : GameMakeColor( 30, 140, 75, 255 );
+}
+
+/// A card's headline. live: the card is up now, so the power she names is still the one it was about.
+static UnicodeString girlHeadText( Int moment, Int count, Bool live )
+{
+	const GXGirl::Moment m = (GXGirl::Moment)moment;
+	UnicodeString u;
+	if (live && m == GXGirl::M_POWER_UNUSED && count <= 1 && !s_girlPower.isEmpty())
+		u.format( L"%ls IS READY", s_girlPower.str() );
+	else if (count > 1 && GXGirl::headlineMany( m ) != nullptr)
+		u.format( L"%d %hs", count, GXGirl::headlineMany( m ) );
+	else
+		u.format( L"%hs", GXGirl::headline( m ) );
+	return u;
+}
+
+/// Part of her picture (u0, v0 to u1, v1 of it) into r.
+static Bool girlDrawPart( GXGirl::Face face, const Rect &r, Real u0, Real v0, Real u1, Real v1 )
+{
+	Image *pic = girlPictureNow( face );
+	if (pic == nullptr || TheDisplay == nullptr || r.w <= 0 || r.h <= 0)
+		return FALSE;
+	Region2D uv;
+	uv.lo.x = u0;
+	uv.lo.y = v0;
+	uv.hi.x = u1;
+	uv.hi.y = v1;
+	pic->setUV( &uv );
+	TheDisplay->drawImage( pic, r.x, r.y, r.x + r.w, r.y + r.h, 0xFFFFFFFF );
+	return TRUE;
+}
+
+/// Every card that is up goes into her list.
+static void girlLogCards()
+{
+	for (Int i = 0; i < s_girl.noteCount; ++i)
+		GXGirlPanel::logAdd( s_girlLog, s_girl.notes[i].moment, s_girl.notes[i].count, s_girl.notes[i].from, s_girl.notes[i].line );
+	if (s_girl.buddyOn)
+		GXGirlPanel::logAdd( s_girlLog, s_girl.buddy.moment, s_girl.buddy.count, s_girl.buddy.from, s_girl.buddy.line );
+}
+
+/// Where her panel is now; w = 0: nowhere (no bar, a film, a corner too small), and she is shown the old way.
+static Rect girlPanelBox()
+{
+	Rect r = { 0, 0, 0, 0 };
+	Int gapLeft = 0, gapRight = 0;
+	const Bool right = s_girlPlace != GXGirlPlace::P_LEFT;
+	if (s_girlPanel == GXGirlPanel::PN_OFF || !girlGap( right, FALSE, &gapLeft, &gapRight ))
+		return r;
+	// beside the unit box the panel starts under the faction crest (drawCornerLogo), and so may reach the box
+	const Int sh = TheDisplay->getHeight();
+	const Rect up = screenRect( barChild( BW_UPGRADES ) );
+	const Int top = right && up.w > 0 ? up.y + S( 27 ) : sh / 2;
+	const GXGirlPanel::Box b = GXGirlPanel::panelFor( gapLeft, gapRight - (right ? S( 4 ) : 0), top, sh, S( 240.0f ), S( 174.0f ), S( 4.0f ) );
+	r.x = b.x;
+	r.y = b.y;
+	r.w = b.w;
+	r.h = b.h;
+	return r;
+}
+
+/// TRUE: the panel is drawn and her cards are not wanted.
+static Bool drawGirlPanel( UnsignedInt frame )
+{
+	const Rect r = girlPanelBox();
+	if (r.w <= 0 || girlPicture( GXGirl::F_CALM ) == nullptr)
+	{
+		s_girlPanelRect.w = 0;
+		return FALSE;
+	}
+	const UnsignedInt now = timeGetTime();
+	const Int sh = TheDisplay->getHeight();
+
+	// What she says now: the whole girl's moment, her answer to a click, or her newest note.
+	Bool on = FALSE, answer = FALSE, live = FALSE;
+	GXGirl::Note n = s_girl.buddy;
+	const Int level = s_girlPokeLevel > 0 && now - s_girlPokeMs < (UnsignedInt)GXGirlPanel::POKE_SHOW_MS ? s_girlPokeLevel : 0;
+	if (s_girl.buddyOn)
+		on = live = TRUE;
+	else if (level > 0 && s_girlPokeRepeat && s_girlLog.count > 0)
+	{
+		const GXGirlPanel::Entry &e = s_girlLog.entry[0];
+		n.moment = (GXGirl::Moment)e.moment;
+		n.count = e.count;
+		n.from = e.from;
+		snprintf( n.line, sizeof( n.line ), "%s", e.line );
+		on = TRUE;
+	}
+	else if (level > 0)
+		on = answer = TRUE;
+	else if (s_girl.noteCount > 0)
+	{
+		n = s_girl.notes[s_girl.noteCount - 1];
+		on = live = TRUE;
+	}
+	const Bool report = on && live && s_girl.buddyOn && GXGirl::hasReport( n.moment ) && s_girlReport.has;
+	const Int who = girlWho();
+	const UnsignedInt salt = s_girlPokeSalt;
+
+	// her face: what she says, else how the match goes
+	GXGirlPanel::Mood mood = GXGirlPanel::MOOD_CALM;
+	GXGirl::Face face = GXGirl::F_CALM;
+	GXGirl::Tone tone = GXGirl::T_GREEN;
+	if (answer)
+	{
+		face = level == GXGirlPanel::POKE_ANNOYED ? GXGirl::F_ANGRY : level == GXGirlPanel::POKE_AGAIN ? GXGirl::F_CALM : GXGirl::F_HAPPY;
+		tone = level == GXGirlPanel::POKE_ANNOYED ? GXGirl::T_AMBER : GXGirl::T_GREEN;
+	}
+	else if (on)
+	{
+		face = GXGirl::faceOf( n.moment );
+		tone = GXGirl::toneOf( n.moment );
+	}
+	else
+	{
+		const GXStrikeWarn::State &strikes = GXStrikeWarn::state();
+		Int goodAgo = -1;
+		for (Int i = 0; i < s_girlLog.count && goodAgo < 0; ++i)
+			if (GXGirl::toneOf( (GXGirl::Moment)s_girlLog.entry[i].moment ) == GXGirl::T_GREEN && frame >= s_girlLog.entry[i].from)
+				goodAgo = (Int)( (frame - s_girlLog.entry[i].from) / LOGICFRAMES_PER_SECOND );
+		mood = s_girlWon ? GXGirlPanel::MOOD_HAPPY : GXGirlPanel::moodFor( strikes.strikeCount > 0 || strikes.soonCount > 0,
+				GXGirl::fighting( s_girl, frame, LOGICFRAMES_PER_SECOND ), goodAgo );
+		face = mood == GXGirlPanel::MOOD_HAPPY ? GXGirl::F_HAPPY : mood == GXGirlPanel::MOOD_ALERT ? GXGirl::F_WORRIED
+				: mood == GXGirlPanel::MOOD_PANIC ? GXGirl::F_PANIC : GXGirl::F_CALM;
+	}
+	if (girlPicture( face ) == nullptr)
+		face = GXGirl::F_CALM;
+	if (on)
+		mood = face == GXGirl::F_HAPPY ? GXGirlPanel::MOOD_HAPPY : face == GXGirl::F_WORRIED ? GXGirlPanel::MOOD_ALERT
+				: face == GXGirl::F_PANIC ? GXGirlPanel::MOOD_PANIC : face == GXGirl::F_ANGRY ? GXGirlPanel::MOOD_ANGRY : GXGirlPanel::MOOD_CALM;
+	const Color moodColor = mood == GXGirlPanel::MOOD_PANIC ? red() : mood == GXGirlPanel::MOOD_ALERT || mood == GXGirlPanel::MOOD_ANGRY ? amber() : green();
+
+	// the words she says now, as texts
+	const long long sayKey = !on ? 0 : answer ? -(long long)( level * 8 + (Int)( salt % 2 ) * 4 + who + 2 )
+			: ((long long)n.from * 4096 + n.moment * 64 + n.count) * 2 + (live ? 1 : 0) + 1;
+	static long long s_sayKey = 0;
+	static UnsignedInt s_sayMs = 0, s_liftMs = 0;
+	static Int s_lift = 0;
+	const Bool sameSay = sayKey == s_sayKey;
+	if (!sameSay)
+		s_sayMs = now;
+	s_sayKey = sayKey;
+	auto headText = [answer, level, n, live]() {
+		UnicodeString u;
+		if (answer)
+			u.format( L"%hs", GXGirlPanel::pokeHeadline( level ) );
+		else
+			u = girlHeadText( n.moment, n.count, live );
+		return u;
+	};
+	auto lineText = [answer, level, n, who, salt]() { return girlWide( answer ? GXGirlPanel::pokeLine( who, level, salt ) : n.line ); };
+
+	const Bool close = on && s_girlPanel == GXGirlPanel::PN_BOTH;		// a close-up of her face, her words in a strip on top
+	const Bool right = s_girlPlace != GXGirlPlace::P_LEFT;
+	const Int bpad = S( 10.0f );
+
+	// The strip and her report stand on the panel, and step up clear of spoken lines and a typed caption.
+	DisplayString *stripHead = nullptr, *stripLine = nullptr;
+	Rect strip = { 0, 0, 0, 0 }, card = { 0, 0, 0, 0 };
+	GXGirlPlace::Box parts[2];
+	Int partCount = 0;
+	// beside the unit box they end left of the faction crest, which hangs over the box's corner (drawCornerLogo)
+	Int overW = r.w;
+	if (right)
+	{
+		const Rect up = screenRect( barChild( BW_UPGRADES ) );
+		if (up.w > 0)
+			overW = max( r.w / 2, min( r.w, up.x - S( 7 ) - S( 63 ) / 2 - S( 4 ) - r.x ) );
+	}
+	if (close)
+	{
+		stripHead = txt( "girl.phead", 0, 16, TRUE, sayKey, headText );
+		stripLine = txt( "girl.pline", 0, 13, FALSE, sayKey, lineText );
+		Int lineW = 0, lineH = th( 13 );
+		if (stripLine != nullptr)
+		{
+			stripLine->setWordWrap( overW - 2 * bpad );
+			stripLine->getSize( &lineW, &lineH );
+			lineH = max( lineH, th( 13 ) );
+		}
+		strip.w = overW;
+		strip.h = th( 16 ) + lineH + S( 3.0f ) + 2 * bpad;
+		strip.x = r.x;
+		strip.y = r.y - S( 4.0f ) - strip.h;
+		parts[partCount].x = strip.x;
+		parts[partCount].y = strip.y;
+		parts[partCount].w = strip.w;
+		parts[partCount].h = strip.h;
+		++partCount;
+	}
+	if (report)
+	{
+		girlReportSize( n.from, overW, &card.w, &card.h );
+		card.x = r.x;
+		card.y = (close ? strip.y : r.y) - S( 4.0f ) - card.h;
+		parts[partCount].x = card.x;
+		parts[partCount].y = card.y;
+		parts[partCount].w = card.w;
+		parts[partCount].h = card.h;
+		++partCount;
+	}
+	if (partCount > 0)
+	{
+		GXGirlPlace::Box taken[2];
+		const Int takenCount = gxWordsNow( taken );
+		const Int want = GXGirlPlace::liftFor( parts, partCount, taken, takenCount, S( 10.0f ), S( 70.0f ) );
+		s_lift = sameSay ? GXGirlPlace::ease( s_lift, want, GXGirlPlace::stepFor( now - s_liftMs, sh ) ) : want;
+	}
+	else
+		s_lift = 0;
+	s_liftMs = now;
+	strip.y -= s_lift;
+	card.y -= s_lift;
+
+	// the panel: the bar's own plate, her title and her mood on top
+	plate( r, FALSE, TRUE );
+	if (mouseIn( r ) && !modalUp())
+		box( r, white() );		// she can be clicked
+	const Int titleH = th( 14 ) + S( 6.0f );
+	fill( r.x + 1, r.y + 1, r.w - 2, titleH, navyDeep( textAlpha() ) );
+	fill( r.x + 1, r.y + 1 + titleH, r.w - 2, 1, faded( steel() ) );
+	DisplayString *title = txt( "girl.ptitle", 0, 14, TRUE, 0, []() { UnicodeString u; u.format( L"%hs", "AIDE" ); return u; } );
+	DisplayString *moodText = txt( "girl.pmood", 0, 12, TRUE, (long long)mood, [mood]() { UnicodeString u; u.format( L"%hs", GXGirlPanel::moodWord( mood ) ); return u; } );
+	put( title, r.x + S( 8.0f ), r.y + 1 + (titleH - th( 14 )) / 2, white() );
+	const Int dot = S( 7.0f ), moodX = r.x + S( 8.0f ) + tw( title ) + S( 12.0f );
+	fill( moodX, r.y + 1 + (titleH - dot) / 2, dot, dot, moodColor );
+	put( moodText, moodX + dot + S( 5.0f ), r.y + 1 + (titleH - th( 12 )) / 2, moodColor );
+
+	const Int ix = r.x + 1, iy = r.y + 2 + titleH, iw = r.w - 2, ih = r.y + r.h - 1 - iy;
+	const Int jump = s_girlMotion && s_girlPokeLevel != 0 ? GXGirlAnim::jumpFor( now - s_girlPokeMs, S( 4.0f ) ) : 0;
+	if (close)
+	{
+		// her face, a little bigger than the room: the lower edge of the picture is left out. It pops up in 160 ms.
+		Real u0, v0, u1, v1;
+		if (face == GXGirl::F_EXPLAIN)
+			GXGirl::explainBox( u0, v0, u1, v1 );
+		else
+			GXGirl::headBox( u0, v0, u1, v1 );
+		Int side = min( iw, ih * 112 / 100 );
+		const UnsignedInt since = now - s_sayMs;
+		if (since < 160)
+			side = side * (85 + 15 * (Int)since / 160) / 100;
+		const Int shown = min( side, ih );
+		const Rect head = { ix + (iw - side) / 2, iy + ih - shown, side, shown };
+		if (side > 0 && s_girlMotion)
+		{
+			// she moves inside the window: the part of the picture that is shown goes the other way
+			const GXGirlAnim::Move m = GXGirlAnim::moveFor( face, now, max( 1, S( 1.0f ) ), S( 4.0f ) );
+			const Real du = (u1 - u0) * (Real)m.dx / (Real)side, dv = (v1 - v0) * (Real)( m.lift + m.grow + jump ) / (Real)side;
+			u0 -= du;
+			u1 -= du;
+			v0 += dv;
+			v1 += dv;
+		}
+		if (side > 0)
+			girlDrawPart( face, head, u0, v0, u1, v0 + (v1 - v0) * (Real)shown / (Real)side );
+		const Color ink = girlInk( tone );
+		fill( strip, GameMakeColor( 244, 246, 250, 242 ) );
+		box( strip, ink );
+		Rect inner = strip;
+		inner.x += 1;
+		inner.y += 1;
+		inner.w -= 2;
+		inner.h -= 2;
+		box( inner, ink );
+		put( stripHead, strip.x + bpad, strip.y + bpad, ink );
+		put( stripLine, strip.x + bpad, strip.y + bpad + th( 16 ) + S( 3.0f ), GameMakeColor( 20, 26, 36, 255 ) );
+	}
+	else
+	{
+		// her whole body; she breathes: a little taller and back, her feet stay where they are
+		Real u0, v0, u1, v1;
+		GXGirlPanel::bodyBox( u0, v0, u1, v1 );
+		const Int reach = s_girlMotion ? S( 4.0f ) : S( 2.0f );
+		const Int bh = ih - S( 4.0f ) - reach, bw = (Int)( (Real)bh * (u1 - u0) / (v1 - v0) );
+		Rect body = { ix + S( 4.0f ), iy + S( 2.0f ) + reach, bw, bh };
+		if (s_girlMotion)
+		{
+			// every face has its own move; a click makes her jump
+			GXGirlAnim::Move m = GXGirlAnim::moveFor( face, now, max( 1, S( 1.0f ) ), reach );
+			m.lift = min( reach - m.grow, m.lift + jump );
+			body.x += m.dx;
+			body.y -= m.lift + m.grow;
+			body.h += m.grow;
+		}
+		else
+		{
+			const Int off = GXGirlPanel::breath( now, reach );
+			body.y += off;
+			body.h -= off;
+		}
+		girlDrawPart( face, body, u0, v0, u1, v1 );
+
+		// beside her: what she said, the newest on top; what she says now is lit
+		const Int lx = ix + S( 4.0f ) + bw + S( 4.0f ), lw = ix + iw - S( 6.0f ) - lx, bottom = iy + ih - S( 3.0f );
+		Int ly = iy + S( 5.0f );
+		const Color oldHead = GameMakeColor( 150, 170, 205, 255 );
+		auto row = [lx, lw, bottom, &ly]( DisplayString *h, DisplayString *l, Color hc, Color lc ) -> Bool {
+			Int w = 0, hh = th( 12 ), lh = th( 12 );
+			if (h != nullptr)
+			{
+				h->setWordWrap( lw );
+				h->getSize( &w, &hh );
+			}
+			if (l != nullptr)
+			{
+				l->setWordWrap( lw );
+				l->getSize( &w, &lh );
+			}
+			if (ly + hh + S( 1.0f ) + lh > bottom)
+				return FALSE;
+			put( h, lx, ly, hc );
+			put( l, lx, ly + hh + S( 1.0f ), lc );
+			ly += hh + S( 1.0f ) + lh + S( 6.0f );
+			return TRUE;
+		};
+		Bool room = lw >= S( 60.0f );
+		if (room && on && answer)
+			room = row( txt( "girl.lhead", GXGirlPanel::LOG_MAX, 12, TRUE, sayKey, headText ),
+					txt( "girl.lline", GXGirlPanel::LOG_MAX, 12, FALSE, sayKey, lineText ), girlTone( tone ), white() );
+		for (Int i = 0; i < s_girlLog.count && room; ++i)
+		{
+			const GXGirlPanel::Entry e = s_girlLog.entry[i];
+			const Bool lit = on && !answer && e.moment == (Int)n.moment && e.from == n.from;
+			const Bool eLive = lit && live;
+			const long long key = ((long long)e.from * 4096 + e.moment * 64 + e.count) * 2 + (eLive ? 1 : 0);
+			DisplayString *h = txt( "girl.lhead", i, 12, TRUE, key, [e, eLive]() { return girlHeadText( e.moment, e.count, eLive ); } );
+			DisplayString *l = txt( "girl.lline", i, 12, FALSE, key, [e]() { return girlWide( e.line ); } );
+			room = row( h, l, lit ? girlTone( GXGirl::toneOf( (GXGirl::Moment)e.moment ) ) : oldHead, lit ? white() : dim() );
+		}
+	}
+	if (report)
+		girlReportDraw( n.from, girlInk( tone ), card );
+
+	s_girlPanelRect = r;
+	s_girlPanelMs = now;
+	if (!sameSay)		// not every frame: the diary takes a lock
+		GXRecorder::note( "girl.panel", "girl=%s look=%s", GXGirl::girlName( (GXGirl::Girl)who ), s_girlPanel == GXGirlPanel::PN_BOTH ? "both" : "body" );
+	return TRUE;
+}
+
+/// A click on her panel: she answers, a second click repeats what she said last, and she minds being poked.
+static void girlPoked()
+{
+	const UnsignedInt now = timeGetTime();
+	s_girlPokeLevel = GXGirlPanel::pokeTick( s_girlPoke, now );
+	s_girlPokeMs = now;
+	++s_girlPokeSalt;
+	s_girlPokeRepeat = s_girlPoke.count == 2 && s_girlLog.count > 0;
+	GXRecorder::note( "girl.poke", "girl=%s", GXGirl::girlName( girlWho() ) );
+}
+
+/// The mouse on her panel, ahead of the game's windows and the battlefield. TRUE: the message was hers.
+static Bool girlMouse( const GameMessage *msg )
+{
+	const GameMessage::Type t = msg->getType();
+	const Bool leftDown = t == GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_DOWN || t == GameMessage::MSG_RAW_MOUSE_LEFT_DOUBLE_CLICK;
+	const Bool rightDown = t == GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_DOWN || t == GameMessage::MSG_RAW_MOUSE_RIGHT_DOUBLE_CLICK;
+	const Bool leftUp = t == GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_UP, rightUp = t == GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_UP;
+	if (t == GameMessage::MSG_RAW_MOUSE_LEFT_DRAG)
+		return (s_girlPress & 1) != 0;
+	if (t == GameMessage::MSG_RAW_MOUSE_RIGHT_DRAG)
+		return (s_girlPress & 2) != 0;
+	if (!leftDown && !rightDown && !leftUp && !rightUp)
+		return FALSE;
+	const ICoord2D at = msg->getArgument( 0 )->pixel;
+	const Int button = leftDown || leftUp ? 1 : 2;
+	const Bool inside = s_girlPanelRect.w > 0 && (UnsignedInt)timeGetTime() - s_girlPanelMs < 300 && !modalUp()
+			&& s_girlPanelRect.contains( at.x, at.y );
+	if (leftDown || rightDown)
+	{
+		s_girlPress &= ~button;
+		if (!inside)
+			return FALSE;
+		s_girlPress |= button;
+		return TRUE;
+	}
+	if ((s_girlPress & button) == 0)
+		return FALSE;
+	s_girlPress &= ~button;
+	if (inside && button == 1)
+		girlPoked();
+	return TRUE;
+}
+
 /// The notes at the right edge (newest on top) and the whole girl above the HUD. Every frame, after the strike box.
 static void drawGirlCards()
 {
@@ -6044,6 +6560,12 @@ static void drawGirlCards()
 		girlReminders( frame );
 	}
 	GXGirl::tick( s_girl, frame );
+	if (s_girlPanel != GXGirlPanel::PN_OFF)
+	{
+		girlLogCards();
+		if (drawGirlPanel( frame ))
+			return;		// all she says is said in her panel
+	}
 
 	const Int sw = TheDisplay->getWidth(), sh = TheDisplay->getHeight();
 	const Int pad = S( 9.0f ), edge = S( 7.0f );
@@ -6132,15 +6654,19 @@ static void drawGirlCards()
 			const Int bpad = S( 10.0f );
 			Rect bubble;
 			Int lineW = tw( line ), lineH = th( 13 );
+			Bool wrapped = FALSE;
 			if (line != nullptr)
 			{
 				// in a corner her words wrap to the corner's width and the bubble sits over her head
 				const Int wrap = corner.fits ? max( S( 120.0f ), corner.right - corner.left - 2 * bpad ) : 0;
-				line->setWordWrap( corner.fits && lineW > wrap ? wrap : 0 );
+				wrapped = corner.fits && lineW > wrap;
+				line->setWordWrap( wrapped ? wrap : 0 );
 				line->getSize( &lineW, &lineH );
 				lineH = max( lineH, th( 13 ) );
 			}
 			bubble.w = max( tw( head ), lineW ) + 2 * bpad;
+			if (wrapped)
+				bubble.w = max( bubble.w, corner.right - corner.left );		// words on two lines fill the corner, edge to edge
 			bubble.h = th( 16 ) + lineH + S( 3.0f ) + 2 * bpad;
 			if (corner.fits)
 			{
@@ -6170,28 +6696,8 @@ static void drawGirlCards()
 			// her report at the end: the match's length and the player's own score sheet
 			if (GXGirl::hasReport( n.moment ) && s_girlReport.has)
 			{
-				static const char *const names[5] = { "Match time", "Units lost", "Buildings lost", "Enemy units destroyed", "Enemy buildings destroyed" };
-				const GirlReport rep = s_girlReport;
-				DisplayString *label[5], *value[5];
-				Int labelW = 0, valueW = 0;
-				for (Int i = 0; i < 5; ++i)
-				{
-					label[i] = txt( "girl.rlabel", i, 13, FALSE, i, [i]() { UnicodeString u; u.format( L"%hs", names[i] ); return u; } );
-					value[i] = txt( "girl.rvalue", i, 13, TRUE, (long long)n.from * 8 + i, [i, rep]() {
-						UnicodeString u;
-						if (i == 0)
-							u.format( L"%hs", rep.clock );
-						else
-							u.format( L"%d", rep.number[i - 1] );
-						return u;
-					} );
-					labelW = max( labelW, tw( label[i] ) );
-					valueW = max( valueW, tw( value[i] ) );
-				}
-				const Int rowH = th( 13 ) + S( 2.0f );
 				Rect card;
-				card.w = max( bubble.w, labelW + S( 18.0f ) + valueW + 2 * bpad );
-				card.h = 5 * rowH + 2 * bpad;
+				girlReportSize( n.from, bubble.w, &card.w, &card.h );
 				card.x = bubble.x + bubble.w - card.w;
 				card.y = bubble.y + bubble.h + S( 4.0f );
 				if (corner.fits)
@@ -6200,18 +6706,12 @@ static void drawGirlCards()
 					card.x = GXGirlPlace::overHer( corner, card.w, cornerRight );
 					card.y = bubble.y - S( 4.0f ) - card.h;
 				}
-				fill( card, GameMakeColor( 12, 16, 24, 232 ) );
-				box( card, c );
+				girlReportDraw( n.from, c, card );
 				s_parts[2].x = card.x;
 				s_parts[2].y = card.y + s_lift;
 				s_parts[2].w = card.w;
 				s_parts[2].h = card.h;
 				s_partCount = 3;
-				for (Int i = 0; i < 5; ++i)
-				{
-					put( label[i], card.x + bpad, card.y + bpad + i * rowH, GameMakeColor( 190, 204, 222, 255 ) );
-					put( value[i], card.x + card.w - bpad - tw( value[i] ), card.y + bpad + i * rowH, white() );
-				}
 			}
 		}
 	}
@@ -6945,6 +7445,7 @@ static Bool drawPlayerMode()
 	drawPickKinds();
 	drawBuildTabs();
 	drawSelectKeys();
+	s_girlKeepOff = s_keyPanel;		// the faction girl's corner ends where this column stands
 	s_inputLive = TRUE;		// from here on the frame always ends with it
 	picksHush();
 
@@ -8102,6 +8603,8 @@ GameMessageDisposition BoardGate::translateGameMessage( const GameMessage *msg )
 	if (t <= GameMessage::MSG_RAW_MOUSE_BEGIN || t >= GameMessage::MSG_RAW_MOUSE_END
 		|| msg->getArgumentCount() < 1 || msg->getArgumentDataType( 0 ) != ARGUMENTDATATYPE_PIXEL)
 		return KEEP_MESSAGE;
+	if (girlMouse( msg ))
+		return DESTROY_MESSAGE;		// a click on the faction girl's own panel (GXGirlPanel.h)
 	if ((s_boardRect.w <= 0 || s_picksPress != 0) && picksMouse( msg ))
 		return DESTROY_MESSAGE;		// the queue strip and the unit box (GXHudPicks.inl); an open board lies over them
 	Int button = 0, kind = GATE_FOLLOW;

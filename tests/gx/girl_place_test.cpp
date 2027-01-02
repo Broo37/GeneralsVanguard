@@ -103,15 +103,20 @@ int main()
 	CHECK( stillThere( 5u, 0xFFFFFFF0u ) );		// the clock wrapped
 
 	// her place in GXGirl.ini
-	CHECK( placeIn( "" ) == P_BAR );
-	CHECK( placeIn( "Girls = On\nTips = Off\n" ) == P_BAR );
+	CHECK( placeIn( "" ) == P_RIGHT );		// no line: the right corner
+	CHECK( placeIn( "Girls = On\nTips = Off\n" ) == P_RIGHT );
+	CHECK( placeIn( "Place = Bar\n" ) == P_BAR );
+	CHECK( placeIn( "place=\"bar\"" ) == P_BAR );
+	CHECK( placeIn( "Place = 0\n" ) == P_BAR );
+	CHECK( placeIn( "Place = 1\n" ) == P_RIGHT );
 	CHECK( placeIn( "Girls = On\r\nPlace = Right\r\n" ) == P_RIGHT );
 	CHECK( placeIn( "place=left" ) == P_LEFT );
 	CHECK( placeIn( "  Place = \"Right\"\n" ) == P_RIGHT );
 	CHECK( placeIn( "Place = 2\n" ) == P_LEFT );
 	CHECK( placeIn( "Place = Bar\nPlace = Right\n" ) == P_BAR );		// the first line counts
-	CHECK( placeIn( "Place = somewhere\n" ) == P_BAR );
-	CHECK( placeIn( "Placement = Right\n" ) == P_BAR );
+	CHECK( placeIn( "Place = Left\nPlace = Bar\n" ) == P_LEFT );
+	CHECK( placeIn( "Place = somewhere\n" ) == P_RIGHT );
+	CHECK( placeIn( "Placement = Left\n" ) == P_RIGHT );		// another key
 
 	// the free corner, 2560 x 1600: 1857 .. 2225 between the command bar and the unit box
 	{
@@ -133,6 +138,18 @@ int main()
 	}
 	// under two thirds of her: no corner
 	CHECK( !cornerFor( 1000, 1150, 1080, 252, 8 ).fits );
+	{
+		// something hangs over the corner's right end: she stands in the middle all the same, her words end before it
+		const Corner plain = cornerFor( 1860, 2223, 1600, 252, 12 ), c = cornerFor( 1860, 2223, 1600, 252, 12, 57, 6 );
+		CHECK( c.fits && c.girl.x == plain.girl.x && c.girl.w == 252 );
+		CHECK( c.girl.x - 1860 == 2223 - ( c.girl.x + c.girl.w ) || c.girl.x - 1860 + 1 == 2223 - ( c.girl.x + c.girl.w ) );
+		CHECK( c.left == 1866 && c.right == 2223 - 57 - 6 );
+		CHECK( overHer( c, 296, true ) == c.right - 296 );		// centred over her it would reach under the crest
+		CHECK( overHer( c, 200, true ) == c.girl.x + 126 - 100 );
+		CHECK( overHer( c, 400, true ) == c.right - 400 );		// wider than the corner: it keeps the crest's side
+		CHECK( !cornerFor( 1860, 1900, 1600, 252, 12, 57, 6 ).fits );
+		CHECK( cornerFor( 1860, 2223, 1600, 252, 12, -5 ).right == plain.right );
+	}
 	CHECK( !cornerFor( 1000, 990, 1080, 252, 8 ).fits );
 
 	if (s_failed == 0)

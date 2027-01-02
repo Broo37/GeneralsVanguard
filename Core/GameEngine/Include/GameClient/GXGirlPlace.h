@@ -10,9 +10,10 @@
 namespace GXGirlPlace
 {
 
-/// Where she stands. GXGirl.ini "Place = Bar" (as before: above the command bar, left of the side bar), "Right" (the
-/// free corner between the command bar and the unit box) or "Left" (between the minimap and the command bar).
-/// Without the line: Bar. A bar that leaves no corner free puts her back above the bar.
+/// Where she stands. GXGirl.ini "Place = Right" (the free corner between the command bar and the unit box), "Left"
+/// (between the minimap and the command bar) or "Bar" (above the command bar, left of the side bar).
+/// Without the line, or with a word that is none of the three: Right (the user's pick, 2027-01-02). A bar that
+/// leaves no corner free puts her above the bar.
 enum Place { P_BAR, P_RIGHT, P_LEFT };
 
 inline Place placeIn( const char *text )
@@ -21,18 +22,18 @@ inline Place placeIn( const char *text )
 	{
 		if (const char *value = GXStrikeWarn::valueOf( line, "place" ))
 		{
-			if (GXStrikeWarn::sameWord( value, "right" ) || *value == '1')
-				return P_RIGHT;
+			if (GXStrikeWarn::sameWord( value, "bar" ) || *value == '0')
+				return P_BAR;
 			if (GXStrikeWarn::sameWord( value, "left" ) || *value == '2')
 				return P_LEFT;
-			return P_BAR;		// the first line of the key counts
+			return P_RIGHT;		// the first line of the key counts
 		}
 		while (*line != 0 && *line != '\n')
 			++line;
 		if (*line == '\n')
 			++line;
 	}
-	return P_BAR;
+	return P_RIGHT;
 }
 
 struct Box
@@ -116,6 +117,9 @@ inline bool stillThere( unsigned nowMs, unsigned drawnMs )
 
 /// Her spot in a free corner of the bar: the pixels from `gapLeft` to `gapRight` are free down to the screen's
 /// lower edge. `size` is how large she is above the bar; here she may be a little smaller, never under two thirds.
+/// She stands in the middle of the whole corner. `hang`: so many pixels at the corner's right end have something
+/// hanging over them at the height of her words (the faction crest over the unit box): she stands under it, her
+/// bubble and report end before it. `wordPad`: the air her words keep to the corner's ends; under 0 = `pad`.
 struct Corner
 {
 	bool fits;
@@ -123,20 +127,24 @@ struct Corner
 	int left, right;		///< her bubble and report stay between these
 };
 
-inline Corner cornerFor( int gapLeft, int gapRight, int screenH, int size, int pad )
+inline Corner cornerFor( int gapLeft, int gapRight, int screenH, int size, int pad, int hang = 0, int wordPad = -1 )
 {
 	Corner c;
 	c.fits = false;
 	c.girl.x = c.girl.y = c.girl.w = c.girl.h = 0;
-	c.left = gapLeft + pad;
-	c.right = gapRight - pad;
-	const int room = c.right - c.left;
-	if (size <= 0 || room * 3 < size * 2)
+	if (wordPad < 0)
+		wordPad = pad;
+	if (hang < 0)
+		hang = 0;
+	c.left = gapLeft + wordPad;
+	c.right = gapRight - hang - wordPad;
+	const int room = gapRight - gapLeft - 2 * pad;
+	if (size <= 0 || room * 3 < size * 2 || c.right <= c.left)
 		return c;
 	const int s = room < size ? room : size;
 	c.fits = true;
 	c.girl.w = c.girl.h = s;
-	c.girl.x = c.left + (room - s) / 2;
+	c.girl.x = gapLeft + pad + (room - s) / 2;
 	c.girl.y = screenH - pad - s;
 	return c;
 }

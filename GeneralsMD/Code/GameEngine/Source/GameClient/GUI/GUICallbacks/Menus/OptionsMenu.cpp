@@ -232,6 +232,7 @@ WindowLayout *OptionsLayout = nullptr;
 static OptionPreferences *pref = nullptr;
 
 #include "GXFirstPersonPanel.inl"		// GeneralsX: the First Person page
+#include "GXLiveSwitchPanel.inl"		// GeneralsX: the Battle looks page
 
 static void setDefaults()
 {
@@ -1500,6 +1501,7 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 
 
 	GXFirstPersonPanel::addButton();
+	GXLiveSwitchPanel::addButton();
 	TheWindowManager->winSetModal(parent);
 	ignoreSelected = FALSE;
 }
@@ -1669,6 +1671,8 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 			Int controlID = control->winGetWindowId();
 
 			if (GXFirstPersonPanel::selected( control ))
+				break;
+			if (GXLiveSwitchPanel::selected( control ))
 				break;
 			if( controlID == buttonBack )
 			{

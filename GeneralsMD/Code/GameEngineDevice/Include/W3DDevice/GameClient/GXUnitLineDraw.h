@@ -63,16 +63,18 @@ const Real FAINT = 0.28f;					///< of a line's strength behind what hides it
 
 struct Modes
 {
-	Bool read, builders, orders;
+	Bool builders, orders;
 	Int air, airLook;
 };
 
 inline const Modes &modes( void )
 {
-	static Modes s_modes = { FALSE, FALSE, FALSE, 0, 0 };
-	if( !s_modes.read )
+	static Modes s_modes = { FALSE, FALSE, 0, 0 };
+	static Int s_read = -1;
+	static const GXForgetSwitch s_again( &s_read );
+	if( s_read < 0 )
 	{
-		s_modes.read = TRUE;
+		s_read = 1;
 		s_modes.builders = gxLooksSetting( "BuilderLines", 1 ) != 0;
 		s_modes.orders = gxLooksSetting( "OrderLines", 1 ) != 0;
 		s_modes.air = GXUnitLines::airMode( gxLooksSetting( "AirLines", 1 ) );

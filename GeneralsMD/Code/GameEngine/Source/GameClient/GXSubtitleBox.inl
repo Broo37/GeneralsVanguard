@@ -3,6 +3,7 @@
 // caption and behind a spoken line. Drawing only. GXHud.ini "SubtitleBox = 0": the bare words, as before.
 // ---------------------------------------------------------------------------------------------------------------------
 static Int s_gxSubBoxOn = -1;		///< -1 = not read yet for this match
+static const GXForgetSwitch s_gxSubBoxOnAgain( &s_gxSubBoxOn );
 static DisplayString *s_gxSubBoxTag[GXSubtitleBoxRule::WHOS] = { nullptr, nullptr, nullptr };
 static Int s_gxSubBoxTagPx = 0;
 static Int s_gxCaptionW = 0, s_gxCaptionH = 0;		///< the typed caption's size once every letter is there

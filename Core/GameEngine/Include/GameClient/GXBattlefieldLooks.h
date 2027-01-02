@@ -2,7 +2,7 @@
 // Remastered contributors): the W3DRemaster*.cpp files and RemasterBattleScars.h. This header is what those files get from
 // this engine in place of their own Options.ini fields and log.
 //
-// One switch per effect in GXHud.ini, each read once per run:
+// One switch per effect in GXHud.ini, each read once per run and again after Options > Battle looks (GXForgetSwitch below):
 //   BattleScars=1     lasting scorch marks         BurningWrecks=1  wrecks that char and smoulder
 //   Craters=1         craters from big blasts      ShockwaveRings=1 dust ring from big blasts
 //   TankDeaths=1      turrets and pieces fly off   HelicopterDust=1 dust under low helicopters
@@ -33,3 +33,13 @@ void gxLooksLog(const char *fmt, ...);
 
 /// Testing aid: the word after name on the command line ("" when it is not there).
 AsciiString gxLooksTestArg(const char *name);
+
+/// A kept value of GXHud.ini that the player may change while the game runs (GXLiveSwitch.h). Put one beside the value:
+/// it must be one where -1 means "not read yet", and it is set back to that.
+struct GXForgetSwitch
+{
+	Int *value;
+	GXForgetSwitch *next;
+	explicit GXForgetSwitch( Int *kept );		///< GXLiveSwitch.inl
+	static void all();											///< the lines changed: everybody reads again
+};

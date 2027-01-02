@@ -51,6 +51,7 @@
 namespace
 {
 	int s_mode = -1;	///< the resolved switch (-1 = not read yet)
+	const GXForgetSwitch s_again( &s_mode );
 	ZHRCraters::Pool s_pool;
 	struct GroundMark { float radius; bool shallow; };
 	std::unordered_map<unsigned int, GroundMark> s_pick;	///< FXList name key -> crater radius (0 = none)

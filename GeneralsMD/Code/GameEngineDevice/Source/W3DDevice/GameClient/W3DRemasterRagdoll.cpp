@@ -77,6 +77,7 @@ static Int s_remasterRagdollStarted = 0;	///< for the release log (1st, 10th, 10
 static Bool remasterRagdollsOn()
 {
 	static Int s_on = -1;
+	static const GXForgetSwitch s_again( &s_on );
 	if (s_on < 0 && TheGlobalData != nullptr)
 	{
 		const Bool on = gxLooksSetting("Ragdolls", 1) != 0;	// GXHud.ini

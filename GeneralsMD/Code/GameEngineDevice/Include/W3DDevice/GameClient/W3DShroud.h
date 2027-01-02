@@ -147,6 +147,7 @@ protected:
 	Int m_smoothScale;						///<enlargement the buffers were made for
 	Int m_smoothBorder;						///<border value of the last rebuild
 	UnsignedInt m_smoothBuiltMs;			///<render clock at the last rebuild
+	Int m_gxSmoothBuilt;					///<GeneralsX: the SmoothFog strength of the last rebuild, -1 = none yet
 	Bool m_smoothDirty;						///<cells changed since the last rebuild
 	Bool m_smoothActive;					///<the enlarged picture is valid and in use this frame
 	void remasterSmoothUpdate();			///<rebuild the enlarged picture when needed

@@ -34,6 +34,7 @@
 static bool RemasterBlowingSand_On()
 {
 	static Int s_on = -1;
+	static const GXForgetSwitch s_again( &s_on );
 	if (s_on < 0)
 		s_on = gxLooksSetting("BlowingSand", 1) != 0 ? 1 : 0;
 	return s_on == 1;
@@ -47,6 +48,7 @@ namespace
 
 	// ---- the map ----
 	AsciiString s_lastMap;
+	Int s_lastSand = -1;				///< BlowingSand when its ground was looked at
 	int s_ground = 0;				// 0 none, 1 sand (desert-looking map), 2 snow
 	unsigned int s_seed = 0;
 
@@ -147,9 +149,10 @@ bool s_wispWet[ZHRWindDrift::MAX_WISPS];	// over water at the start or end of th
 	void checkMap()
 	{
 		const AsciiString& map = TheGlobalData->m_mapName;
-		if (map == s_lastMap || TheTerrainRenderObject == nullptr || TheTerrainRenderObject->getMap() == nullptr)
+		if ((map == s_lastMap && s_lastSand == (Int)RemasterBlowingSand_On()) || TheTerrainRenderObject == nullptr || TheTerrainRenderObject->getMap() == nullptr)
 			return;
 		s_lastMap = map;
+		s_lastSand = RemasterBlowingSand_On();
 		char base[260];
 		ZHRRain::baseName(map.str(), base, sizeof(base));
 		s_seed = ZHRRain::nameHash(base) ^ 0x2545f491u;

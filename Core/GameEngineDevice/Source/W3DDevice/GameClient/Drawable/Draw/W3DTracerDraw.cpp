@@ -56,6 +56,7 @@
 static bool RemasterGlowTracers_On()
 {
 	static Int s_on = -1;
+	static const GXForgetSwitch s_again( &s_on );
 	if (s_on < 0)
 	{
 		s_on = gxLooksSetting("GlowTracers", 1) != 0 ? 1 : 0;

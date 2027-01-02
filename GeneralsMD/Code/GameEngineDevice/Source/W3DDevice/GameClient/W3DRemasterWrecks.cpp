@@ -71,6 +71,7 @@ const Cold* findCold(const std::vector<Cold>& list, DrawableID id)
 }
 UnsignedInt s_scanFrame = 0xFFFFFFFFu;
 int s_on = -1;
+const GXForgetSwitch s_again( &s_on );
 bool s_logAll = false;
 int s_logged = 0;
 int s_fxCount = 0;
@@ -377,10 +378,20 @@ Bool W3DRemasterWrecks_LightFor(const Drawable* drawable, float mul[3], float ad
 
 void W3DRemasterWrecks_Update()
 {
-	if (TheGameLogic == nullptr || TheGlobalData == nullptr || TheGameClient == nullptr || !W3DRemasterWrecks_On())
+	if (TheGameLogic == nullptr || TheGlobalData == nullptr || TheGameClient == nullptr)
 		return;
 	if (TheGameLogic->isClearingGameData())
 		return;
+	if (!W3DRemasterWrecks_On())
+	{
+		if (!s_wrecks.empty() || !s_cold.empty())	// switched off in the match: their smoke ends, they look as the game has them
+		{
+			for (Wreck& w : s_wrecks)
+				endFx(w);
+			W3DRemasterWrecks_Reset();
+		}
+		return;
+	}
 	const UnsignedInt frame = TheGameLogic->getFrame();
 	if (frame == s_scanFrame)
 		return;	// once per logic frame is plenty (a paused game changes nothing)

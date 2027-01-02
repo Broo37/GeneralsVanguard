@@ -4942,7 +4942,8 @@ void Drawable::drawConstructPercent( const IRegion2D *healthBarRegion )
 	// BuildAssistant::buildObjectNow (the stress spawn, a script) leaves UNDER_CONSTRUCTION set with the percent still at
 	// CONSTRUCTION_COMPLETE, which drew "Building: -1%" over every such structure. Client-only: logic keeps both values.
 	if( obj == nullptr || !obj->getStatusBits().test( OBJECT_STATUS_UNDER_CONSTRUCTION ) ||
-			obj->getStatusBits().test( OBJECT_STATUS_SOLD ) || obj->getConstructionPercent() < 0.0f )
+			obj->getStatusBits().test( OBJECT_STATUS_SOLD ) || obj->getConstructionPercent() < 0.0f ||
+			obj->isEffectivelyDead() )		// GeneralsX: the dead site of a neutral building stays as a ruin
 	{
 		// no object, or we are now complete get rid of the string if we have one
 		if( m_constructDisplayString )

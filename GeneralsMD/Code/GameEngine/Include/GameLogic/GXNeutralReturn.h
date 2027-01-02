@@ -30,13 +30,14 @@ struct GXReturnOffer
 	Int price = 0;
 };
 
-extern void gxReturnDied( const Object *obj );			///< Object::onDie, before the die modules: a building falls
+extern void gxReturnDied( Object *obj );						///< Object::onDie, before the die modules: a building falls
 extern void gxReturnUpdate();												///< GameLogic::update, once a frame
 extern void gxReturnReset();
 
 /// What a site costs and how long it takes; 0 = an ordinary site, the game's own numbers count.
 extern Int gxReturnPrice( const Object *site );
 extern Int gxReturnBuildFrames( const Object *site );
+extern void gxReturnProgress( Object *site );				///< a piece of it was built: it looks a bit more solid
 extern void gxReturnFinished( Object *site );				///< the builder is done; nothing for an ordinary site
 
 /// MSG_GX_NEUTRAL_REBUILD (Coord3D spot): the nearest of `selected` that can build goes there. Money and place are looked at here.

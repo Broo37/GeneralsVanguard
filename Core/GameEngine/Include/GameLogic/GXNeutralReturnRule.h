@@ -26,6 +26,13 @@ namespace GXNeutralReturnRule
 	inline int price( bool tech ) { return tech ? 1500 : 500; }
 	inline int buildFrames( bool tech, int perSecond ) { return ( tech ? 30 : 15 ) * perSecond; }
 
+	/// How solid a site looks, from `percent` built: these models have no scaffold, so it starts see-through like the picture at
+	/// the mouse when you place a building, and only the finished one is solid.
+	inline float siteOpacity( float percent )
+	{
+		return percent >= 100.0f ? 1.0f : 0.3f + 0.55f * ( percent > 0.0f ? percent : 0.0f ) / 100.0f;
+	}
+
 	/// `named`: the map's scripts know it by name; what they think of it must stay true.
 	inline bool comesAlone( int mode, bool tech, bool named )
 	{

@@ -32,6 +32,10 @@ int main()
 		CHECK( passed( 1000, 1000, 0, hz ) );
 	}
 
+	// see-through while it goes up, solid only when it is done
+	CHECK( siteOpacity( -1.0f ) == siteOpacity( 0.0f ) && siteOpacity( 0.0f ) > 0.2f && siteOpacity( 0.0f ) < 0.4f );
+	CHECK( siteOpacity( 50.0f ) > siteOpacity( 10.0f ) && siteOpacity( 99.9f ) < 0.9f && siteOpacity( 100.0f ) == 1.0f );
+
 	// what is on the spot
 	There unit, house, neighbour, ruin, enemy;
 	house.fixed = neighbour.fixed = neighbour.before = true;

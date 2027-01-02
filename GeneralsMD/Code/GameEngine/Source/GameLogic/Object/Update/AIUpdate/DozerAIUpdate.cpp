@@ -575,6 +575,7 @@ StateReturnType DozerActionDoActionState::update()
 				//
 				goalObject->setProducer( dozer );
 				goalObject->setBuilder( dozer );
+				gxReturnProgress( goalObject );	// GeneralsX: a neutral building put up again is see-through until it is done
 
 				// check for construction complete
 				if( goalObject->getConstructionPercent() >= 100.0f )

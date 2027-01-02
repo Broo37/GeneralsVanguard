@@ -498,6 +498,10 @@ Bool ActionManager::canResumeConstructionOf( const Object *obj,
 	if( !objectBeingConstructed->getStatusBits().test( OBJECT_STATUS_UNDER_CONSTRUCTION ) )
 		return FALSE;
 
+	// GeneralsX: nor one that is destroyed; a neutral building leaves its dead site lying there (GXNeutralReturn.inl)
+	if( objectBeingConstructed->isEffectivelyDead() )
+		return FALSE;
+
 	// dead things can do nothing
 	if( obj->isEffectivelyDead() )
 	{

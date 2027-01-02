@@ -141,6 +141,7 @@
 #include "Common/GXKeptWrecks.h"
 #include "GameClient/GXAutoSave.h"			// the game saves itself
 #include "GameClient/GXRebuildLost.h"		// rebuild what I lost
+#include "GameLogic/GXOrderQueueList.h"		// orders one after another
 #include "GameLogic/Module/RebuildHoleBehavior.h"
 #include "GameClient/GXSceneSkip.h"			// Space skips a mission's scene
 #include "GameClient/GXHostCamera.h"
@@ -3272,8 +3273,23 @@ Bool gxPatrolRoutesOn()
 	return s_gxPatrolRoutesOn == 1;
 }
 
+// GeneralsX: orders one after another (Common/GXOrderQueue.h). `OrderQueue = 0` in GXHud.ini: an order with Shift held is an order
+// like any other. Never in a network match, and nothing to order in a replay.
+static Int s_gxOrderQueueOn = -1;	// -1 = not read yet for this match
+
+Bool gxOrderQueueOn()
+{
+	if (s_gxOrderQueueOn < 0)
+	{
+		s_gxOrderQueueOn = gxHudSetting( "OrderQueue", 1 ) != 0 ? 1 : 0;
+		fprintf( stderr, "[GXORDERS] orders one after another %d\n", s_gxOrderQueueOn );
+	}
+	return s_gxOrderQueueOn == 1 && TheNetwork == nullptr && !TheGameLogic->isInMultiplayerGame() && !TheGameLogic->isInReplayGame();
+}
+
 static void gxSubtitleReset()
 {
+	s_gxOrderQueueOn = -1;
 	s_gxFogOrdersOn = -1;
 	s_gxPatrolRoutesOn = -1;
 	for (Int i = 0; i < GXSubtitle::SLOTS; ++i)

@@ -97,6 +97,7 @@
 #include "GameLogic/FPUControl.h"
 #include "Common/GXCheatPalette.h"	// GeneralsX: the Spawned list ledger, reset per match
 #include "GameLogic/GXCheatPower.h"		// GeneralsX: the Powers tab's off-map markers
+#include "GameLogic/GXOrderQueueList.h"	// GeneralsX: orders one after another
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Locomotor.h"
 #include "GameLogic/Object.h"
@@ -505,6 +506,7 @@ void GameLogic::reset()
 	gxCheatLedger().reset();	// GeneralsX: the Debug menu's Spawned list is per match and not saved
 	gxPowerMarkersReset();		// GeneralsX: the Powers tab's off-map markers (display only) and Scud volleys go with the match; a load restores the volleys from their save block
 	gxFootReset();	// GeneralsX: nobody is played
+	gxOrderQueueReset();	// GeneralsX: no order waits; the list is not in a save
 	gxStealthRevealReset();		// GeneralsX: nobody has Reveal stealth on; a load restores it from CHUNK_GXCheatPower
 
 	m_thingTemplateBuildableOverrides.clear();
@@ -4873,6 +4875,7 @@ void GameLogic::update()
 	{
 		processCommandList( TheCommandList );
 	}
+	gxOrderQueueUpdate();	// GeneralsX: orders given with Shift held, when their units are free (simulation)
 
 	// GeneralsX: The lobby-agreed stress battlefield: after this frame's
 	// orders, exactly where a synchronised order would have executed, on every peer and in a replay.

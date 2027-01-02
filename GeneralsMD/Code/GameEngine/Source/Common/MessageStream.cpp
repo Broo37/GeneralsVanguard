@@ -34,6 +34,7 @@
 #include "Common/Recorder.h"
 
 #include "GameClient/InGameUI.h"
+#include "GameLogic/GXOrderQueueList.h"	// GeneralsX: orders one after another
 #include "GameLogic/GameLogic.h"
 
 /// The singleton message stream for messages going to TheGameLogic
@@ -1130,6 +1131,8 @@ void MessageStream::propagateMessages()
 		}
 	}
 
+
+	gxOrderQueueMark( m_firstMessage );		// GeneralsX: orders given with Shift held wait for their turn
 
 	// transfer all messages that reached the end of the stream to TheCommandList
 	TheCommandList->appendMessageList( m_firstMessage );

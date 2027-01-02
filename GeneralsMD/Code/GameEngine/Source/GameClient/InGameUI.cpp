@@ -32,6 +32,7 @@
 #include <cstdarg>
 #include "GameClient/GXBattlefieldLooks.h"
 #include "GameClient/RemasterBattleScars.h"
+#include "GameClient/GXArmyBox.h"
 #include "GameClient/GXTextColor.h"
 #include "GameClient/GXSuperweaponAddPolicy.h"
 #include "GameClient/GXSuperweaponTimers.h"
@@ -5506,6 +5507,57 @@ void InGameUI::selectDrawable( Drawable *draw )
 
 	}
 
+}
+
+//-------------------------------------------------------------------------------------------------
+/** GeneralsX: what a selection box takes (GameClient/GXArmyBox.h). "BoxArmy = 0" in GXHud.ini: every unit in it, as before. */
+//-------------------------------------------------------------------------------------------------
+static Bool gxBoxArmyOn()
+{
+	static const Bool s_on = gxHudSetting( "BoxArmy", 1 ) != 0;
+	return s_on;
+}
+
+static GXArmyBox::Kind gxBoxKind( const Drawable *draw )
+{
+	const Object *obj = draw != nullptr ? draw->getObject() : nullptr;
+	if( obj == nullptr || !obj->isLocallyControlled() || obj->isKindOf( KINDOF_STRUCTURE ) || !draw->isMassSelectable() )
+		return GXArmyBox::OTHER;
+	return GXArmyBox::kindOf( obj->isKindOf( KINDOF_DOZER ), obj->isKindOf( KINDOF_HARVESTER ),
+		obj->getContain() != nullptr && obj->getContain()->getContainCount() > 0,
+		obj->isKindOf( KINDOF_IGNORES_SELECT_ALL ) || obj->isKindOf( KINDOF_IGNORED_IN_GUI ) || obj->isKindOf( KINDOF_NO_SELECT ) );
+}
+
+void gxBoxArmyOnly( DrawableList &inBox )
+{
+	if( !gxBoxArmyOn() || ( TheKeyboard != nullptr && TheKeyboard->isAlt() ) )
+		return;
+	std::vector<GXArmyBox::Kind> kinds;
+	for( const Drawable *draw : inBox )
+		kinds.push_back( gxBoxKind( draw ) );
+	if( !GXArmyBox::workersLeave( kinds ) )
+		return;
+	size_t at = 0;
+	for( DrawableListIt it = inBox.begin(); it != inBox.end(); ++at )
+		it = kinds[at] == GXArmyBox::WORKER ? inBox.erase( it ) : std::next( it );
+}
+
+Bool gxBoxTakesOut( const DrawableList &inBox )
+{
+	if( !gxBoxArmyOn() )
+		return FALSE;
+	GameMessage *remove = nullptr;
+	for( Drawable *draw : inBox )
+	{
+		const Object *obj = draw != nullptr ? draw->getObject() : nullptr;
+		if( obj == nullptr || !draw->isSelected() || !obj->isLocallyControlled() )
+			continue;
+		if( remove == nullptr )
+			remove = TheMessageStream->appendMessage( GameMessage::MSG_REMOVE_FROM_SELECTED_GROUP );
+		remove->appendObjectIDArgument( obj->getID() );
+		TheInGameUI->deselectDrawable( draw );
+	}
+	return remove != nullptr;
 }
 
 //-------------------------------------------------------------------------------------------------

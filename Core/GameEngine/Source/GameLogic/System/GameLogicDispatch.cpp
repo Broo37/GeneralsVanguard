@@ -158,6 +158,16 @@ static void doMoveTo( Object *obj, const Coord3D *pos )
 	}
 }
 
+#if RTS_ZEROHOUR
+void gxRallyInsideTell( const Object *container )
+{
+	const UnicodeString &name = container->getTemplate()->getDisplayName();
+	UnicodeString info;
+	info.format( L"New units that fit get in: %ls", name.isEmpty() ? L"this one" : name.str() );
+	TheInGameUI->messageNoFormat( info );
+}
+#endif
+
 // ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------
 static void doSetRallyPoint( Object *obj, const Coord3D& pos )
@@ -239,11 +249,7 @@ static void doSetRallyPoint( Object *obj, const Coord3D& pos )
 		TheInGameUI->messageNoFormat( info );
 #if RTS_ZEROHOUR
 		if( gxInto != nullptr )
-		{
-			const UnicodeString &name = gxInto->getTemplate()->getDisplayName();
-			info.format( L"New units that fit get in: %ls", name.isEmpty() ? L"this one" : name.str() );
-			TheInGameUI->messageNoFormat( info );
-		}
+			gxRallyInsideTell( gxInto );
 #endif
 
 		// play a sound for setting the rally point

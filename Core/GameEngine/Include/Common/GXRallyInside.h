@@ -48,5 +48,7 @@ Bool gxRallyInsideOn();
 Bool gxIsRallyContainer( const Object *container, const Player *owner );
 /// The thing a rally point of `owner` at `pos` means, or nullptr when it is a spot on the ground.
 Object *gxRallyContainerAt( const Coord3D *pos, const Player *owner );
+/// Tells the player that the new units get into it. Once for an order, also when it went to every factory.
+void gxRallyInsideTell( const Object *container );
 /// Where the flag of a rally point at `pos` stands: on the roof of the thing it means, else `pos` itself.
 const Coord3D *gxRallyFlagSpot( const Coord3D *pos, const Player *owner );

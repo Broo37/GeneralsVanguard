@@ -38,6 +38,8 @@
 // GX-SIMID-END
 
 #include "Common/ActionManager.h"
+#include "Common/ArchiveFile.h"
+#include "Common/ArchiveFileSystem.h"
 #include "Common/FramePacer.h"
 #include "Common/GameType.h"
 #include "Common/MultiplayerSettings.h"
@@ -51,7 +53,9 @@
 #include "Common/ThingTemplate.h"
 #include "Common/ThingFactory.h"
 #include "Common/Upgrade.h"
+#include "Common/file.h"
 #include "Common/FileSystem.h"
+#include "Common/LocalFileSystem.h"
 #include "Common/GXFullSalvageLoad.h"
 #include "Common/Recorder.h"
 
@@ -5175,6 +5179,45 @@ void ControlBar::setScaledViewportHeight()
 	TheTacticalView->setHeight(TheDisplay->getHeight() * TheGlobalData->m_viewportHeightScale);
 }
 
+// GeneralsX: Does the tooltip's window file come from a mod? A mod that ships its own picked its fonts on purpose (one may
+// hold its icons), so the tooltip must not replace them. Told as INI.cpp's iniCopy tells it: a loose file, or an archive
+// that is not one of GV's overlay archives. INI.cpp then finds a mod by the patch's blank copy underneath; this file has
+// none, so the base game's copy is known by the archives retail keeps it in. INI.cpp itself is left alone: it is part of
+// the simulation source digest, which a display-only fix must not move.
+static Bool gxTooltipWindowIsMods()
+{
+	const AsciiString file( "Window\\ControlBarPopupDescription.wnd" );
+	if( TheLocalFileSystem == nullptr || TheArchiveFileSystem == nullptr )
+		return FALSE;
+	if( TheLocalFileSystem->doesFileExist( file.str() ) )
+	{
+		// one that cannot be opened is not the copy in use: the game then reads the first archive's
+		File *loose = TheLocalFileSystem->openFile( file.str(), File::READ | File::BINARY );
+		if( loose != nullptr )
+		{
+			loose->close();
+			return TRUE;
+		}
+	}
+	ArchiveFile *archive = TheArchiveFileSystem->getArchiveFile( file );
+	if( archive == nullptr )
+		return FALSE;
+	const AsciiString name = archive->getName();
+	if( TheArchiveFileSystem->isOverlayArchive( name.str() ) )
+		return FALSE;
+	// what -mod picked is the mod's, whatever its archives are called
+	if( TheGlobalData->m_modDir.isNotEmpty() && name.startsWithNoCase( TheGlobalData->m_modDir ) )
+		return TRUE;
+	if( TheGlobalData->m_modBIG.isNotEmpty() && name.compareNoCase( TheGlobalData->m_modBIG ) == 0 )
+		return TRUE;
+	const char *leaf = name.str();
+	for( const char *c = leaf; *c != '\0'; ++c )
+		if( *c == '\\' || *c == '/' )
+			leaf = c + 1;
+	const AsciiString archiveName( leaf );
+	return archiveName.compareNoCase( "WindowZH.big" ) != 0 && archiveName.compareNoCase( "Window.big" ) != 0;
+}
+
 // GeneralsX @bugfix w1semannn 07/06/2026 Fix tooltip height clipping with Unicode fonts (Issue #153)
 GameFont *ControlBar::overrideTooltipGadgetFont( GameWindow *win )
 {
@@ -5185,6 +5228,22 @@ GameFont *ControlBar::overrideTooltipGadgetFont( GameWindow *win )
 	AsciiString fontName = "Arial Unicode MS";
 	if( TheGlobalLanguageData && TheGlobalLanguageData->m_unicodeFontName.isNotEmpty() )
 		fontName = TheGlobalLanguageData->m_unicodeFontName;
+
+	// GeneralsX: a mod's window file keeps the font face it names for this box (it may hold the mod's icons). Only the
+	// face: the size stays the 12 pt below, which the tooltip and its card are laid out for; the file's own size, scaled
+	// with the screen, cut the card's title off. Asked once: the mounted files do not change while the game runs.
+	static const Bool s_modsWindow = gxTooltipWindowIsMods();
+	if( s_modsWindow && win->winGetFont() != nullptr && win->winGetFont()->nameString.isNotEmpty() )
+	{
+		static Bool s_said = FALSE;
+		if( !s_said )
+		{
+			s_said = TRUE;
+			fprintf( stderr, "[GXTIP] the tooltip keeps the font face of the mod's window file: %s\n", win->winGetFont()->nameString.str() );
+			fflush( stderr );
+		}
+		fontName = win->winGetFont()->nameString;
+	}
 
 	// Get the font from the font library (12pt, not bold)
 	GameFont *newFont = TheFontLibrary->getFont( fontName, 12, FALSE );

@@ -36,6 +36,11 @@ public:
 	static void parseCommandLineForStartup();
 	static void parseCommandLineForEngineInit();
 
+	// GeneralsX: Reads only -mod, ahead of the full engine-init parse, so the mod can be mounted before
+	// the game rules are read. Marks nothing as parsed: the full parse still sees every argument.
+	// Returns true if a mod that exists was given.
+	static bool parseCommandLineForMod();
+
 	// Returns true if command-line parsing consumed the zero-based argument index.
 	// The index excludes the executable name.
 	static bool wasCommandLineArgumentParsed(int argIndex);

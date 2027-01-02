@@ -726,6 +726,19 @@ void GameEngine::init()
 
 
 		DEBUG_ASSERTCRASH(TheWritableGlobalData,("TheWritableGlobalData expected to be created"));
+
+		// GeneralsX: A mod given with -mod is mounted here, before the game rules (GameData.ini) are read.
+		// It used to be mounted after them, so the game ran with the base game's rules instead of the mod's.
+		const Bool modGiven = CommandLine::parseCommandLineForMod();
+		if (modGiven && TheArchiveFileSystem->loadMods())
+		{
+			const AsciiString &modBIG = TheGlobalData->m_modBIG;
+			const AsciiString &modDir = TheGlobalData->m_modDir;
+			fprintf(stderr, "[GXMOD] mod mounted before the game rules are read: %s%s%s\n",
+				modBIG.str(), modBIG.isNotEmpty() && modDir.isNotEmpty() ? ", " : "", modDir.str());
+			fflush(stderr);
+		}
+
 	initSubsystem(TheWritableGlobalData, "TheWritableGlobalData", TheWritableGlobalData, &xferCRC, "Data\\INI\\Default\\GameData", "Data\\INI\\GameData");
 	TheWritableGlobalData->parseCustomDefinition();
 
@@ -938,7 +951,9 @@ void GameEngine::init()
 		// special-case: parse command-line parameters after loading global data
 		CommandLine::parseCommandLineForEngineInit();
 
-		TheArchiveFileSystem->loadMods();
+		// GeneralsX: Not a second time: a mod given with -mod was mounted before the game rules were read.
+		if (!modGiven)
+			TheArchiveFileSystem->loadMods();
 
 		// doesn't require resets so just create a single instance here.
 		TheGameLODManager = MSGNEW("GameEngineSubsystem") GameLODManager;

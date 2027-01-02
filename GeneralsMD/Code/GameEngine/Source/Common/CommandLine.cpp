@@ -1934,6 +1934,20 @@ void CommandLine::parseCommandLineForStartup()
 #endif
 }
 
+// GeneralsX: The same parser and the same handler as the full parse, so both find the same mod. It works on
+// a copy of the parsed-arguments list: startup arguments stay skipped, and -mod stays unparsed for the full parse.
+bool CommandLine::parseCommandLineForMod()
+{
+	static const CommandLineParam paramsForMod[] = { { "-mod", parseMod } };
+
+	createGlobalData();
+
+	BoolVector parsedArguments = TheGlobalData->m_commandLineData.m_parsedArguments;
+	parseCommandLine(paramsForMod, ARRAY_SIZE(paramsForMod), parsedArguments);
+
+	return TheGlobalData->m_modDir.isNotEmpty() || TheGlobalData->m_modBIG.isNotEmpty();
+}
+
 void CommandLine::parseCommandLineForEngineInit()
 {
 	createGlobalData();

@@ -714,6 +714,7 @@ set(GAMEENGINE_SRC
     Source/GameClient/GXGymObserve.cpp
     Source/GameClient/GXMassOrder.cpp
     Source/GameClient/GXOrderDriver.cpp
+    Source/GameClient/GXRallyAll.cpp
     Source/GameClient/GXReplayDiag.cpp
 #    Source/GameClient/GameClientDispatch.cpp
 #    Source/GameClient/GameText.cpp

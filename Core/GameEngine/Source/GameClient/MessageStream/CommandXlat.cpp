@@ -109,6 +109,7 @@
 #include "GameClient/GXPickProbe.h"
 #if RTS_ZEROHOUR
 #include "GameClient/GXPhotoMode.h"	// GeneralsX: photo mode takes its own pictures
+#include "GameClient/GXRallyAllOrder.h"	// GeneralsX: one rally point for all factories
 #endif
 #include "Common/GXRallyInside.h"	// GeneralsX: a rally point on a bunker, tunnel or transport
 #include "GameClient/GXAimCircle.h"
@@ -2750,6 +2751,11 @@ GameMessage::Type CommandTranslator::evaluateContextCommand( Drawable *draw,
 			msgType = GameMessage::MSG_SET_RALLY_POINT;
 
 			if (type == DO_COMMAND) {
+#if RTS_ZEROHOUR
+				// GeneralsX: with Shift held every factory gets it (Common/GXRallyAll.h)
+				if( gxRallyAllSend( pos ) )
+					return msgType;
+#endif
 				const DrawableList *allSelectedDrawables = TheInGameUI->getAllSelectedDrawables();
 
 				for (DrawableList::const_iterator it = allSelectedDrawables->begin(); it != allSelectedDrawables->end(); ++it) {

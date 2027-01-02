@@ -93,6 +93,9 @@
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/GXKick.h"	// GeneralsX: the in-match kick's red line - display only, see onSelfDestruct
+#if RTS_ZEROHOUR
+#include "GameClient/GXRallyAllOrder.h"	// GeneralsX: one rally point for all factories - display only
+#endif
 #include "GameClient/InGameUI.h"
 #include "GameClient/KeyDefs.h"
 #include "GameClient/Mouse.h"
@@ -189,6 +192,11 @@ static void doSetRallyPoint( Object *obj, const Coord3D& pos )
 	if( gxWayThere == FALSE )
 	{
 
+#if RTS_ZEROHOUR
+		if( gxRallyAllResult( obj, &pos, FALSE ) )
+			return;		// GeneralsX: one of a lot, told once after the last (Common/GXRallyAll.h)
+#endif
+
 		// user feedback
 		if( isLocalPlayer )
 		{
@@ -207,6 +215,11 @@ static void doSetRallyPoint( Object *obj, const Coord3D& pos )
 		return;
 
 	}
+
+#if RTS_ZEROHOUR
+	if( gxRallyAllResult( obj, &pos, TRUE ) )
+		isLocalPlayer = FALSE;		// GeneralsX: one of a lot, told once after the last (Common/GXRallyAll.h)
+#endif
 
 	// feedback to the player
 	if( isLocalPlayer )
@@ -577,6 +590,9 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 		case GameMessage::MSG_SET_RALLY_POINT:
 		{
 			onSetRallyPoint(msg);
+#if RTS_ZEROHOUR
+			gxRallyAllRan(msg);	// GeneralsX: one rally point for all factories
+#endif
 			break;
 		}
 		case GameMessage::MSG_DO_WEAPON:

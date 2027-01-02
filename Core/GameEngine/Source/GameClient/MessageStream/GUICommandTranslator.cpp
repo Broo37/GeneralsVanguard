@@ -53,6 +53,9 @@
 #include "GameClient/GUICommandTranslator.h"
 #include "GameClient/CommandXlat.h"
 #include "GameClient/HotKey.h"
+#if RTS_ZEROHOUR
+#include "GameClient/GXRallyAllOrder.h"	// GeneralsX: one rally point for all factories
+#endif
 
 
 // PRIVATE ////////////////////////////////////////////////////////////////////////////////////////
@@ -351,6 +354,12 @@ static CommandStatus doSetRallyPointCommand( const CommandButton *command, const
 	Coord3D world;
 	if( !TheTacticalView->screenToTerrain( mouse, &world ) )
 		return COMMAND_COMPLETE;
+
+#if RTS_ZEROHOUR
+	// GeneralsX: with Shift held every factory gets it (Common/GXRallyAll.h)
+	if( gxRallyAllSend( &world ) )
+		return COMMAND_COMPLETE;
+#endif
 
 	// send the message to set the rally point
 #if RTS_ZEROHOUR

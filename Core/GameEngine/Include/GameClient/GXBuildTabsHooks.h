@@ -18,10 +18,14 @@ Object *gxTabBuilder( const Coord3D *spot, Bool queued );	///< the builder that 
 void gxTabOrderTo( const Object *builder );							///< the next orders are this one's
 void gxTabOrderBack();																	///< and again the selected ones'
 Bool gxTabsCoverMouse();																///< the mouse is on the tabs: the buttons behind them show no tooltip
+Bool gxCopyBuildingKey();																///< the cheer key on a building: another of it is on the cursor (GXCopyBuilding.inl)
+Bool gxCheerOffline();																	///< the cheer works against the computer too (GXHud.ini, CheerOffline)
 #else
 inline Bool gxTabPlacing() { return FALSE; }
 inline Object *gxTabBuilder( const Coord3D *, Bool ) { return nullptr; }
 inline void gxTabOrderTo( const Object * ) {}
 inline void gxTabOrderBack() {}
 inline Bool gxTabsCoverMouse() { return FALSE; }
+inline Bool gxCopyBuildingKey() { return FALSE; }
+inline Bool gxCheerOffline() { return FALSE; }
 #endif

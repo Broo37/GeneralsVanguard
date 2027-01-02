@@ -5381,6 +5381,12 @@ Real InGameUI::getPlacementAngle()
 
 }
 
+void InGameUI::gxTurnPlacement( Real angle )
+{
+	if( m_placeIcon[ 0 ] )
+		m_placeIcon[ 0 ]->setOrientation( angle );
+}
+
 //-------------------------------------------------------------------------------------------------
 /** Mark given Drawable as "selected". */
 //-------------------------------------------------------------------------------------------------

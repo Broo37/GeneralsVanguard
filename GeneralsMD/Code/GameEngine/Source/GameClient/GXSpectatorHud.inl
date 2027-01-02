@@ -6585,6 +6585,7 @@ static void drawStrikeWarning()
 #include "GXHudKeys.inl"
 #include "GXHudPicks.inl"
 #include "GXBuildTabs.inl"
+#include "GXCopyBuilding.inl"
 #include "GXRebuildLost.inl"
 
 static Bool drawPlayerMode()
@@ -8286,6 +8287,12 @@ Object *gxTabBuilder( const Coord3D *spot, Bool queued )
 
 void gxTabOrderTo( const Object *builder ) { GXSpecHud::orderTo( builder->getID() ); }
 void gxTabOrderBack() { GXSpecHud::orderBack(); }
+Bool gxCopyBuildingKey() { return TheInGameUI != nullptr && GXSpecHud::copyBuilding(); }
+Bool gxCheerOffline()
+{
+	static const Bool on = gxHudSetting( "CheerOffline", 1 ) != 0;
+	return on;
+}
 
 // ---- rebuild what I lost (GameClient/GXRebuildLost.h) ------------------------------------------------------------------
 void gxRebuildDied( const Object *obj ) { GXSpecHud::lostTold( obj ); }

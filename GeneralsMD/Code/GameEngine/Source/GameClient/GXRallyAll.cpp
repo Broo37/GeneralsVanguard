@@ -34,9 +34,11 @@ static Bool isFactory( const Object *obj )
 	b.dead = obj->isEffectivelyDead();
 	b.autoRally = obj->isKindOf( KINDOF_AUTO_RALLYPOINT );
 	b.hasExit = obj->hasExitInterface();
+	b.factory = obj->isKindOf( KINDOF_FS_FACTORY );
 	b.barracks = obj->isKindOf( KINDOF_FS_BARRACKS );
 	b.warFactory = obj->isKindOf( KINDOF_FS_WARFACTORY );
 	b.airfield = obj->isKindOf( KINDOF_FS_AIRFIELD );
+	b.commandCenter = obj->isKindOf( KINDOF_COMMANDCENTER );
 	return GXRallyAll::isFactory( b );
 }
 

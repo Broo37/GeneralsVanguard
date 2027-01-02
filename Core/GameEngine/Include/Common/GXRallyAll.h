@@ -1,8 +1,10 @@
 // GXRallyAll.h
 // GeneralsX @feature One rally point for all factories. The game selects only one building, so six factories took six trips.
 // With one factory selected, hold Shift while giving its rally point (the order click on the ground, or the Set Rally Point
-// button and then the click): every barracks, war factory and airfield of the player gets it. Not the supply and command
-// centres: their trucks and dozers must not drive to the front. If one of those is selected, Shift changes nothing.
+// button and then the click): every building of the player that trains soldiers, tanks or aircraft gets it. Not the supply and
+// command centres: their trucks and dozers must not drive to the front. If one of those is selected, Shift changes nothing.
+// In Chaos many factories (GLA airpads, China's bunkers, the Advanced War Factory) carry only FS_FACTORY, and the command
+// centres carry it too, so a command centre is kept out by its own kind.
 // It sends one retail MSG_SET_RALLY_POINT per building, as if each was clicked; no new message type and no extra number. This
 // machine remembers which orders belong together (Lots) and tells once, after the last one: one line, one sound.
 // A mission or an offline skirmish only; a network match and a replay stay as they were.
@@ -26,14 +28,17 @@ struct Building
 	bool dead = false;
 	bool autoRally = false;		///< KINDOF_AUTO_RALLYPOINT
 	bool hasExit = false;			///< has an ExitInterface
+	bool factory = false;			///< KINDOF_FS_FACTORY
 	bool barracks = false;
 	bool warFactory = false;
 	bool airfield = false;
+	bool commandCenter = false;
 };
 
 inline bool isFactory( const Building &b )
 {
-	return b.own && !b.underConstruction && !b.sold && !b.dead && b.autoRally && b.hasExit && ( b.barracks || b.warFactory || b.airfield );
+	return b.own && !b.underConstruction && !b.sold && !b.dead && b.autoRally && b.hasExit && !b.commandCenter
+		&& ( b.factory || b.barracks || b.warFactory || b.airfield );
 }
 
 /// Does this rally point go to all? `factories` counts the selected one too; with only that one the game's own order does it.

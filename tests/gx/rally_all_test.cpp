@@ -49,6 +49,15 @@ int main()
 	b.hasExit = false;
 	CHECK( !isFactory( b ) );
 	CHECK( !isFactory( Building() ) );
+	b = barracks();
+	b.barracks = false;
+	b.factory = true;
+	CHECK( isFactory( b ) );				// only FS_FACTORY: Chaos's airpads, bunkers and Advanced War Factory
+	b.commandCenter = true;
+	CHECK( !isFactory( b ) );				// Chaos's command centres carry FS_FACTORY too
+	b.factory = false;
+	b.warFactory = true;
+	CHECK( !isFactory( b ) );				// a war factory that is also a command centre
 
 	// switch, Shift, network, replay, selected is a factory, factories owned
 	CHECK( forAll( true, true, false, false, true, 6 ) );

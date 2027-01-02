@@ -468,6 +468,15 @@ static void her_reminders()
 	standSaid( l, 3 );
 	standSaid( l, 5 );
 	CHECK( standDue( l, 300 * FPS, FPS, 90, &who ) == 0 );
+	// one note can stand for all that wait, also those that came a moment ago
+	standBegin( l );
+	standSee( l, 3, 310 * FPS );
+	standSee( l, 5, 310 * FPS );
+	standSee( l, 6, 310 * FPS );
+	standSee( l, 8, 310 * FPS );
+	standEnd( l );
+	CHECK( standSayAll( l ) == 2 );									// 3 and 5 were told before
+	CHECK( standSayAll( l ) == 0 && standDue( l, 900 * FPS, FPS, 90, &who ) == 0 );
 	// more than fit: the rest is left out
 	reset( l );
 	standBegin( l );

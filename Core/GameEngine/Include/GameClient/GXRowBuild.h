@@ -47,6 +47,13 @@ namespace GXRowBuild
 		return std::remainder( a - b, 6.28318531f );
 	}
 
+	/// A row that starts flush beside a building and runs nearly along or square to its edge runs exactly so.
+	inline float aligned( float row, float edge )
+	{
+		const float off = std::remainder( row - edge, 1.57079633f );
+		return std::fabs( off ) <= 0.25f ? row - off : row;
+	}
+
 	/// Square to the row, on the side that looks away from the base; (awayX, awayY) goes from the base to the row. A row that
 	/// runs straight at the base has no such side: then the side nearer to `before`, the facing the building had.
 	inline float facing( float row, float awayX, float awayY, float before )

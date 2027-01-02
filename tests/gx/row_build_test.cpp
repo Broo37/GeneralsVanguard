@@ -58,6 +58,13 @@ int main()
 	CHECK( near_( turn( facing( 0.0f, 100.0f, 1.0f, 1.0f ), PI_ / 2 ), 0.0f ) );
 	CHECK( near_( turn( PI_ * 1.9f, PI_ * 0.1f ), -PI_ * 0.2f ) );
 
+	// along a neighbour's edge: exactly, when nearly
+	CHECK( near_( aligned( 0.2f, 0.0f ), 0.0f ) );
+	CHECK( near_( aligned( PI_ / 2 - 0.2f, 0.0f ), PI_ / 2 ) );
+	CHECK( near_( aligned( -PI_ + 0.1f, 1.0f ), -PI_ + 0.1f ) );
+	CHECK( near_( aligned( 1.1f - PI_, 1.0f ), 1.0f - PI_ ) );
+	CHECK( near_( aligned( PI_ / 4, 0.0f ), PI_ / 4 ) );
+
 	// money and limits
 	CHECK( allowed( 3500, 1000, 0, 0 ) == 3 );
 	CHECK( allowed( 999, 1000, 0, 0 ) == 0 );

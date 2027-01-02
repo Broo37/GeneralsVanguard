@@ -33,6 +33,7 @@
 #include "GameClient/GXBattlefieldLooks.h"
 #include "GameClient/RemasterBattleScars.h"
 #include "GameClient/GXRowBuild.h"
+#include "GameClient/GXSnapBuild.h"
 #include "GameClient/GXTextColor.h"
 #include "GameClient/GXSuperweaponAddPolicy.h"
 #include "GameClient/GXSuperweaponTimers.h"
@@ -2390,6 +2391,7 @@ void InGameUI::evaluateSoloNexus( Drawable *newlyAddedDrawable )
 
 }
 
+#include "GXSnapBuild.inl"		// GeneralsX: a building slides flush beside another
 #include "GXRowBuild.inl"		// GeneralsX: a row of base defences in one drag
 
 void InGameUI::handleBuildPlacements()
@@ -2403,7 +2405,7 @@ void InGameUI::handleBuildPlacements()
 	{
 		ICoord2D loc;
 		Coord3D world;
-		Real angle = gxRowAngleBefore( m_placeIcon[ 0 ]->getOrientation() );
+		Real angle = gxRowAngleBefore( gxSnapAngleBefore( m_placeIcon[ 0 ]->getOrientation() ) );
 
 		// GeneralsX: a row of base defences is drawn whole, its first one too
 		if( gxRowShow( m_placeIcon ) )
@@ -2460,6 +2462,7 @@ void InGameUI::handleBuildPlacements()
 		to do is set a simple angle and have it automatically change, ug! */
 		if( TheTacticalView->screenToTerrain( &loc, &world ) )
 		{
+			gxSnapPicture( &world, &angle );		// GeneralsX: flush beside a building of the player's own
 			gxRowStart( &world );
 			m_placeIcon[ 0 ]->setPosition( &world );
 			m_placeIcon[ 0 ]->setOrientation( angle );
@@ -5275,6 +5278,7 @@ void InGameUI::destroyPlacementIcons()
 	}
 	TheTerrainVisual->removeAllBibs();
 	s_row.turned = FALSE;		// GeneralsX: the next building has a facing of its own
+	gxSnapForget();
 
 }
 
@@ -5426,6 +5430,7 @@ ObjectID InGameUI::getPendingPlaceSourceObjectID()
 void InGameUI::setPlacementStart( const ICoord2D *start )
 {
 	gxRowForget();
+	gxSnapRelease();
 
 	// if we have a start point we turn "on" the interface, otherwise we turn it "off"
 	if( start )

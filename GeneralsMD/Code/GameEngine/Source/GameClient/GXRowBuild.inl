@@ -80,7 +80,7 @@ void gxRowPress( const Coord3D *at, const Object *builder )
 	base.sum.x = base.sum.y = 0.0f;
 	base.count = 0;
 	builder->getControllingPlayer()->iterateObjects( gxRowAddBase, &base );
-	s_row.before = gxRowAngleBefore( TheInGameUI->getPlacementAngle() );
+	s_row.before = gxRowAngleBefore( gxSnapAngleBefore( TheInGameUI->getPlacementAngle() ) );
 	s_row.armed = TRUE;
 	s_row.start = *at;
 	s_row.wheel = 0.0f;
@@ -121,7 +121,9 @@ static Bool gxRowLayout( std::vector<Coord3D> &spots, Real &angle )
 	const Real length = sqrtf( dx * dx + dy * dy );
 	if( length < 1.0f )
 		return FALSE;
-	const Real row = atan2f( dy, dx );
+	Real row = atan2f( dy, dx );
+	if( s_snap.anchorBeside && s_snap.anchored )
+		row = GXRowBuild::aligned( row, s_snap.anchorAngle );		// its first one stands flush: turned a little it would not
 	angle = s_row.hasBase ? GXRowBuild::facing( row, ( start.x + mouse.x ) * 0.5f - s_row.base.x,
 		( start.y + mouse.y ) * 0.5f - s_row.base.y, s_row.before ) : s_row.before;
 
@@ -138,8 +140,8 @@ static Bool gxRowLayout( std::vector<Coord3D> &spots, Real &angle )
 	for( Int i = 0; i < count; ++i )
 	{
 		Coord3D at;
-		at.x = start.x + dx / length * step * (Real)i;
-		at.y = start.y + dy / length * step * (Real)i;
+		at.x = start.x + cosf( row ) * step * (Real)i;
+		at.y = start.y + sinf( row ) * step * (Real)i;
 		at.z = TheTerrainLogic->getGroundHeight( at.x, at.y );
 		spots.push_back( at );
 	}
@@ -227,6 +229,7 @@ static Bool gxRowShow( Drawable **icons )
 		icons[i]->setOrientation( angle );
 	}
 	s_row.turned = TRUE;
+	s_snap.shown = FALSE;		// the range rings go with the mouse, to the row's end
 
 	if( ( TheGameClient->getFrame() & 0x1 ) == 0 )		// every other frame, as for a single building
 		return TRUE;

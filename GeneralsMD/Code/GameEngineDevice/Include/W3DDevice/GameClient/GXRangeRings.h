@@ -96,6 +96,8 @@
 #include "WW3D2/vertmaterial.h"
 #include "WW3D2/ww3d.h"
 
+Bool gxSnapShown( Coord3D *at );		///< where the building on the cursor stands when it slid beside another (GXSnapBuild.inl)
+
 namespace gxrings
 {
 
@@ -412,6 +414,7 @@ inline void collect( Frame &frame )
 		Coord3D at;
 		if( GXRingMath::armed( reach ) && TheTacticalView->screenToTerrain( &TheMouse->getMouseStatus()->pos, &at ) )
 		{
+			gxSnapShown( &at );		// a building that slid beside another takes its rings along
 			addReach( frame, at, reach, TRUE, 1.0f, 2.2f, TRUE );
 
 			OwnStructures want;

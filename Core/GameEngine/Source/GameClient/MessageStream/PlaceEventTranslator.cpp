@@ -62,6 +62,11 @@ static Bool gxShiftHeld()
 }
 
 #if RTS_ZEROHOUR
+// GeneralsX: a building slides flush beside another (GXSnapBuild.inl, in InGameUI.cpp)
+void gxSnapPress( const Coord3D *ground, Object *builder );		///< the button went down: where it stands then is kept
+Bool gxSnapAnchor( Coord3D *at, Real *angle );								///< that spot and facing, for the picture and the order
+Real gxSnapAngleBefore( Real angle );													///< without the facing it took from a neighbour
+
 // GeneralsX: a row of base defences in one drag (GXRowBuild.inl, in InGameUI.cpp)
 void gxRowPress( const Coord3D *at, const Object *builder );																						///< Shift + press: a drag from here is a row
 Bool gxRowStart( Coord3D *at );																																					///< a drag for a row is on: its first spot
@@ -169,8 +174,13 @@ GameMessageDisposition PlaceEventTranslator::translateGameMessage(const GameMess
 				TheInGameUI->setPlacementStart( &mouse );
 				s_gxShiftPress = gxShiftHeld();	// GeneralsX: SHIFT_PLACE_BUILDINGS
 #if RTS_ZEROHOUR
+				gxSnapPress( &world, builderObject );
 				if( s_gxShiftPress && TheGameLogic->isGxProRule( GXProRules::SHIFT_PLACE_BUILDINGS ) )
+				{
+					Real gxFacing = 0.0f;
+					gxSnapAnchor( &world, &gxFacing );	// a row starts where its first one slid to
 					gxRowPress( &world, builderObject );
+				}
 #endif
 
 /*
@@ -255,8 +265,9 @@ GameMessageDisposition PlaceEventTranslator::translateGameMessage(const GameMess
 					break;
 
 #if RTS_ZEROHOUR
-				if( gxRowStart( &worldStart ) )
-					angle = gxRowAngleBefore( angle );
+				angle = gxRowAngleBefore( gxSnapAngleBefore( angle ) );
+				gxSnapAnchor( &worldStart, &angle );
+				gxRowStart( &worldStart );
 #endif
 
 				Object *builderObj = TheGameLogic->findObjectByID( TheInGameUI->getPendingPlaceSourceObjectID() );

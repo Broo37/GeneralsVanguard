@@ -2272,6 +2272,7 @@ void W3DView::stepView()
 #include "GameLogic/Weapon.h"
 #include <algorithm>
 #include <string>
+#include "GameClient/FXList.h"
 #include <vector>
 
 namespace XXSteps
@@ -2604,6 +2605,14 @@ static void play(const std::string &line)
 			out += one;
 		}
 		fprintf(stderr, "[STEPS] gap/speed%s\n", out.c_str());
+	}
+	else if (cmd == "fx")		// fx FX_NukeGLA 2000 760: an effect list on the ground there
+	{
+		sscanf(rest, "%127s %f %f", s, &a, &b);
+		const FXList *list = TheFXListStore->findFXList(s);
+		if (list == nullptr) { fprintf(stderr, "[STEPS] FAILED: no effect list %s\n", s); return; }
+		const Coord3D at = onGround(a, b);
+		FXList::doFXPos(list, &at);
 	}
 	else if (cmd == "kill")		// kill 0 1: made unit 0 destroys made unit 1, with everything a kill brings
 	{

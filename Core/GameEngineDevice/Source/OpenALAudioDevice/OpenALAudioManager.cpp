@@ -62,6 +62,8 @@
 #include "GameClient/VideoPlayer.h"
 #include "GameClient/View.h"
 #include "GameClient/GXBattleSound.h"
+#include <map>
+#include <string>
 
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/TerrainLogic.h"
@@ -2485,7 +2487,9 @@ void OpenALAudioManager::processPlayingList(void)
 		if (m_playing3DSounds.size() > s_most) s_most = m_playing3DSounds.size();
 		const UnsignedInt now = timeGetTime();
 		if (now >= s_next) { s_next = now + 1000;
-			fprintf(stderr, "[GXAUDIO] probe: %u playing, most %u of %u, nearer %.2f, 3D volume %.2f\n", (unsigned)m_playing3DSounds.size(), (unsigned)s_most, (unsigned)m_num3DSamples, gxSoundNearer(), m_sound3DVolume); s_most = 0; }
+			fprintf(stderr, "[GXAUDIO] probe: %u playing, most %u of %u, nearer %.2f, 3D volume %.2f\n", (unsigned)m_playing3DSounds.size(), (unsigned)s_most, (unsigned)m_num3DSamples, gxSoundNearer(false), m_sound3DVolume); s_most = 0;
+			static int s_list = 0; if (++s_list % 5 == 0) { std::map<std::string, int> names; for (auto *q : m_playing3DSounds) if (q && q->m_audioEventRTS && q->m_audioEventRTS->getAudioEventInfo()) ++names[std::string(q->m_audioEventRTS->getAudioEventInfo()->isPermanentSound() ? "endless:" : "") + q->m_audioEventRTS->getEventName().str()];
+				std::string all; for (auto &e : names) all += " " + e.first + "*" + std::to_string(e.second); fprintf(stderr, "[GXAUDIO] names:%s\n", all.c_str()); } }
 	}
 	// There are two types of processing we have to do here. 
 	// 1. Move the item to the stopped list if it has become stopped.

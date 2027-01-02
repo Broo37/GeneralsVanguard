@@ -1017,7 +1017,7 @@ void RTS3DScene::Visibility_Check(CameraClass * camera)
 					{
 						if (draw->isDrawableEffectivelyHidden() || draw->getFullyObscuredByShroud()
 							// GeneralsX: a mod's range and repair circles are objects of their own (a fake thing nobody can click); in photo
-							// mode they go with the interface. The model is no loss: Chaos' AirpadRepairDecal is a sheet over the whole map.
+							// mode they go with the interface. The model is no loss: such a decal can be a sheet over the whole map.
 							|| (gxPhotoOn() && draw->isKindOf(KINDOF_FS_FAKE) && draw->isKindOf(KINDOF_CLICK_THROUGH))
 							|| draw == gxEyesAway)	// the soldier or aircraft the player looks out of
 						{

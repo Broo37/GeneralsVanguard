@@ -20,7 +20,7 @@ Bool gxStrikeAllowed()
 	return mode == GAME_SINGLE_PLAYER || mode == GAME_SKIRMISH;
 }
 
-/// The weapon a plan counts on, nullptr = this is no jet for it. The Laser Stealth Fighter of Chaos has a second one that
+/// The weapon a plan counts on, nullptr = this is no jet for it. A mod's jet may have a second one that
 /// only draws its ammo marks: the one that does most with a full magazine is meant.
 static Weapon *gxStrikeWeapon( const Object *jet )
 {

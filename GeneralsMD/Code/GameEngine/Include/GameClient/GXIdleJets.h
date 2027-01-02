@@ -1,7 +1,7 @@
 // GXIdleJets.h
 // GeneralsX: the ready-aircraft key (Ctrl+J, MetaEvent.cpp): selects the player's next aircraft that waits for an order and
 // can fight, and looks at it. A jet counts while it stands on the ground loaded, anything that hovers (a helicopter, an
-// airship, Chaos's flying tanks) whenever it has no order. Client side only: the selection goes out as a click's does. The idea is l3aback's (GeneralsGameCode fork, GPL-3.0).
+// airship, a flying tank) whenever it has no order. Client side only: the selection goes out as a click's does. The idea is l3aback's (GeneralsGameCode fork, GPL-3.0).
 //
 // Included by MetaEvent.cpp alone.
 
@@ -29,7 +29,7 @@ static void gxFindIdleJet( Object *obj, void *userData )
 	const AIUpdateInterface *ai = obj->getAIUpdateInterface();
 	if (ai == nullptr || !ai->isIdle())
 		return;
-	const Bool hovers = obj->isKindOf( KINDOF_PRODUCED_AT_HELIPAD );	// not all of these have a jet's AI: a Comanche in Chaos has a Chinook's
+	const Bool hovers = obj->isKindOf( KINDOF_PRODUCED_AT_HELIPAD );	// not all of these have a jet's AI: a mod's Comanche may have a Chinook's
 	const JetAIUpdate *jet = ai->getJetAIUpdate();
 	if (jet == nullptr ? !hovers : ( jet->isReloading() || jet->isOutOfSpecialReloadAmmo() ))
 		return;

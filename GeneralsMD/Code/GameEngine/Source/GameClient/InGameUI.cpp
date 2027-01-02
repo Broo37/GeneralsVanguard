@@ -68,6 +68,7 @@
 #include "GameClient/GXSpectatorHud.h"
 #include "Common/GXSubtitle.h"				// mission subtitles: what a spoken line says
 #include "GameClient/GXSubtitleShow.h"
+#include "GameClient/GXSubtitleBox.h"			// the plate behind a caption and a spoken line
 #include "GameClient/GXMsgLayout.h"
 #include "GameClient/Anim2D.h"
 #include "GameClient/ControlBar.h"
@@ -3230,7 +3231,9 @@ struct GXSubtitleLine
 	UnsignedInt bornMs;
 	UnsignedInt lifeMs;
 	Bool live;
+	Bool eva;		///< the base computer said it (the subtitle box's tag)
 };
+static Bool s_gxSubtitleFromEva = FALSE;
 static GXSubtitleLine s_gxSubtitles[GXSubtitle::SLOTS];
 static Int s_gxSubtitlesOn = -1;	// -1 = not read yet for this match
 static Int s_gxSubtitlesEva = -1;
@@ -3272,8 +3275,11 @@ Bool gxPatrolRoutesOn()
 	return s_gxPatrolRoutesOn == 1;
 }
 
+#include "GXSubtitleBox.inl"
+
 static void gxSubtitleReset()
 {
+	gxSubBoxReset();
 	s_gxFogOrdersOn = -1;
 	s_gxPatrolRoutesOn = -1;
 	for (Int i = 0; i < GXSubtitle::SLOTS; ++i)
@@ -3319,6 +3325,7 @@ void GXSubtitleShow( const UnicodeString &line )
 	slot.bornMs = now;
 	slot.lifeMs = GXSubtitle::showMs( (size_t)words.getLength() );
 	slot.live = TRUE;
+	slot.eva = s_gxSubtitleFromEva;
 }
 
 void GXSubtitleShowEva( const AsciiString &speechName )
@@ -3331,7 +3338,11 @@ void GXSubtitleShowEva( const AsciiString &speechName )
 	Bool found = FALSE;		// a label the text does not have comes back as "Missing: ..."
 	UnicodeString words = TheGameText->fetch( label, &found );
 	if (found)
+	{
+		s_gxSubtitleFromEva = TRUE;
 		GXSubtitleShow( words );
+		s_gxSubtitleFromEva = FALSE;
+	}
 }
 
 static void gxSubtitleDraw( const AsciiString &fontName )
@@ -3373,8 +3384,9 @@ static void gxSubtitleDraw( const AsciiString &fontName )
 		return;
 	const Int wrapW = screenW * 62 / 100;
 	const Int padX = pointSize;
-	const Int padY = pointSize / 3;
-	const Int gap = pointSize / 3;
+	const Bool boxed = gxSubBoxOn();		// the subtitle box: more air, and room for each line's tag
+	const Int padY = boxed ? pointSize / 2 : pointSize / 3;
+	const Int gap = boxed ? GXSubtitleBoxRule::tagHeight( pointSize ) + (pointSize / 3) : pointSize / 3;
 
 	Int w[GXSubtitle::SLOTS], h[GXSubtitle::SLOTS];
 	Int total = 0;
@@ -3403,7 +3415,11 @@ static void gxSubtitleDraw( const AsciiString &fontName )
 		const GXSubtitleLine &l = s_gxSubtitles[order[n]];
 		const Int alpha = GXSubtitle::alphaAt( now - l.bornMs, l.lifeMs );
 		const Int x = (screenW - w[n]) / 2;
-		TheDisplay->drawFillRect( x - padX, y, w[n] + (padX * 2), h[n] + (padY * 2), GameMakeColor( 0, 0, 0, alpha * 150 / 255 ) );
+		if (boxed)
+			gxSubBoxDraw( l.eva ? GXSubtitleBoxRule::EVA : GXSubtitleBoxRule::RADIO, x - padX, y, w[n] + (padX * 2), h[n] + (padY * 2), pointSize,
+					alpha, GXSubtitleBoxRule::accent( l.eva ? GXSubtitleBoxRule::EVA : GXSubtitleBoxRule::RADIO ), fontName );
+		else
+			TheDisplay->drawFillRect( x - padX, y, w[n] + (padX * 2), h[n] + (padY * 2), GameMakeColor( 0, 0, 0, alpha * 150 / 255 ) );
 		l.text->draw( x, y + padY, GameMakeColor( 255, 255, 255, alpha ), GameMakeColor( 0, 0, 0, alpha ) );
 		y += h[n] + (padY * 2) + gap;
 	}
@@ -5998,6 +6014,18 @@ void InGameUI::postDraw()
 		UnsignedByte r, g, b, a;
 		GameGetColorComponents( m_militarySubtitle->color, &r, &g, &b, &a );
 		dropColor = GameMakeColor( 0, 0, 0, a );
+		{
+			// GeneralsX: the subtitle box (GXSubtitleBox.h) behind the typed words
+			Int drawnW = 0, drawnH = 0;
+			for(UnsignedInt i = 0; i <= m_militarySubtitle->currentDisplayString; i++)
+			{
+				Int lineW = 0, lineH = 0;
+				m_militarySubtitle->displayStrings[i]->getSize( &lineW, &lineH );
+				drawnW = max( drawnW, lineW );
+				drawnH += lineH;
+			}
+			gxCaptionPlate( pos.x, pos.y, drawnW, drawnH, m_militarySubtitle->displayStrings[0]->getFont()->height, m_militarySubtitle->color, m_messageFont );
+		}
 		for(UnsignedInt i = 0; i <= m_militarySubtitle->currentDisplayString; i++)
 		{
 			m_militarySubtitle->displayStrings[i]->draw(pos.x,pos.y, m_militarySubtitle->color,dropColor );
@@ -6932,6 +6960,9 @@ void InGameUI::militarySubtitle( const AsciiString& label, Int duration )
 	m_militarySubtitle->displayStrings[0]->setFont(	TheFontLibrary->getFont( m_militaryCaptionTitleFont,
 		TheGlobalLanguageData->adjustFontSize(m_militaryCaptionTitlePointSize), m_militaryCaptionTitleBold ) );
 	m_militarySubtitle->color = GameMakeColor(m_militaryCaptionColor.red, m_militaryCaptionColor.green, m_militaryCaptionColor.blue, m_militaryCaptionColor.alpha);
+	// GeneralsX: the subtitle box (GXSubtitleBox.h) is as large as the whole caption from its first letter on
+	gxCaptionMeasure( title, m_militarySubtitle->displayStrings[0]->getFont(),
+		TheFontLibrary->getFont( m_militaryCaptionFont, TheGlobalLanguageData->adjustFontSize(m_militaryCaptionPointSize), m_militaryCaptionBold ), MAX_SUBTITLE_LINES );
 }
 
 // ------------------------------------------------------------------------------------------------

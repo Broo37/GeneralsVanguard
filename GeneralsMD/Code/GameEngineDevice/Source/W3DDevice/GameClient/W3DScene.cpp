@@ -111,6 +111,7 @@
 #include "W3DDevice/GameClient/W3DRemasterRotorWash.h"
 #include "W3DDevice/GameClient/W3DRemasterWakes.h"
 #include "W3DDevice/GameClient/W3DRemasterWrecks.h"
+#include "W3DDevice/GameClient/GXUnitLineDraw.h"
 
 ///////////////////////////////////////////////////////////////////////////////
 // DEFINITIONS ////////////////////////////////////////////////////////////////
@@ -1720,6 +1721,7 @@ void RTS3DScene::Flush(RenderInfoClass & rinfo)
 		//don't draw transparent in this mode because they interfere with destination alpha
 		if (m_customPassMode == SCENE_PASS_DEFAULT && Get_Extra_Pass_Polygon_Mode() == EXTRA_PASS_DISABLE)
 		{
+			gxlines::draw(rinfo);	// GeneralsX: lines of builders, aircraft and orders (GXUnitLines.h)
 			W3DRemasterRain_BeforeParticles(rinfo);
 			DoParticles(rinfo);	//queue up particles for rendering.
 		}

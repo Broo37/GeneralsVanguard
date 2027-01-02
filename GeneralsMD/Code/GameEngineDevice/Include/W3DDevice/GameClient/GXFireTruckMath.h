@@ -19,7 +19,7 @@
 // GeneralsX: battlefield looks (FireTrucks). A bomb truck, and what else Chaos blows up with a bomb truck's effect lists (oil derricks,
 // refineries, civilian buildings, a Scud Storm ...), goes off as the fuel air bomb's rolling fire cloud (W3DRemasterFuelAirMath.h), smaller
 // and quicker: which lists, and which of their particle systems the cloud takes the place of. Chaos's own truck always carries toxin
-// (...HighExplosiveBio...): its fire goes, its green smoke and the poison stay. With anthrax the blast is blue on purpose, so a player
+// (...HighExplosiveBio...): its fire and green smoke go, the poison field on the ground stays and says it. With anthrax the blast is blue on purpose, so a player
 // reads the upgrade from it: those lists keep their look. The Demolition general's truck is nuclear (GXNukeCloudMath.h).
 // Plain sums only, no game headers: tests/gx checks them. Drawing only.
 
@@ -56,7 +56,7 @@ namespace GXTruck
 	/// The systems the cloud stands for. Chaos's fire balls, their smoke and the burning trails ride on the particles of carrier systems
 	/// (...ExplosionArms, ...ExplosionTrailArms): those know no place of their own and start far out and seconds later (rides).
 	/// The flat rings and the puff go too. The flare shines for a moment and fades (a flat picture the ground cuts off straight).
-	/// The dust and the flying dirt stay, and so does the toxin truck's green smoke.
+	/// The dust and the flying dirt stay.
 	/// shared: other explosions use that system too, so it is the truck's only when it starts right with it
 	enum Part { PART_NONE = 0, PART_FIRE, PART_FLARE };
 	inline float flareLeft(float b) { return 1.0f - smooth01(b); }
@@ -74,14 +74,10 @@ namespace GXTruck
 		if (strncmp(system, "BombTruck", 9) != 0)
 			return { PART_NONE, false, false };
 		system += 9;
-		bool bio = false;
 		if (strncmp(system, "Default", 7) == 0)
 			system += 7;
 		else if (strncmp(system, "HEBio", 5) == 0)
-		{
 			system += 5;
-			bio = true;
-		}
 		else if (strncmp(system, "HE", 2) == 0)
 			system += 2;	// (HEAnthrax...: no part below has that name)
 		else
@@ -94,7 +90,7 @@ namespace GXTruck
 			return { PART_FLARE, false, false };
 		static const char* const RIDES[] = { "Explosion", "Smoke", "ExplosionTrail", "ExplosionTrailSmoke" };
 		for (const char* p : RIDES)
-			if (strcmp(system, p) == 0 && !(bio && strcmp(p, "Smoke") == 0))	// (green: it says there is poison)
+			if (strcmp(system, p) == 0)
 				return { PART_FIRE, false, true };
 		return { PART_NONE, false, false };
 	}

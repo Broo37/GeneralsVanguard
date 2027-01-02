@@ -211,7 +211,7 @@ int main()
 			"BombTruckDefaultExplosionTrailSmoke", "BombTruckHEExplosionTrailSmoke", "Demo_BombTruckDefaultExplosionTrailSmoke",
 			// the GLA truck's own
 			"BombTruckHEBioExplosionArms", "BombTruckHEBioExplosionTrailArms", "BombTruckHEBioShockwave", "BombTruckHEBioExplosion", "BombTruckHEBioExplosionTrail",
-			"BombTruckHEBioExplosionTrailSmoke" } )
+			"BombTruckHEBioExplosionTrailSmoke", "BombTruckHEBioSmoke" } )
 		{
 			CHECK( GXTruck::partOf( own ).part == GXTruck::PART_FIRE && !GXTruck::partOf( own ).shared );
 			CHECK( GXTruck::partOf( own ).rides == ( strstr( own, "Arms" ) == nullptr && strstr( own, "Shockwave" ) == nullptr ) );
@@ -223,8 +223,8 @@ int main()
 		for( const char *flare : { "BombTruckDefaultLenzFlare", "Demo_BombTruckDefaultLenzFlare", "BombTruckHELenzFlare", "Demo_BombTruckHELenzFlare", "BombTruckHEBioLenzFlare" } )
 			CHECK( GXTruck::partOf( flare ).part == GXTruck::PART_FLARE && !GXTruck::partOf( flare ).shared && !GXTruck::partOf( flare ).rides );
 		CHECK( GXTruck::flareLeft( 0.0f ) == 1.0f && GXTruck::flareLeft( 0.3f ) == 1.0f && GXTruck::flareLeft( 0.55f ) < 0.9f && GXTruck::flareLeft( 0.8f ) == 0.0f && GXTruck::flareLeft( 5.0f ) == 0.0f );
-		// green smoke says poison, anthrax is blue: both stay
-		for( const char *stays : { "BombTruckHEBioSmoke", "BombTruckHEAnthraxExplosionArms", "BombTruckHEAnthraxExplosion", "BombTruckHEAnthraxSmoke", "BombTruckHEAnthraxLenzFlare",
+		// anthrax is blue: it stays
+		for( const char *stays : { "BombTruckHEAnthraxExplosionArms", "BombTruckHEAnthraxExplosion", "BombTruckHEAnthraxSmoke", "BombTruckHEAnthraxLenzFlare",
 			"BombTruckHEAnthraxShockwave", "BombTruckHEAnthraxExplosionTrailArms", "BombTruckHEAnthraxExplosionTrail", "BombTruckSeismicDebris", "SeismicShockwave",
 			"seismicDust", "RodFromGodDebrisTwo", "RodFromGodDebrisThree", "B52MissileExplosionDirt", "BombTruckExplosion", "BombTruckDefault", "BombTruckBioExplosion", "BombTruckAnthraxSmoke", "BombTruckHEExplosionTrailSmokeX", "Demo_", "DaisyExplosion", "" } )
 			CHECK( GXTruck::partOf( stays ).part == GXTruck::PART_NONE );

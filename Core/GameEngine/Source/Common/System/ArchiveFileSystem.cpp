@@ -214,11 +214,17 @@ void ArchiveFileSystem::loadIntoDirectoryTree(ArchiveFile *archiveFile, Bool ove
 	}
 }
 
-void ArchiveFileSystem::loadMods()
+Bool ArchiveFileSystem::loadMods()
 {
+	Bool mounted = FALSE;
+
 	// GeneralsX: Same rule as loadBigFilesFromDirectory's guard: a -mod
 	// BIG the asset scan already mounted is promoted, not opened and inserted a second time.
-	if (TheGlobalData->m_modBIG.isNotEmpty() && !promoteIfAlreadyMounted(TheGlobalData->m_modBIG.str()))
+	if (TheGlobalData->m_modBIG.isNotEmpty() && promoteIfAlreadyMounted(TheGlobalData->m_modBIG.str()))
+	{
+		mounted = TRUE;
+	}
+	else if (TheGlobalData->m_modBIG.isNotEmpty())
 	{
 		ArchiveFile *archiveFile = openArchiveFile(TheGlobalData->m_modBIG.str());
 
@@ -226,6 +232,7 @@ void ArchiveFileSystem::loadMods()
 			DEBUG_LOG(("ArchiveFileSystem::loadMods - loading %s into the directory tree.", TheGlobalData->m_modBIG.str()));
 			loadIntoDirectoryTree(archiveFile, TRUE);
 			m_archiveFileMap[TheGlobalData->m_modBIG] = archiveFile;
+			mounted = TRUE;
 			DEBUG_LOG(("ArchiveFileSystem::loadMods - %s inserted into the archive file map.", TheGlobalData->m_modBIG.str()));
 		}
 		else
@@ -236,10 +243,12 @@ void ArchiveFileSystem::loadMods()
 
 	if (TheGlobalData->m_modDir.isNotEmpty())
 	{
-		MAYBE_UNUSED Bool ret = loadBigFilesFromDirectory(TheGlobalData->m_modDir, "*.big", TRUE);
-		(void)ret;
+		const Bool ret = loadBigFilesFromDirectory(TheGlobalData->m_modDir, "*.big", TRUE);
+		mounted = mounted || ret;
 		DEBUG_ASSERTLOG(ret, ("loadBigFilesFromDirectory(%s) returned FALSE!", TheGlobalData->m_modDir.str()));
 	}
+
+	return mounted;
 }
 
 // Join-time SimID compatibility check - tier2 warn signal. The map is keyed by the raw insertion name (loadMods

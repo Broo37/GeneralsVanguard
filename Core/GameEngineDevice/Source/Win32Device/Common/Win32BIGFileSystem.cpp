@@ -33,6 +33,7 @@
 #include "Common/GameAudio.h"
 #include "Common/GameMemory.h"
 #include "Common/GlobalData.h"
+#include "Common/GXPackCard.h"
 #include "Common/LocalFileSystem.h"
 #include "Common/Registry.h"
 
@@ -983,6 +984,12 @@ void Win32BIGFileSystem::loadPatchOverlay(const AsciiString& primaryAssetsDirect
 
 	FilenameListIter it = filenameList.begin();
 	while (it != filenameList.end()) {
+		// GeneralsX: a pack's card can leave the community patch out. Not mounted, so not in m_overlayArchives either.
+		if (GXArchiveMount::leaveOutCommunityPatch(GXPackCard::started().card.communityPatch, (*it).str(), "overlay")) {
+			it++;
+			continue;
+		}
+
 		m_overlayArchives.insert(*it);
 		if (m_archiveFileMap.find(*it) != m_archiveFileMap.end()) {
 			it++;
@@ -1323,6 +1330,14 @@ Bool Win32BIGFileSystem::loadBigFilesFromDirectory(AsciiString dir, AsciiString 
 			continue;
 		}
 #endif
+
+		// GeneralsX: an unmigrated install keeps the community patch in the game folder; a pack's card leaves it out there too.
+		// A mod folder's own copy (the recursive scan) is the mod's and is mounted.
+		if (!searchSubdirectories
+			&& GXArchiveMount::leaveOutCommunityPatch(GXPackCard::started().card.communityPatch, (*it).str(), "game folder")) {
+			it++;
+			continue;
+		}
 
 		// Already mounted under another spelling: not reopened, still counts as loaded, and a -mod
 		// load moves THAT archive to the front. Rules and reasons: GXArchiveMount::handleAlreadyMounted.

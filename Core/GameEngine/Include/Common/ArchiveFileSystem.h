@@ -146,7 +146,7 @@ public:
 	// Unprotected this for copy-protection routines
 	ArchiveFile* getArchiveFile(const AsciiString& filename, FileInstance instance = 0) const;
 
-	void loadMods();
+	Bool loadMods();	///< GeneralsX: TRUE when at least one archive of a -mod was mounted
 
 	// GeneralsX: A single-file -mod naming an archive that is ALREADY
 	/// mounted, under any spelling: move that archive to the front and return TRUE, so loadMods

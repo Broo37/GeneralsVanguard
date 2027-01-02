@@ -36,6 +36,15 @@ public:
 	static void parseCommandLineForStartup();
 	static void parseCommandLineForEngineInit();
 
+	// GeneralsX: Reads only -pack <folder>, before any archive is mounted: the folder becomes the mod folder, as -mod would make
+	// it, and its card (GXPack.ini, Common/GXPackCard.h) is read. Without -pack it does nothing.
+	static void parseCommandLineForPack();
+
+	// GeneralsX: Reads only -mod, ahead of the full engine-init parse, so the mod can be mounted before
+	// the game rules are read. Marks nothing as parsed: the full parse still sees every argument.
+	// Returns true if a mod that exists was given, here or with -pack.
+	static bool parseCommandLineForMod();
+
 	// Returns true if command-line parsing consumed the zero-based argument index.
 	// The index excludes the executable name.
 	static bool wasCommandLineArgumentParsed(int argIndex);

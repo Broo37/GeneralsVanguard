@@ -36,6 +36,7 @@
 #include "Common/ArchiveFileSystem.h"
 #include "Common/file.h"
 #include "Common/GlobalData.h"
+#include "Common/GXPackCard.h"
 #include "Common/LocalFileSystem.h"
 #include "GameClient/CodeGui.h"
 #include "GameClient/Color.h"
@@ -190,8 +191,11 @@ namespace		// this file's own; inside GXModsPanel so no name meets one of MainMe
 		s_panel->winSetDisabledBorderColor( 0, edge );
 
 		const Int innerW = w - pad * 2;
-		CodeGuiRetailLabel( s_panel, pad, pad, innerW - titleH, titleH, "GXModsPanel:Title",
-			TheGameText->FETCH_OR_SUBSTITUTE( "GUI:GXModsTitle", L"LOADED MODS" ).str() );
+		// A pack started with -pack is named in the title, as its card (GXPack.ini) writes it.
+		UnicodeString title = wide( GXModList::cleanField( GXPackCard::title( GXPackCard::started().card ) ) );
+		if( title.isEmpty() )
+			title = TheGameText->FETCH_OR_SUBSTITUTE( "GUI:GXModsTitle", L"LOADED MODS" );
+		CodeGuiRetailLabel( s_panel, pad, pad, innerW - titleH, titleH, "GXModsPanel:Title", title.str() );
 		s_close = CodeGuiRetailCloseButton( s_panel, w - pad - titleH, pad, titleH, titleH, "GXModsPanel:Close",
 			TheGameText->FETCH_OR_SUBSTITUTE( "TOOLTIP:GXModsClose", L"Close" ).str() );
 

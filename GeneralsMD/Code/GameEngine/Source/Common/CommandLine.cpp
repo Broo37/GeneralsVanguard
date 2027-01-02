@@ -30,6 +30,8 @@
 #include "Common/CommandLine.h"
 #include "Common/FrameRateLimit.h"	// RenderFpsPreset::UncappedFpsValue, for -fps
 #include "Common/CRCDebug.h"
+#include "Common/file.h"
+#include "Common/GXPackCard.h"	// GeneralsX: -pack
 #include "Common/LocalFileSystem.h"
 #include "Common/Recorder.h"
 #include "Common/version.h"
@@ -1465,6 +1467,13 @@ Int parseMod(char *args[], Int num)
 			if (!modPath.endsWith("\\") && !modPath.endsWith("/"))
 				modPath.concat('\\');
 			DEBUG_LOG(("Mod dir is '%s'.", modPath.str()));
+			// GeneralsX: there is one mod folder, and with -pack it is the pack's: its card is already in use.
+			if (GXPackCard::started().folderGiven)
+			{
+				fprintf(stderr, "[GXPACK] -mod %s ignored: a pack is started\n", modPath.str());
+				fflush(stderr);
+				return 2;
+			}
 			TheWritableGlobalData->m_modDir = modPath;
 		}
 		else
@@ -1476,6 +1485,12 @@ Int parseMod(char *args[], Int num)
 		return 2;
 	}
 	return 1;
+}
+
+// GeneralsX: -pack <folder> in the full parse: parseCommandLineForPack did the work, here it is only a known argument.
+Int parsePackAlreadyDone(char *[], Int num)
+{
+	return num > 1 ? 2 : 1;
 }
 
 #ifdef DEBUG_LOGGING
@@ -1578,6 +1593,7 @@ static CommandLineParam paramsForEngineInit[] =
 	{ "-scriptDebug", parseScriptDebug },
 	{ "-playStats", parsePlayStats },
 	{ "-mod", parseMod },
+	{ "-pack", parsePackAlreadyDone },
 	{ "-noshaders", parseNoShaders },
 	{ "-autoload", parseAutoLoad },
 	{ "-quickstart", parseQuickStart },
@@ -1932,6 +1948,68 @@ void CommandLine::parseCommandLineForStartup()
 	if (!rts::WorkingDirectory::hasSetWorkingDirectory())
 		rts::WorkingDirectory::setExecutableWorkingDirectory();
 #endif
+}
+
+// GeneralsX: -pack <folder> is -mod <folder> plus the folder's card. Like parseCommandLineForMod below it marks nothing as parsed.
+void CommandLine::parseCommandLineForPack()
+{
+	static const CommandLineParam paramsForPack[] = { { "-pack", parseMod } };
+
+	createGlobalData();
+
+	BoolVector parsedArguments = TheGlobalData->m_commandLineData.m_parsedArguments;
+	parseCommandLine(paramsForPack, ARRAY_SIZE(paramsForPack), parsedArguments);
+
+	// Nothing else has read -mod yet, so a mod folder can only be the pack's.
+	const AsciiString &folder = TheGlobalData->m_modDir;
+	if (folder.isEmpty())
+	{
+		if (parsedArguments != TheGlobalData->m_commandLineData.m_parsedArguments)
+		{
+			fprintf(stderr, "[GXPACK] -pack was given without an existing folder: no pack is started\n");
+			fflush(stderr);
+		}
+		return;
+	}
+
+	GXPackCard::Started &pack = GXPackCard::started();
+	pack.folderGiven = true;
+
+	AsciiString cardPath = folder;
+	cardPath.concat("GXPack.ini");
+	File *file = TheLocalFileSystem->doesFileExist(cardPath.str())
+		? TheLocalFileSystem->openFile(cardPath.str(), File::READ | File::BINARY) : nullptr;
+	if (file == nullptr)
+	{
+		fprintf(stderr, "[GXPACK] no GXPack.ini in %s: started as a plain mod\n", folder.str());
+		fflush(stderr);
+		return;
+	}
+
+	std::string text(GXPackCard::MAX_FILE_BYTES, '\0');
+	const Int got = file->read(&text[0], (Int)text.size());
+	file->close();
+	text.resize(got > 0 ? (size_t)got : 0);
+
+	pack.hasCard = true;
+	pack.card = GXPackCard::parse(text);
+	fprintf(stderr, "[GXPACK] pack '%s' %s from %s: community patch %s\n", pack.card.name.c_str(), pack.card.version.c_str(),
+		folder.str(), pack.card.communityPatch ? "mounted" : "left out");
+	fflush(stderr);
+}
+
+// GeneralsX: The same parser and the same handler as the full parse, so both find the same mod. It works on
+// a copy of the parsed-arguments list: startup arguments stay skipped, and -mod stays unparsed for the full parse.
+bool CommandLine::parseCommandLineForMod()
+{
+	static const CommandLineParam paramsForMod[] = { { "-mod", parseMod } };
+
+	createGlobalData();
+
+	BoolVector parsedArguments = TheGlobalData->m_commandLineData.m_parsedArguments;
+	parseCommandLine(paramsForMod, ARRAY_SIZE(paramsForMod), parsedArguments);
+
+	return TheGlobalData->m_modDir.isNotEmpty() || TheGlobalData->m_modBIG.isNotEmpty();
 }
 
 void CommandLine::parseCommandLineForEngineInit()

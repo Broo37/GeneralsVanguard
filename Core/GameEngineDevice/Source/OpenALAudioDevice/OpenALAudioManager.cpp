@@ -2610,7 +2610,7 @@ void OpenALAudioManager::processPlayingList(void)
 					}
 					else
 					{
-						const Real gxNearer = gxSoundNearer();	// 1 unless BetterSound
+						const Real gxNearer = gxSoundNearer(pai && pai->isPermanentSound());	// 1 unless BetterSound
 						Real x = GXBattleSoundRule::heardAt(m_listenerPosition.x, pos->x, gxNearer);
 						Real y = GXBattleSoundRule::heardAt(m_listenerPosition.y, pos->y, gxNearer);
 						Real z = GXBattleSoundRule::heardAt(m_listenerPosition.z, pos->z, gxNearer);
@@ -3073,7 +3073,7 @@ Real OpenALAudioManager::getEffectiveVolume(AudioEventRTS* event, Bool applyShel
 				delta.x = soundPos->x - m_listenerPosition.x;
 				delta.y = soundPos->y - m_listenerPosition.y;
 				delta.z = soundPos->z - m_listenerPosition.z;
-				const Real objDistance = delta.length() / gxSoundNearer();	// GeneralsX: 1 unless BetterSound
+				const Real objDistance = delta.length() / gxSoundNearer(info->isPermanentSound());	// GeneralsX: 1 unless BetterSound
 
 				// A zero-width band would divide by zero; upstream cannot hit it because Miles
 				// rejects such an event earlier, and this backend does not, so it is guarded here.
@@ -3191,7 +3191,7 @@ ALuint OpenALAudioManager::playSample3D(AudioEventRTS* event, PlayingAudio* samp
 
 		if (handle) {
 			auto source = sample3D->m_source;
-			const Real gxNearer = gxSoundNearer();	// 1 unless BetterSound
+			const Real gxNearer = gxSoundNearer(event->getAudioEventInfo() && event->getAudioEventInfo()->isPermanentSound());	// 1 unless BetterSound
 			Real x = GXBattleSoundRule::heardAt(m_listenerPosition.x, pos->x, gxNearer);
 			Real y = GXBattleSoundRule::heardAt(m_listenerPosition.y, pos->y, gxNearer);
 			Real z = GXBattleSoundRule::heardAt(m_listenerPosition.z, pos->z, gxNearer);

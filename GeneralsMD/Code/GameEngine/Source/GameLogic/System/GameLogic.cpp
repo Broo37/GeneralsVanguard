@@ -127,6 +127,8 @@
 #include "GameNetwork/GameInfo.h"
 #include "Common/GXHostCheats.h"	// GeneralsX: host cheats (startNewGame)
 #include "Common/GXProRules.h"	// GeneralsX: Pro Rules (startNewGame)
+#include "Common/GXShiftBuild.h"	// GeneralsX: gxShiftRules
+#include "GameClient/GXBattlefieldLooks.h"	// gxLooksSetting
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/NetworkInterface.h"
 #include "GameNetwork/GameSpy/PersistentStorageThread.h"
@@ -6585,6 +6587,15 @@ void GameLogic::prepareLogicForObjectLoad()
 										 ("GameLogic::prepareLogicForObjectLoad - There are still objects loaded in the engine, but it should be empty (Top is '%s')",
 										 getFirstObject()->getTemplate()->getName().str()) );
 
+}
+
+// ------------------------------------------------------------------------------------------------
+// GeneralsX: see the header and Common/GXShiftBuild.h
+// ------------------------------------------------------------------------------------------------
+UnsignedInt GameLogic::gxShiftRules() const
+{
+	static const Bool s_on = gxLooksSetting( "ShiftBuild", 1 ) != 0;
+	return GXShiftBuild::added( s_on != FALSE, m_gameMode == GAME_LAN || m_gameMode == GAME_INTERNET );
 }
 
 // ------------------------------------------------------------------------------------------------

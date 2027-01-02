@@ -203,6 +203,9 @@ static Bool tabSelectionGrew()
 	return grew;
 }
 
+/// Does Shift place buildings in a row in this match (Common/GXShiftBuild.h)?
+static Bool tabShift() { return TheGameLogic->isGxProRule( GXProRules::SHIFT_PLACE_BUILDINGS ); }
+
 static Int tabsHeight()
 {
 	return s_ears[0].w > 0 && timeGetTime() - s_tabsDrawnMs < 300 ? s_ears[0].h : 0;
@@ -230,7 +233,8 @@ static void drawTabTip( const TabCell *cell, Int ear, Int x, Int above )
 	else if (!cell->can)
 	{
 		colour = red();
-		how = cell->busy ? fixed( "bt.busy", 11, TRUE, L"Every builder is putting something up" )
+		how = cell->busy ? ( tabShift() ? fixed( "bt.busyshift", 11, TRUE, L"Every builder is putting something up   |   Hold Shift: after that one" )
+				: fixed( "bt.busy", 11, TRUE, L"Every builder is putting something up" ) )
 			: cell->why == CANMAKE_NO_MONEY ? fixed( "bt.money", 11, TRUE, L"Not enough money" )
 			: cell->why == CANMAKE_QUEUE_FULL ? fixed( "bt.full", 11, TRUE, L"Every queue is full" )
 			: cell->why == CANMAKE_PARKING_PLACES_FULL ? fixed( "bt.park", 11, TRUE, L"No parking place free" )
@@ -238,7 +242,8 @@ static void drawTabTip( const TabCell *cell, Int ear, Int x, Int above )
 			: fixed( "bt.need", 11, TRUE, L"Not available yet" );
 	}
 	else if (cell->thing->isKindOf( KINDOF_STRUCTURE ))
-		how = fixed( "bt.place", 11, FALSE, L"Click: place it, the nearest free builder goes" );
+		how = tabShift() ? fixed( "bt.placeshift", 11, FALSE, L"Click: place it, the nearest free builder goes   |   Hold Shift: place several" )
+			: fixed( "bt.place", 11, FALSE, L"Click: place it, the nearest free builder goes" );
 	else
 		how = fixed( "bt.order", 11, FALSE, L"Click: one   |   Shift+click: five   |   Right click: cancel the newest" );
 	const Int pad = S( 8 );
@@ -581,9 +586,11 @@ static Object *tabHand( const std::vector<ObjectID> &hands, const ThingTemplate 
 	return best >= 0 ? who[best] : nullptr;
 }
 
-static void tabStartPlacing( const TabCell &c )
+/// `queued`: with Shift a builder at work takes it on too, for after the one it is on.
+static void tabStartPlacing( const TabCell &c, Bool queued )
 {
-	Object *builder = c.can && TheTacticalView != nullptr ? tabHand( c.makers, c.thing, &TheTacticalView->getPosition(), FALSE ) : nullptr;
+	Object *builder = ( c.can || ( queued && c.busy ) ) && TheTacticalView != nullptr
+		? tabHand( c.makers, c.thing, &TheTacticalView->getPosition(), queued ) : nullptr;
 	if (builder == nullptr)
 	{
 		tabRefuse( c );
@@ -664,7 +671,7 @@ static Bool tabsClick( const void *what, Int button, Bool shift )
 			AudioEventRTS click( "GUIClick" );
 			TheAudio->addAudioEvent( &click );
 			if (building)
-				tabStartPlacing( c );
+				tabStartPlacing( c, shift && tabShift() );
 			else if (!c.can)
 				tabRefuse( c );
 			else

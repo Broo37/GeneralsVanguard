@@ -342,6 +342,7 @@ bool RemasterCameraShake_On()
 float RemasterCameraShake_Strength()
 {
 	static Int s_percent = -1;
+	static const GXForgetSwitch s_again( &s_percent );
 	if (s_percent < 0)
 	{
 		s_percent = gxLooksSetting("CameraShakeStrength", 100);

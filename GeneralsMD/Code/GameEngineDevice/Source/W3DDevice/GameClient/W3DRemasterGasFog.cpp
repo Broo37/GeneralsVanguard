@@ -63,6 +63,7 @@ namespace
 	};
 
 	int s_mode = -1;			///< GXHud.ini ToxinFog, read once
+	const GXForgetSwitch s_again( &s_mode );
 	int s_thickness = 2;
 	IGxFogPass* s_pass = nullptr;
 	bool s_asked = false, s_dead = false, s_wanted = false, s_armed = false, s_drawn = false;
@@ -409,7 +410,21 @@ void W3DRemasterGasFog_Draw(RenderInfoClass& rinfo)
 	s_armed = false;
 	s_drawn = false;
 	if (!begin())
+	{
+		if (s_mode == 0 && !s_followed.empty())	// switched off in the match: every field shows its flat puddles again
+		{
+			for (Field& f : s_fields)
+				f.used = false;
+			s_followed.clear();
+		}
+		if (s_mode == 0 && s_wanted && s_pass != nullptr)
+		{
+			s_wanted = false;
+			DX8Ring::Drain();
+			s_pass->Want(FALSE);
+		}
 		return;
+	}
 	for (ParticleSystem* sys : TheParticleSystemManager->getRenderableSystems())	// on the screen or not
 		if (sys != nullptr)
 			follow(sys);

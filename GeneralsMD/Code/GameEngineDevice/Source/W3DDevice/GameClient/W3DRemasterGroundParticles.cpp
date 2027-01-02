@@ -36,6 +36,7 @@
 Bool W3DRemasterGroundParticles_On()
 {
 	static Int s_on = -1;
+	static const GXForgetSwitch s_again( &s_on );
 	if (s_on < 0)
 		s_on = gxLooksSetting("GroundDust", 1) != 0 ? 1 : 0;
 	return s_on == 1;

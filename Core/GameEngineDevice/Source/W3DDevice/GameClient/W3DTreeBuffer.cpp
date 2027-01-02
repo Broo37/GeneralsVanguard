@@ -729,8 +729,8 @@ void W3DTreeBuffer::loadTreesInVertexAndIndexBuffers(RefRenderObjListIterator *p
 		m_trees[t].bufferNdx = -1;
 	}
 	m_anythingChanged = false;
-	// GeneralsX: battlefield looks (wind): the switch is fixed for the whole run, so the slots written here match drawTrees' table.
-	const Bool windSlots = W3DRemasterWind_On();
+	// GeneralsX: battlefield looks (wind): drawTrees makes the buffers again when the switch changes, so the slots written here match its table.
+	const Bool windSlots = m_gxWindSlots = W3DRemasterWind_On();
 	const ZhrWind::Params windParams = W3DRemasterWind_Params();
 	Int curTree=0;
 	Int bNdx;
@@ -1668,6 +1668,8 @@ void W3DTreeBuffer::drawTrees(CameraClass * camera, RefRenderObjListIterator *pD
 		}
 	}
 
+	if (m_gxWindSlots != W3DRemasterWind_On())
+		m_anythingChanged = true;	// GeneralsX: the wind was switched while the game runs
 	if (m_anythingChanged) {
 		loadTreesInVertexAndIndexBuffers(pDynamicLightsIterator);
 		m_anythingChanged = false;

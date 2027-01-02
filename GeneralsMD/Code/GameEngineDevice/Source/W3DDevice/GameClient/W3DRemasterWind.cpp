@@ -16,6 +16,7 @@
 namespace
 {
 	int s_mode = -1;	///< the resolved switch (-1 = not read yet)
+	const GXForgetSwitch s_again( &s_mode );
 	int s_percent = 50;
 	ZhrWind::Params s_params = ZhrWind::makeParams("", 50);
 	uint32_t s_mapHash = 0;

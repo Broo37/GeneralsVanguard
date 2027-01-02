@@ -38,6 +38,7 @@
 namespace
 {
 	int s_mode = -1;	///< the resolved switch (-1 = not read yet)
+	const GXForgetSwitch s_again( &s_mode );
 	TextureClass* s_tex[ZHRFire::KIND_COUNT] = { nullptr, nullptr, nullptr };
 	bool s_texTried = false;
 	std::unordered_map<const ParticleSystemTemplate*, unsigned char> s_kinds;	///< template -> kind (templates live as long as the game)

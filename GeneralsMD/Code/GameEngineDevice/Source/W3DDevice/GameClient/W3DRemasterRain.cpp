@@ -37,6 +37,7 @@
 namespace
 {
 	int s_mode = -1;					///< the resolved switch: 0 off, 1 some maps, 2 always (-1 = not read yet)
+	const GXForgetSwitch s_again( &s_mode );
 	AsciiString s_lastMap;				///< the map the choice below belongs to
 	bool s_rain = false;				///< the current map has rain
 	unsigned int s_mapHash = 0;			///< the map name's hash (wind direction)
@@ -56,7 +57,10 @@ namespace
 		if (TheGlobalData == nullptr || TheGameLogic == nullptr || TheTacticalView == nullptr || TheTerrainRenderObject == nullptr)
 			return false;
 		if (s_mode < 0)
+		{
 			s_mode = resolveMode();
+			s_lastMap.clear();	// picked for this map once more
+		}
 		if (s_mode == 0)
 			return false;
 		const AsciiString& map = TheGlobalData->m_mapName;

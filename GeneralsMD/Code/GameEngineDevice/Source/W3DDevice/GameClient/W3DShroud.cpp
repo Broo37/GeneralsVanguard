@@ -55,6 +55,7 @@
 static Int gxSmoothFog()
 {
 	static Int s_on = -1;
+	static const GXForgetSwitch s_again( &s_on );
 	if (s_on < 0)
 	{
 		s_on = gxLooksSetting("SmoothFog", 2);
@@ -108,6 +109,7 @@ W3DShroud::W3DShroud()
 	m_smoothScale=0;
 	m_smoothBorder=-1;
 	m_smoothBuiltMs=0;
+	m_gxSmoothBuilt=-1;
 	m_smoothDirty=TRUE;
 	m_smoothActive=FALSE;
 	m_pSrcTexture=nullptr;
@@ -245,7 +247,7 @@ void W3DShroud::init(WorldHeightMap *pMap, Real worldCellSizeX, Real worldCellSi
 	// GeneralsX: New sysmem shroud: must be copied.
 	m_srcDirty = TRUE;
 	remasterSmoothFree();
-	if (gxSmoothFog() != 0 && m_numCellsX > 0 && m_numCellsY > 0)
+	if (m_numCellsX > 0 && m_numCellsY > 0)	// also while SmoothFog is off: it can be switched on in the match
 	{
 		m_smoothLevels = new UnsignedByte[m_numCellsX*m_numCellsY];	//black to start with, like the texture
 		memset(m_smoothLevels,0,m_numCellsX*m_numCellsY);
@@ -942,6 +944,11 @@ void W3DShroud::remasterSmoothUpdate()
 
 	// GeneralsX: with the fading fog (interpolateFogLevels) cells change on every drawn frame, so at most 30 rebuilds a second
 	const UnsignedInt nowMs = gxRenderNowMs();
+	if (m_gxSmoothBuilt != gxSmoothFog())
+	{
+		m_gxSmoothBuilt = gxSmoothFog();	// another strength: the same levels make another picture
+		m_smoothDirty = TRUE;
+	}
 	const Bool rested = m_smoothBorder != border || m_smoothScale != k || nowMs - m_smoothBuiltMs >= 33;
 	if ((m_smoothDirty && rested) || border != m_smoothBorder)
 	{

@@ -85,6 +85,7 @@
 #include "GameClient/GXWorldLabelScale.h"
 #include "GameClient/GXBuildClock.h"
 #include "GameClient/GXCaptureBar.h"
+#include "GameClient/GXHealthBars.h"
 #include "GameClient/GXFactoryPicture.h"
 #include "GameClient/GXFactoryPictureShow.h"
 #include "GameClient/GXImageVariant.h"
@@ -5154,6 +5155,22 @@ void Drawable::drawVeterancy( const IRegion2D *healthBarRegion )
 
 }
 
+// GeneralsX: HEALTH BARS ON DAMAGED UNITS (GameClient/GXHealthBars.h) - does this one show its bar unasked?
+static Bool gxHealthBarUnasked( const Drawable *draw )
+{
+	const Int mode = gxHealthBarsMode();
+	if( mode == GXHealthBarsRule::OFF )
+		return FALSE;
+	const Object *obj = draw->getObject();
+	if( obj == nullptr || obj->isEffectivelyDead() )
+		return FALSE;
+	const BodyModuleInterface *body = obj->getBodyModule();
+	if( body == nullptr )
+		return FALSE;
+	return GXHealthBarsRule::shows( mode, obj->getControllingPlayer() == rts::getObservedOrLocalPlayer(),
+		obj->isKindOf( KINDOF_SELECTABLE ), body->getHealth(), body->getMaxHealth() );
+}
+
 // ------------------------------------------------------------------------------------------------
 /** Draw health bar information for drawable */
 // ------------------------------------------------------------------------------------------------
@@ -5167,7 +5184,7 @@ void Drawable::drawHealthBar(const IRegion2D* healthBarRegion)
 	// by the cursor
 	//
 	if( TheGlobalData->m_showObjectHealth &&
-			(isSelected() || gxPipsAll() || (TheInGameUI && (TheInGameUI->getMousedOverDrawableID() == getID()))) )  // GeneralsX: gxPipsAll = test hook so bars show beside the chevron
+			(isSelected() || gxPipsAll() || (TheInGameUI && (TheInGameUI->getMousedOverDrawableID() == getID())) || gxHealthBarUnasked( this )) )  // GeneralsX: gxPipsAll = test hook so bars show beside the chevron
 	{
 		Object *obj = getObject();
 

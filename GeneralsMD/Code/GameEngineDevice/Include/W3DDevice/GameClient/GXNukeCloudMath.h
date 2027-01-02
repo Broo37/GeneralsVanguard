@@ -42,6 +42,31 @@ namespace GXNuke
 		return strcmp(fx, "FX_ChappoNuke") == 0 ? SIZE : (strcmp(fx, "FX_MegaChappoNuke") == 0 ? MEGA_SIZE : 0.0f);
 	}
 
+	/// The smaller ones (SmallNukes): the same mushroom, smaller and quicker. By what sets them off: how far each really reaches.
+	struct Small { float size, speed; };	///< size 0 = not one; speed: how much faster than the missile's it lives
+	inline Small smallOf(const char* fx)
+	{
+		static const struct { const char* fx; Small is; } LIST[] = {
+			{ "Nuke_WeaponFX_NapalmMissileDetonation", { 0.32f, 2.4f } },	// a nuclear tank dies
+			{ "FX_NukeCarpetBombExplosion", { 0.32f, 2.4f } },				// ... and the Rad Cannon's shell
+			{ "WeaponFX_NukeCannon", { 0.46f, 2.0f } },						// (the plain one, and the nuclear general's MiG)
+			{ "Nuke_WeaponFX_NukeCannon", { 0.56f, 1.8f } },					// (his cannon, Helix and charges: Chaos makes them bigger)
+			{ "FX_ChinaPowerPlantDeath", { 0.46f, 2.0f } },
+			{ "FX_ChinaVehicleNukeCannonDeathExplosion", { 0.46f, 2.0f } },
+			{ "FX_SiegeCannonShockwaveNukeDetonation", { 0.46f, 2.0f } },
+			{ "FX_Demo_BombTruckNukeDetonation", { 0.66f, 1.6f } },
+			{ "FX_NukeGLA", { 0.80f, 1.2f } },								// a missile silo dies
+			{ "FX_Nuke", { 0.80f, 1.2f } },
+			{ "FX_NukeBunkerNuke", { 0.80f, 1.2f } },
+			{ "FX_BaikonurNuke", { 0.80f, 1.2f } },
+			{ "WeaponFX_CINEConvoyNuke", { 0.80f, 1.2f } } };
+		if (fx != nullptr)
+			for (const auto& l : LIST)
+				if (strcmp(fx, l.fx) == 0)
+					return l.is;
+		return { 0.0f, 1.0f };
+	}
+
 	/// The particle systems it takes the place of (the mega missile's have the same names behind "Mega"), and the orange haze of the radiation
 	/// that comes half way through: it marks a deadly place, so it is only let in as the smoke goes
 	/// Chaos's own blinding flash stays at first and goes as the mushroom takes over.
@@ -64,7 +89,41 @@ namespace GXNuke
 		return strncmp(system, "PostNuclear", 11) == 0 || strcmp(system, "RadiationFieldLarge") == 0 ? PART_HAZE : PART_NONE;
 	}
 
-	/// Fills d; false = nothing to draw. b = seconds since the blast
+	/// The same for the smaller ones. shared: other explosions use that system too, so it is theirs only when it starts right with them
+	struct SmallPart { Part part; bool shared; };
+	const float SMALL_WAIT = 5.2f, SHARED_WAIT = 0.7f;	///< seconds: Chaos starts the last of a list's systems this much later
+	/// What is left of the radiation's glow on the ground: it burned right over the stem. A little from the start: the place is deadly
+	inline float smallHazeLeft(float b) { return 0.22f + 0.78f * smooth(9.0f, 14.0f, b); }
+	inline SmallPart smallPartOf(const char* system)
+	{
+		if (strcmp(system, "RadiationFieldMedium") == 0 || strcmp(system, "RadiationFieldSmall") == 0)
+			return { PART_HAZE, false };
+		static const char* const FLASHES[] = { "NeutronFlare", "SSNRFlare", "ImpactFlare", "ImpactFlare2" };
+		static const char* const CLOUDS[] = { "NeutronDustRingDust", "Blastwave", "seismicDust", "UpgradeCarpetBombWave", "UpgradeCarpetBombExplosionPuff" };
+		for (const char* p : FLASHES)
+			if (strcmp(system, p) == 0)
+				return { PART_FLASH, true };
+		for (const char* p : CLOUDS)
+			if (strcmp(system, p) == 0)
+				return { PART_CLOUD, true };
+		static const char* const FAMILIES[] = { "NukeCannon", "NukeBombTruck", "NukeGLA", "NukeBaikonur", "SiegeCannonShockwaveTruck", "Nuke" };	// ("Nuke" last)
+		static const char* const PARTS[] = { "MushroomExplosion", "MushroomExplosion2", "MushroomCloudRing", "MushroomRing", "MushroomRing2", "MushroomRingSmoke",
+			"MushroomStem", "MushroomStem2", "Ring", "BlastWave", "Shockwave", "ShockwaveInverted", "ShockwaveInverted2", "ShockwaveInvertedTwo", "ShockwaveInvertedThree" };
+		for (const char* f : FAMILIES)
+		{
+			const size_t n = strlen(f);
+			if (strncmp(system, f, n) != 0)
+				continue;
+			if (strcmp(system + n, "Flare") == 0)
+				return { PART_FLASH, false };
+			for (const char* p : PARTS)
+				if (strcmp(system + n, p) == 0)
+					return { PART_CLOUD, false };
+		}
+		return { PART_NONE, false };
+	}
+
+	/// Fills d; false = nothing to draw. b = seconds since the blast (x its speed, a smaller one)
 	template <class Cloud> inline bool cloudAt(float b, float x, float y, float groundZ, float slopeX, float slopeY, float seed, float night, float size, Cloud& d)
 	{
 		if (b < 0.0f || b >= LIFE)

@@ -103,15 +103,20 @@ int main()
 	CHECK( stillThere( 5u, 0xFFFFFFF0u ) );		// the clock wrapped
 
 	// her place in GXGirl.ini
-	CHECK( placeIn( "" ) == P_BAR );
-	CHECK( placeIn( "Girls = On\nTips = Off\n" ) == P_BAR );
+	CHECK( placeIn( "" ) == P_RIGHT );		// no line: the right corner
+	CHECK( placeIn( "Girls = On\nTips = Off\n" ) == P_RIGHT );
+	CHECK( placeIn( "Place = Bar\n" ) == P_BAR );
+	CHECK( placeIn( "place=\"bar\"" ) == P_BAR );
+	CHECK( placeIn( "Place = 0\n" ) == P_BAR );
+	CHECK( placeIn( "Place = 1\n" ) == P_RIGHT );
 	CHECK( placeIn( "Girls = On\r\nPlace = Right\r\n" ) == P_RIGHT );
 	CHECK( placeIn( "place=left" ) == P_LEFT );
 	CHECK( placeIn( "  Place = \"Right\"\n" ) == P_RIGHT );
 	CHECK( placeIn( "Place = 2\n" ) == P_LEFT );
 	CHECK( placeIn( "Place = Bar\nPlace = Right\n" ) == P_BAR );		// the first line counts
-	CHECK( placeIn( "Place = somewhere\n" ) == P_BAR );
-	CHECK( placeIn( "Placement = Right\n" ) == P_BAR );
+	CHECK( placeIn( "Place = Left\nPlace = Bar\n" ) == P_LEFT );
+	CHECK( placeIn( "Place = somewhere\n" ) == P_RIGHT );
+	CHECK( placeIn( "Placement = Left\n" ) == P_RIGHT );		// another key
 
 	// the free corner, 2560 x 1600: 1857 .. 2225 between the command bar and the unit box
 	{

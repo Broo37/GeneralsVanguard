@@ -10,9 +10,10 @@
 namespace GXGirlPlace
 {
 
-/// Where she stands. GXGirl.ini "Place = Bar" (as before: above the command bar, left of the side bar), "Right" (the
-/// free corner between the command bar and the unit box) or "Left" (between the minimap and the command bar).
-/// Without the line: Bar. A bar that leaves no corner free puts her back above the bar.
+/// Where she stands. GXGirl.ini "Place = Right" (the free corner between the command bar and the unit box), "Left"
+/// (between the minimap and the command bar) or "Bar" (above the command bar, left of the side bar).
+/// Without the line, or with a word that is none of the three: Right (the user's pick, 2027-01-02). A bar that
+/// leaves no corner free puts her above the bar.
 enum Place { P_BAR, P_RIGHT, P_LEFT };
 
 inline Place placeIn( const char *text )
@@ -21,18 +22,18 @@ inline Place placeIn( const char *text )
 	{
 		if (const char *value = GXStrikeWarn::valueOf( line, "place" ))
 		{
-			if (GXStrikeWarn::sameWord( value, "right" ) || *value == '1')
-				return P_RIGHT;
+			if (GXStrikeWarn::sameWord( value, "bar" ) || *value == '0')
+				return P_BAR;
 			if (GXStrikeWarn::sameWord( value, "left" ) || *value == '2')
 				return P_LEFT;
-			return P_BAR;		// the first line of the key counts
+			return P_RIGHT;		// the first line of the key counts
 		}
 		while (*line != 0 && *line != '\n')
 			++line;
 		if (*line == '\n')
 			++line;
 	}
-	return P_BAR;
+	return P_RIGHT;
 }
 
 struct Box

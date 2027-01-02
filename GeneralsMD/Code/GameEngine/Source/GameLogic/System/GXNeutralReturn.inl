@@ -112,6 +112,13 @@ namespace GXReturn
 		return nullptr;
 	}
 
+	/// For the eye only.
+	static void showSolid( Object *site, Real opacity )
+	{
+		if( Drawable *draw = site->getDrawable() )
+			draw->setDrawableOpacity( opacity );
+	}
+
 	/// What `f` left behind. Somebody who came out of it alive, and a crate, is no ruin.
 	static Bool isRuin( const Fallen &f, const Object *obj )
 	{
@@ -293,7 +300,7 @@ void gxReturnReset()
 	GXReturn::s_mode = -1;
 }
 
-void gxReturnDied( const Object *obj )
+void gxReturnDied( Object *obj )
 {
 	using namespace GXReturn;
 	if( !obj->isKindOf( KINDOF_STRUCTURE ) || TheGameLogic->isClearingGameData() || !gxNeutralMatch() )
@@ -303,6 +310,14 @@ void gxReturnDied( const Object *obj )
 		// shot down or called off before it was finished: the spot waits again
 		fallsNow( *f );
 		f->dead = obj->getID();
+		// a site shows no damage (ActiveBody::internalChangeHealth), so without this the whole building would go on standing there.
+		// It keeps its status: taking that off sets off the mines around it
+		showSolid( obj, 1.0f );
+		obj->clearModelConditionFlags( MAKE_MODELCONDITION_MASK3( MODELCONDITION_AWAITING_CONSTRUCTION,
+			MODELCONDITION_PARTIALLY_CONSTRUCTED, MODELCONDITION_ACTIVELY_BEING_CONSTRUCTED ) );
+		obj->getBodyModule()->evaluateVisualCondition();
+		fprintf( stderr, "[GXRETURN] f=%u %s at %.0f %.0f: the site %u is gone at %.0f%%, a ruin again\n", f->fell, f->thing.str(),
+			f->at.x, f->at.y, (UnsignedInt)obj->getID(), obj->getConstructionPercent() );
 		return;
 	}
 	if( obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) || !gxIsNeutralBuilding( obj ) )
@@ -369,12 +384,20 @@ Int gxReturnBuildFrames( const Object *site )
 	return f != nullptr ? GXNeutralReturnRule::buildFrames( f->tech != FALSE, LOGICFRAMES_PER_SECOND ) : 0;
 }
 
+void gxReturnProgress( Object *site )
+{
+	using namespace GXReturn;
+	if( bySite( site ) != nullptr )
+		showSolid( site, siteOpacity( site->getConstructionPercent() ) );
+}
+
 void gxReturnFinished( Object *site )
 {
 	using namespace GXReturn;
 	const Fallen *f = bySite( site );
 	if( f == nullptr )
 		return;
+	showSolid( site, 1.0f );
 	if( AutoDepositUpdate *deposit = depositOf( site ) )
 		deposit->gxSetCaptureBonusPaid();		// bought, not captured: and nobody who captures it later gets that money
 	Team *team = teamOf( *f );
@@ -452,6 +475,7 @@ void gxReturnOrder( const GameMessage *msg, Player *sender, const std::vector<Ob
 		return;
 	site->clearStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_RECONSTRUCTING ) );		// that is a GLA hole's: no money back
 	f->site = site->getID();
+	showSolid( site, siteOpacity( 0.0f ) );
 	sender->getMoney()->withdraw( cost );
 	sender->getScoreKeeper()->addMoneySpent( (Int)cost );
 	static AudioEventRTS placeBuilding( "PlaceBuilding" );

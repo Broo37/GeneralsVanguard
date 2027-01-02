@@ -356,13 +356,6 @@ static CommandStatus doSetRallyPointCommand( const CommandButton *command, const
 		return COMMAND_COMPLETE;
 
 #if RTS_ZEROHOUR
-	// GeneralsX: with Shift held every factory gets it (Common/GXRallyAll.h)
-	if( gxRallyAllSend( &world ) )
-		return COMMAND_COMPLETE;
-#endif
-
-	// send the message to set the rally point
-#if RTS_ZEROHOUR
 	// GeneralsX: RallyInside (Common/GXRallyInside.h): the button's click was on a bunker, a garrison, a tunnel or a transport
 	if( gxRallyInsideOn() )
 	{
@@ -370,8 +363,13 @@ static CommandStatus doSetRallyPointCommand( const CommandButton *command, const
 		if( under != nullptr && under != draw && gxIsRallyContainer( under->getObject(), ThePlayerList->getLocalPlayer() ) )
 			world = *under->getObject()->getPosition();
 	}
+
+	// GeneralsX: with Shift held every factory gets it (Common/GXRallyAll.h)
+	if( gxRallyAllSend( &world ) )
+		return COMMAND_COMPLETE;
 #endif
 
+	// send the message to set the rally point
 	GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_SET_RALLY_POINT );
 	msg->appendObjectIDArgument( draw->getObject()->getID() );
 	msg->appendLocationArgument( world );

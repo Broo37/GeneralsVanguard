@@ -1970,7 +1970,8 @@ GameMessage::Type CommandTranslator::evaluateContextCommand( Drawable *draw,
 #if RTS_ZEROHOUR
 		// GeneralsX: orders one after another: with orders on the right button nothing is picked there, so Shift + click on the
 		// player's own transport or depot is the next order
-		if (picks && TheGlobalData->m_useAlternateMouse && gxOrderQueueOn())
+		// (and, with that switch off too, one rally point for all factories on the player's own bunker, Common/GXRallyAll.h)
+		if (picks && TheGlobalData->m_useAlternateMouse && (gxOrderQueueOn() || gxRallyAllInto( obj )))
 			picks = FALSE;
 #endif
 		if (picks) {
@@ -2749,6 +2750,9 @@ GameMessage::Type CommandTranslator::evaluateContextCommand( Drawable *draw,
 			msgType = GameMessage::MSG_SET_RALLY_POINT;
 			if( type == DO_COMMAND )
 			{
+				// GeneralsX: with Shift held every factory sends them there (Common/GXRallyAll.h)
+				if( gxRallyAllSend( obj->getPosition() ) )
+					return msgType;
 				const DrawableList *factories = TheInGameUI->getAllSelectedDrawables();
 				for( DrawableListCIt it = factories->begin(); it != factories->end(); ++it )
 				{

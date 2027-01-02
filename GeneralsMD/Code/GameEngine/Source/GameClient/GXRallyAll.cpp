@@ -9,10 +9,12 @@
 #include "Common/AudioEventRTS.h"
 #include "Common/GameAudio.h"
 #include "Common/GXRallyAll.h"
+#include "Common/GXRallyInside.h"	// a rally point on a bunker, tunnel or transport
 #include "Common/MessageStream.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
 #include "Common/Recorder.h"
+#include "Common/ThingTemplate.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/GameText.h"
@@ -25,7 +27,8 @@
 
 static GXRallyAll::Lots s_lots;		// what this machine sent; only the line and the sound depend on it, never the match
 
-static Bool isFactory( const Object *obj )
+/// into: the thing the rally point means, or nullptr when it is a spot on the ground.
+static Bool isFactory( const Object *obj, const Object *into )
 {
 	GXRallyAll::Building b;
 	b.own = obj->isLocallyControlled();
@@ -39,10 +42,12 @@ static Bool isFactory( const Object *obj )
 	b.warFactory = obj->isKindOf( KINDOF_FS_WARFACTORY );
 	b.airfield = obj->isKindOf( KINDOF_FS_AIRFIELD );
 	b.commandCenter = obj->isKindOf( KINDOF_COMMANDCENTER );
+	b.target = obj == into;
 	return GXRallyAll::isFactory( b );
 }
 
-Bool gxRallyAllSend( const Coord3D *pos )
+/// Every factory that gets this rally point now. FALSE: it is not for all.
+static Bool forAll( const Object *into, std::vector<unsigned> *factories )
 {
 	static Int s_on = -1;		// GXHud.ini RallyAll, read once: Field Desk writes it while the game is closed
 	if( s_on < 0 )
@@ -59,12 +64,24 @@ Bool gxRallyAllSend( const Coord3D *pos )
 	if( selected == nullptr )
 		return FALSE;
 
-	std::vector<unsigned> factories;
 	for( const Object *obj = TheGameLogic->getFirstObject(); obj != nullptr; obj = obj->getNextObject() )
-		if( isFactory( obj ) )
-			factories.push_back( (unsigned)obj->getID() );
-	if( !GXRallyAll::forAll( s_on == 1, shift, TheNetwork != nullptr, TheRecorder != nullptr && TheRecorder->isPlaybackMode(),
-			isFactory( selected ), (int)factories.size() ) )
+		if( isFactory( obj, into ) )
+			factories->push_back( (unsigned)obj->getID() );
+	return GXRallyAll::forAll( s_on == 1, shift, TheNetwork != nullptr, TheRecorder != nullptr && TheRecorder->isPlaybackMode(),
+			isFactory( selected, into ), (int)factories->size() );
+}
+
+Bool gxRallyAllInto( const Object *container )
+{
+	std::vector<unsigned> factories;
+	return gxRallyInsideOn() && gxIsRallyContainer( container, ThePlayerList->getLocalPlayer() ) && forAll( container, &factories );
+}
+
+Bool gxRallyAllSend( const Coord3D *pos )
+{
+	const Object *into = gxRallyContainerAt( pos, ThePlayerList->getLocalPlayer() );
+	std::vector<unsigned> factories;
+	if( !forAll( into, &factories ) )
 		return FALSE;
 
 	const UnsignedInt frame = TheGameLogic->getFrame();
@@ -75,7 +92,8 @@ Bool gxRallyAllSend( const Coord3D *pos )
 		msg->appendObjectIDArgument( (ObjectID)id );
 		msg->appendLocationArgument( *pos );
 	}
-	fprintf( stderr, "[GXRALLYALL] f=%u sent to %d buildings\n", frame, (Int)factories.size() );
+	fprintf( stderr, "[GXRALLYALL] f=%u sent to %d buildings%s%s\n", frame, (Int)factories.size(),
+			into != nullptr ? ", into " : "", into != nullptr ? into->getTemplate()->getName().str() : "" );
 	return TRUE;
 }
 
@@ -96,7 +114,12 @@ void gxRallyAllRan( const GameMessage *msg )
 		return;		// every one of them was gone
 
 	if( set > 0 )
+	{
 		TheInGameUI->messageNoFormat( UnicodeString( GXRallyAll::line( set, noPath ).c_str() ) );
+		const Object *into = gxRallyContainerAt( &pos, ThePlayerList->getLocalPlayer() );
+		if( into != nullptr )
+			gxRallyInsideTell( into );
+	}
 	else
 		TheInGameUI->message( TheGameText->fetchGameOnly( "GUI:RallyPointNoPath" ) );
 

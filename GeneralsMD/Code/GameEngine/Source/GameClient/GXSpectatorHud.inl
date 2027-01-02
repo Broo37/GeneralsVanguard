@@ -6003,7 +6003,7 @@ static void drawGirlCards()
 		const Color c = girlTone( GXGirl::toneOf( n.moment ) );
 		DisplayString *head = txt( "girl.head", i, 22, TRUE, (long long)n.from * 4096 + n.moment * 64 + n.count, [n]() {
 			UnicodeString u;
-			if (n.moment == GXGirl::M_POWER_UNUSED && !s_girlPower.isEmpty())
+			if (n.moment == GXGirl::M_POWER_UNUSED && n.count <= 1 && !s_girlPower.isEmpty())
 				u.format( L"%ls IS READY", s_girlPower.str() );
 			else if (n.count > 1 && GXGirl::headlineMany( n.moment ) != nullptr)
 				u.format( L"%d %hs", n.count, GXGirl::headlineMany( n.moment ) );

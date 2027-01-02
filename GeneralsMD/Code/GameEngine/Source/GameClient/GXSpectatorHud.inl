@@ -607,6 +607,8 @@ static void groupsNewMatch();			// GXGroupStrip.inl
 static void tabsNewMatch();				// GXBuildTabs.inl
 static void lostNewMatch();				// GXRebuildLost.inl
 static void lostUpdate();
+static void repairUpdate();				// GXAutoRepair.inl
+static void repairNewMatch();
 static void drawLostTags();
 static void drawOrderMarks();			// GXOrderQueueMarks.inl
 
@@ -626,6 +628,7 @@ static void loadMatchState()
 	groupsNewMatch();
 	tabsNewMatch();
 	lostNewMatch();
+	repairNewMatch();
 	loadChords();
 	loadPlayerChords();
 	loadPlayerStages();
@@ -5300,6 +5303,7 @@ static void trackGeneralPointUpdate()
 		loadMatchState();
 	trackGeneralPoint();
 	lostUpdate();
+	repairUpdate();
 	GXHonorsBoard::update();		// the skirmish medals, read here for the same reason
 }
 
@@ -7406,6 +7410,7 @@ static void drawStrikeWarning()
 #include "GXHudPicks.inl"
 #include "GXBuildTabs.inl"
 #include "GXRebuildLost.inl"
+#include "GXAutoRepair.inl"
 #include "GXOrderQueueMarks.inl"
 #include "GXNewsFeed.inl"
 #include "GXStanceChip.inl"

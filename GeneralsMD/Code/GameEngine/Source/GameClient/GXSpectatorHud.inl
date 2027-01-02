@@ -6499,6 +6499,13 @@ static void girlPoked()
 }
 
 /// The mouse on her panel, ahead of the game's windows and the battlefield. TRUE: the message was hers.
+/// A window of the game is up (the Esc menu, Options, a page opened from it, save / load, a question box): she is
+/// not drawn over it and takes no click that belongs to it.
+static Bool girlBehindWindow()
+{
+	return modalUp() || (TheInGameUI != nullptr && TheInGameUI->isQuitMenuVisible());
+}
+
 static Bool girlMouse( const GameMessage *msg )
 {
 	const GameMessage::Type t = msg->getType();
@@ -6513,7 +6520,7 @@ static Bool girlMouse( const GameMessage *msg )
 		return FALSE;
 	const ICoord2D at = msg->getArgument( 0 )->pixel;
 	const Int button = leftDown || leftUp ? 1 : 2;
-	const Bool inside = s_girlPanelRect.w > 0 && (UnsignedInt)timeGetTime() - s_girlPanelMs < 300 && !modalUp()
+	const Bool inside = s_girlPanelRect.w > 0 && (UnsignedInt)timeGetTime() - s_girlPanelMs < 300 && !girlBehindWindow()
 			&& s_girlPanelRect.contains( at.x, at.y );
 	if (leftDown || rightDown)
 	{
@@ -6569,11 +6576,14 @@ static void drawGirlCards()
 	}
 	GXGirl::tick( s_girl, frame );
 	if (s_girlPanel != GXGirlPanel::PN_OFF)
-	{
 		girlLogCards();
-		if (drawGirlPanel( frame ))
-			return;		// all she says is said in her panel
+	if (girlBehindWindow())
+	{
+		s_girlPanelRect.w = 0;		// nothing of her on the screen: nothing to click
+		return;
 	}
+	if (s_girlPanel != GXGirlPanel::PN_OFF && drawGirlPanel( frame ))
+		return;		// all she says is said in her panel
 
 	const Int sw = TheDisplay->getWidth(), sh = TheDisplay->getHeight();
 	const Int pad = S( 9.0f ), edge = S( 7.0f );

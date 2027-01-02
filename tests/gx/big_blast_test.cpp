@@ -5,6 +5,7 @@
 #include "../../Core/GameEngineDevice/Source/W3DDevice/GameClient/GXRender/Device/GxFogMath.h"
 #include "../../GeneralsMD/Code/GameEngineDevice/Include/W3DDevice/GameClient/W3DRemasterFuelAirMath.h"
 #include "../../GeneralsMD/Code/GameEngineDevice/Include/W3DDevice/GameClient/GXNukeCloudMath.h"
+#include "../../GeneralsMD/Code/GameEngineDevice/Include/W3DDevice/GameClient/GXFireTruckMath.h"
 
 #include <cstdio>
 #include <initializer_list>
@@ -180,6 +181,54 @@ int main()
 		CHECK( k.clouds[1].c8[3] == 2.0f && k.clouds[1].c1[3] == (float)kBlastSteps && k.clouds[1].c5[1] == -0.2f );
 		c[1].kind = 3;
 		CHECK( build( f, v, k ) == 2 );
+	}
+
+	// ---- bomb trucks (FireTrucks): which lists, which systems, and the fuel air bomb's cloud smaller and quicker
+	{
+		const char *const plain[] = { "WeaponFX_BombTruckDefaultBombDetonation", "Demo_WeaponFX_BombTruckDefaultBombDetonation",
+			"WeaponFX_BombTruckHighExplosiveBombDetonation", "Demo_WeaponFX_BombTruckHighExplosiveBombDetonation" };
+		for( const char *fx : plain )
+			CHECK( GXTruck::blastOf( fx ).size > 0.2f && GXTruck::blastOf( fx ).size < 0.8f && GXTruck::blastOf( fx ).speed >= 1.0f );
+		CHECK( GXTruck::blastOf( plain[2] ).size > GXTruck::blastOf( plain[0] ).size && GXTruck::blastOf( plain[1] ).size == GXTruck::blastOf( plain[0] ).size );
+		// the toxin trucks keep their poison cloud, the nuclear one is a small nuke's, the rest is no truck
+		for( const char *fx : { "WeaponFX_BombTruckBioBombDetonation", "WeaponFX_BombTruckAnthraxBombDetonation", "WeaponFX_BombTruckAnthraxGammaBombDetonation",
+			"WeaponFX_BombTruckHighExplosiveBioBombDetonation", "WeaponFX_BombTruckHighExplosiveAnthraxBombDetonation", "FX_Demo_BombTruckNukeDetonation",
+			"FX_BombTruckDisguise", "FX_BombTruckDisguiseReveal", "FX_FuelAirBombExplosion", "WeaponFX_MOAB_Blast", "" } )
+			CHECK( GXTruck::blastOf( fx ).size == 0.0f );
+		CHECK( GXTruck::blastOf( nullptr ).size == 0.0f );
+		for( const char *fx : plain )	// one list, one meaning
+			CHECK( ZHRFuelAir::signOf( fx ).step == ZHRFuelAir::STEP_NONE && GXNuke::sizeOf( fx ) == 0.0f && GXNuke::smallOf( fx ).size == 0.0f );
+
+		for( const char *own : { "BombTruckDefaultExplosionArms", "Demo_BombTruckDefaultExplosionArms", "BombTruckDefaultExplosionTrailArms",
+			"Demo_BombTruckDefaultExplosionTrailArms", "BombTruckHEExplosionArms", "Demo_BombTruckHEExplosionArms", "BombTruckHEExplosionTrailArms",
+			"Demo_BombTruckHEExplosionTrailArms", "BombTruckHEShockwave", "Demo_BombTruckHEShockwave" } )
+		{
+			CHECK( GXTruck::partOf( own ).part == GXTruck::PART_FIRE && !GXTruck::partOf( own ).shared );
+			CHECK( ZHRFuelAir::partOf( own ) == ZHRFuelAir::PART_NONE && GXNuke::partOf( own ) == GXNuke::PART_NONE && GXNuke::smallPartOf( own ).part == GXNuke::PART_NONE );
+		}
+		for( const char *shared : { "UpgradeCarpetBombWave", "UpgradeCarpetBombExplosionPuff" } )
+			CHECK( GXTruck::partOf( shared ).part == GXTruck::PART_FIRE && GXTruck::partOf( shared ).shared );
+		// the flare, the dust and the flying dirt stay, and so does every toxin truck's own
+		for( const char *stays : { "BombTruckDefaultLenzFlare", "Demo_BombTruckDefaultLenzFlare", "BombTruckHELenzFlare", "BombTruckSeismicDebris", "SeismicShockwave",
+			"seismicDust", "RodFromGodDebrisTwo", "RodFromGodDebrisThree", "B52MissileExplosionDirt", "BombTruckExplosion", "Demo_", "DaisyExplosion", "" } )
+			CHECK( GXTruck::partOf( stays ).part == GXTruck::PART_NONE );
+		CHECK( GXTruck::OWN_WAIT > 0.1f && GXTruck::SHARED_WAIT > 0.0f && GXTruck::SHARED_WAIT <= GXTruck::OWN_WAIT );
+
+		for( const char *fx : { plain[0], plain[2] } )
+		{
+			const GXTruck::Blast is = GXTruck::blastOf( fx );
+			CHECK( GXTruck::lifeOf( is.speed ) < ZHRFuelAir::BLAST_LIFE && GXTruck::lifeOf( is.speed ) > 5.0f );
+			CHECK( ZHRFuelAir::over( GXTruck::timesOf( GXTruck::lifeOf( is.speed ) + 0.01f, is.speed ) ) && !ZHRFuelAir::over( GXTruck::timesOf( GXTruck::lifeOf( is.speed ) - 0.05f, is.speed ) ) );
+			float widest = 0.0f;
+			for( float s = 0.0f; s < GXTruck::lifeOf( is.speed ) - 0.05f; s += 0.05f )
+			{
+				TestCloud c;
+				CHECK( ZHRFuelAir::cloudAt( GXTruck::timesOf( s, is.speed ), 500.0f, 400.0f, 20.0f, 0.2f, -0.25f, 431.0f, 0.5f, is.size, c ) && GXRender::FogMath::usable( c ) );
+				CHECK( c.kind == 1 && c.height == 200.0f * is.size && c.shade[2] < 0.2f );	// (no mist to speak of: it goes off at once)
+				widest = c.shape[0] > widest ? c.shape[0] : widest;
+			}
+			CHECK( widest * 100.0f * is.size > 45.0f && widest * 100.0f * is.size < 95.0f );	// the fire: about as far as the truck hurts (65 / 85)
+		}
 	}
 
 	if( s_failed == 0 )

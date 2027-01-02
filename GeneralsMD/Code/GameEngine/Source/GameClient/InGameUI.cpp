@@ -141,6 +141,7 @@
 #include "Common/GXKeptWrecks.h"
 #include "GameClient/GXAutoSave.h"			// the game saves itself
 #include "GameClient/GXQuickSave.h"			// quick save and quick load
+#include "GameClient/GXSupplyWarn.h"		// a supply pile is running low
 #include "GameClient/GXRebuildLost.h"		// rebuild what I lost
 #include "GameLogic/GXOrderQueueList.h"		// orders one after another
 #include "GameLogic/Module/RebuildHoleBehavior.h"
@@ -3489,6 +3490,7 @@ void InGameUI::reset()
 	gxKeptWrecksReset();
 	gxAutoSaveReset();	// GeneralsX: the minutes count anew in the next match, or from a loaded save
 	gxQuickSaveReset();	// GeneralsX: a save or load asked for in the match that is ending is not this one's
+	gxSupplyWarnReset();	// GeneralsX: the piles of the match that is ending are not this one's
 	gxSceneSkipReset();
 	gxPendingRallyReset();	// GeneralsX: a rally point sent in the match that is ending is not this one's (HintSpy.h)
 	// reset the command bar
@@ -9703,3 +9705,5 @@ bool RemasterBattleScars_On()
 #include "GXAutoSave.inl"
 // GeneralsX @feature Quick save and quick load: one key each, same reason. After GXAutoSave.inl, whose helpers it shares.
 #include "GXQuickSave.inl"
+// GeneralsX @feature A supply pile at the player's supply centre is running low, same reason.
+#include "GXSupplyWarn.inl"

@@ -118,6 +118,7 @@
 #include "GameClient/GXPhotoMode.h"	// GeneralsX: photo mode
 #include "GameClient/GXAutoSave.h"	// GeneralsX: the game saves itself every few minutes
 #include "GameClient/GXQuickSave.h"	// GeneralsX: quick save and quick load
+#include "GameClient/GXSupplyWarn.h"	// GeneralsX: a supply pile is running low
 #include "GameClient/GXSceneSkip.h"	// GeneralsX: Space skips a mission's scene
 #include "GameNetwork/GameInfo.h"	// the test save hook: TheSkirmishGameInfo
 #include "GameNetwork/NetworkInterface.h"	// [GXPACE] probe: isStalling/getRunAhead/getFrameRate
@@ -3975,6 +3976,7 @@ void GameClient::update()
 	gxSceneSkipUpdate();	// GeneralsX: a skipped scene ends here, the tick after the map gives the controls back
 	gxAutoSaveUpdate();	// GeneralsX: also between two frames, where the save menu would save
 	gxQuickSaveUpdate();	// GeneralsX: the quick save key's save, at the same spot
+	gxSupplyWarnUpdate();	// GeneralsX: a look at the supply piles every two seconds
 	gxReplayStripUpdate();	// GeneralsX: a replay seek stops BETWEEN frames, never inside a message callback
 	gxReplayPauseSchedule();	// GeneralsX: GX_REPLAY_PAUSE: render-split gate G0
 	runPendingSaveLoad();	// a "load it anyway" Yes from the save gate, now that its box is gone

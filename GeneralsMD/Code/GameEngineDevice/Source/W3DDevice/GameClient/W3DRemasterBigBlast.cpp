@@ -445,6 +445,17 @@ void W3DRemasterBigBlast_Drawn(bool drawn)
 
 float W3DRemasterBigBlast_Shows(ParticleSystem* sys)
 {
+	{	// PROBE, never merge: XX_HIDE=name,name hides those particle systems everywhere
+		static const char* hide = getenv("XX_HIDE");
+		if (hide != nullptr && sys->getTemplate() != nullptr)
+		{
+			const char* nm = sys->getTemplate()->getName().str();
+			const size_t len = strlen(nm);
+			for (const char* at = strstr(hide, nm); at != nullptr; at = strstr(at + 1, nm))
+				if ((at == hide || at[-1] == ',') && (at[len] == 0 || at[len] == ','))
+					return 0.0f;
+		}
+	}
 	const ParticleSystemTemplate* tmpl = s_origins.empty() ? nullptr : sys->getTemplate();
 	if (tmpl == nullptr)
 		return 1.0f;

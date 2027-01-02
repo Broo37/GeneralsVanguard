@@ -78,6 +78,7 @@ enum
 	IDLE_GAP_SECONDS = 120,		///< the builder tip at most this often
 	REMIND_GAP_SECONDS = 45,		///< between two reminders of any kind
 	REMIND_AFTER_TIP_SECONDS = 20,	///< and after a tip
+	REMIND_POWER_GAP_SECONDS = 180,	///< between two notes of ready powers
 	FIGHT_SECONDS = 25,				///< so long after her last "under attack" the base is busy
 	MAX_STAND = 32,						///< ready powers, or idle factories, kept track of
 	MAX_IDLE = 32,						///< idle builders kept track of
@@ -154,7 +155,7 @@ inline const char *headlineMany( Moment m )
 {
 	return m == M_BUILDING_DONE ? "BUILDINGS READY" : m == M_UPGRADE_DONE ? "UPGRADES DONE"
 			: m == M_IDLE_BUILDER ? "IDLE BUILDERS" : m == M_SPARE_POINTS ? "PROMOTION POINTS TO SPEND"
-			: m == M_IDLE_FACTORY ? "FACTORIES IDLE" : nullptr;
+			: m == M_IDLE_FACTORY ? "FACTORIES IDLE" : m == M_POWER_UNUSED ? "POWERS ARE READY" : nullptr;
 }
 
 /// A kind that is never swallowed: one more of it joins the note that still shows.
@@ -805,8 +806,8 @@ inline void standSaid( StandList &list, unsigned id )
 
 struct RemindGate
 {
-	bool hadTold;
-	unsigned lastTold;
+	bool hadTold, hadPower;
+	unsigned lastTold, lastPower;
 };
 
 inline void reset( RemindGate &gate )
@@ -834,10 +835,28 @@ inline void reminded( RemindGate &gate, unsigned frame )
 	gate.lastTold = frame;
 }
 
+/// In a long match some power is always coming ready: a note of them only now and then, for all that wait by then.
+inline bool mayRemindPower( const RemindGate &gate, unsigned frame, unsigned fps )
+{
+	return !gate.hadPower || frame - gate.lastPower >= REMIND_POWER_GAP_SECONDS * fps;
+}
+
+inline void powerReminded( RemindGate &gate, unsigned frame )
+{
+	gate.hadPower = true;
+	gate.lastPower = frame;
+}
+
 /// She told of an attack a moment ago: points and factories wait for a calm moment, a power does not.
 inline bool fighting( const State &state, unsigned frame, unsigned fps )
 {
 	return state.hadNote[M_UNDER_ATTACK] && frame - state.lastNote[M_UNDER_ATTACK] < FIGHT_SECONDS * fps;
+}
+
+/// How long points and factories have to wait: in a fight longer, but not for good (some matches are one long fight).
+inline unsigned waitSeconds( unsigned seconds, bool inFight )
+{
+	return inFight ? seconds * 3 : seconds;
 }
 
 /// A match's length for her report: "12:05", "2:03:09". `out` holds 16 characters.

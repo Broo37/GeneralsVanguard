@@ -5871,7 +5871,7 @@ static void girlReminders( UnsignedInt frame )
 	s_girlRemindSecond = second;
 	const GXStrikeWarn::State &strikes = GXStrikeWarn::state();
 	const Bool may = GXGirl::mayRemind( s_girlGate, s_girl, frame, LOGICFRAMES_PER_SECOND, strikes.strikeCount > 0 || strikes.soonCount > 0 );
-	const Bool calm = may && !GXGirl::fighting( s_girl, frame, LOGICFRAMES_PER_SECOND );
+	const Bool fight = GXGirl::fighting( s_girl, frame, LOGICFRAMES_PER_SECOND );
 	Bool told = FALSE;
 
 	// powers: what the side bar shows as ready. A scan, a repair or cash is no use of its own and never told.
@@ -5888,7 +5888,9 @@ static void girlReminders( UnsignedInt frame )
 		}
 		GXGirl::standEnd( s_girlPowers );
 		unsigned who = 0;
-		if (may && GXGirl::standDue( s_girlPowers, frame, LOGICFRAMES_PER_SECOND, set.powerSeconds, &who ) > 0)
+		const Int due = may && GXGirl::mayRemindPower( s_girlGate, frame, LOGICFRAMES_PER_SECOND )
+				? GXGirl::standDue( s_girlPowers, frame, LOGICFRAMES_PER_SECOND, set.powerSeconds, &who ) : 0;
+		if (due > 0)
 			for (Int i = 0; i < readyCount && !told; ++i)
 				if (ready[i]->getSpecialPowerTemplate()->getID() == who)
 				{
@@ -5897,15 +5899,21 @@ static void girlReminders( UnsignedInt frame )
 					for (Int c = 0; c < name.getLength() && c < 48; ++c)
 						if (name.getCharAt( c ) != L'&')
 							s_girlPower.concat( (WideChar)towupper( name.getCharAt( c ) ) );
-					told = girlRemindOf( GXGirl::M_POWER_UNUSED, frame ) != nullptr;
-					if (told)
-						GXGirl::standSaid( s_girlPowers, who );
+					if (GXGirl::Note *note = girlRemindOf( GXGirl::M_POWER_UNUSED, frame ))
+					{
+						note->count = due;		// one note for all that wait: "5 POWERS ARE READY"
+						for (Int p = 0; p < s_girlPowers.count; ++p)
+							if (GXGirl::standIsDue( s_girlPowers, p, frame, LOGICFRAMES_PER_SECOND, set.powerSeconds ))
+								s_girlPowers.said[p] = true;
+						GXGirl::powerReminded( s_girlGate, frame );
+						told = TRUE;
+					}
 				}
 	}
 
 	// promotion points
 	const Int points = girlPointsToSpend( local );
-	if (GXGirl::pointsTick( s_girlPoints, points, frame, LOGICFRAMES_PER_SECOND, set.pointsSeconds ) && calm && !told)
+	if (GXGirl::pointsTick( s_girlPoints, points, frame, LOGICFRAMES_PER_SECOND, GXGirl::waitSeconds( set.pointsSeconds, fight ) ) && may && !told)
 		if (GXGirl::Note *note = girlRemindOf( GXGirl::M_SPARE_POINTS, frame ))
 		{
 			note->count = points;
@@ -5919,13 +5927,14 @@ static void girlReminders( UnsignedInt frame )
 	local->iterateObjects( girlSeeFactory, &now );
 	GXGirl::standEnd( s_girlFactories );
 	const UnsignedInt cash = local->getMoney() != nullptr ? local->getMoney()->countMoney() : 0;
-	if (!calm || told || cash < set.factoryMoney
-			|| GXGirl::standDue( s_girlFactories, frame, LOGICFRAMES_PER_SECOND, set.factorySeconds, nullptr ) == 0)
+	const unsigned factoryWait = GXGirl::waitSeconds( set.factorySeconds, fight );
+	if (!may || told || cash < set.factoryMoney
+			|| GXGirl::standDue( s_girlFactories, frame, LOGICFRAMES_PER_SECOND, factoryWait, nullptr ) == 0)
 		return;
 	unsigned due[GXGirl::MAX_STAND];
 	Int dueCount = 0, longest = 0;
 	for (Int i = 0; i < s_girlFactories.count; ++i)
-		if (GXGirl::standIsDue( s_girlFactories, i, frame, LOGICFRAMES_PER_SECOND, set.factorySeconds ))
+		if (GXGirl::standIsDue( s_girlFactories, i, frame, LOGICFRAMES_PER_SECOND, factoryWait ))
 		{
 			Object *obj = TheGameLogic->findObjectByID( (ObjectID)s_girlFactories.id[i] );
 			if (obj == nullptr || !girlCanMake( obj ))

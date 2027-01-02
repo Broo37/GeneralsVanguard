@@ -376,7 +376,7 @@ static void her_reminders()
 	CHECK( !isReminder( M_IDLE_BUILDER ) && !isReminder( M_MONEY_PILING ) && !isReminder( M_DEFEAT ) && !isTip( M_SPARE_POINTS ) );
 	CHECK( std::strcmp( headlineMany( M_IDLE_FACTORY ), "FACTORIES IDLE" ) == 0 );
 	CHECK( std::strcmp( headlineMany( M_SPARE_POINTS ), "PROMOTION POINTS TO SPEND" ) == 0 );
-	CHECK( headlineMany( M_POWER_UNUSED ) == nullptr );
+	CHECK( std::strcmp( headlineMany( M_POWER_UNUSED ), "POWERS ARE READY" ) == 0 );
 
 	// the file: on with the usual times unless it says otherwise; 0 switches one of them off
 	Settings s = settingsIn( "" );
@@ -493,6 +493,15 @@ static void her_reminders()
 	CHECK( !fighting( st, 200 * FPS, FPS ) );
 	CHECK( tell( st, defaults(), M_UNDER_ATTACK, 200 * FPS, FPS, false ) == D_NOTE );
 	CHECK( fighting( st, 200 * FPS, FPS ) && fighting( st, 224 * FPS, FPS ) && !fighting( st, 225 * FPS, FPS ) );
+	// ... but a fight that never ends must not keep her quiet for good: three times the usual time
+	CHECK( waitSeconds( 45, false ) == 45 && waitSeconds( 45, true ) == 135 && waitSeconds( 0, true ) == 0 );
+
+	// powers come ready all the time in a long match: a note of them at most every three minutes
+	reset( g );
+	CHECK( mayRemindPower( g, 200 * FPS, FPS ) );
+	powerReminded( g, 200 * FPS );
+	CHECK( !mayRemindPower( g, 379 * FPS, FPS ) && mayRemindPower( g, 380 * FPS, FPS ) );
+	CHECK( mayRemind( g, st, 300 * FPS, FPS, false ) );				// the other reminders do not wait for that
 }
 
 /// A lost match: she comforts, with the same report as at a victory.

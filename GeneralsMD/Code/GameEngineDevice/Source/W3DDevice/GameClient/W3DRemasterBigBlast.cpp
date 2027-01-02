@@ -47,7 +47,9 @@ namespace
 	enum { BOMBS = 1, NUKES = 2, SMALL = 4 };	///< what is switched on
 	const size_t MOST = 8, MOST_SMALL = 16;	///< more at once stay classic
 	const float SAME_SPOT = 5.0f;		///< a smaller nuke's systems start right where it went off
-	const float SAME_BLAST = 30.0f;		///< two smaller nukes this near in a third of a second are one (a Nuke Cannon dies of a shell)
+	const float SAME_BLAST = 25.0f;		///< x its size: two smaller nukes this near in a third of a second are one; the bombs of a carpet are not
+	const float HIGHEST_SMALL = 40.0f;	///< one that goes off in the air, on a roof or a bridge keeps its classic look
+	const float ANOTHER_GAME = 5.0f;	///< seconds the clock never jumps in one game
 
 	struct Bomb
 	{
@@ -61,7 +63,7 @@ namespace
 	};
 	std::vector<Bomb> s_bombs;
 
-	struct Origin { float x, y, frame, lit; unsigned int id; bool nuke; float speed = 1.0f; bool little = false; };	///< id 0 = a smaller nuke that stays classic; where a cloud was: what its systems leave behind stays hidden; lit: the frame its gas caught fire, < 0 = not yet
+	struct Origin { float x, y, frame, lit; unsigned int id; bool nuke; float speed = 1.0f; bool little = false; bool bare = false; };	///< bare: no room for its cloud in this frame; id 0 = a smaller nuke that stays classic; where a cloud was: what its systems leave behind stays hidden; lit: the frame its gas caught fire, < 0 = not yet
 	std::vector<Origin> s_origins;
 	struct Owned { UnsignedInt start; unsigned int origin; };	///< origin: 0 = none of ours
 	std::unordered_map<UnsignedInt, Owned> s_owned;	///< by system id; only the systems partOf names
@@ -77,10 +79,10 @@ namespace
 	float distance2(float ax, float ay, float bx, float by) { return (ax - bx) * (ax - bx) + (ay - by) * (ay - by); }
 	float seconds(float frames) { return frames / (float)LOGICFRAMES_PER_SECOND; }
 
-	void checkGame()	///< the clock went back: another game
+	void checkGame()	///< the clock went back or jumped ahead: another game
 	{
 		const float now = (float)TheGameLogic->getFrame();
-		if (now + 2.0f < s_now)
+		if (now + 2.0f < s_now || seconds(now - s_now) > ANOTHER_GAME)
 		{
 			s_bombs.clear();
 			s_origins.clear();
@@ -106,7 +108,7 @@ namespace
 	Bomb* start(const Coord3D& pos, bool moab, float nuke = 0.0f, float speed = 1.0f, bool little = false)
 	{
 		const float ground = TheTerrainLogic->getGroundHeight(pos.x, pos.y), reach = little ? 80.0f * nuke : 80.0f;
-		if (count(little) >= (little ? MOST_SMALL : MOST) || pos.z - ground > (nuke > 0.0f ? HIGHEST_NUKE : HIGHEST))
+		if (count(little) >= (little ? MOST_SMALL : MOST) || pos.z - ground > (little ? HIGHEST_SMALL : nuke > 0.0f ? HIGHEST_NUKE : HIGHEST))
 			return nullptr;
 		Bomb b;
 		b.x = pos.x;
@@ -158,12 +160,15 @@ namespace
 	void startSmall(const Coord3D& pos, const GXNuke::Small& is)
 	{
 		for (Bomb& b : s_bombs)
-			if (b.little && seconds(s_now - b.blast) < 0.34f && distance2(b.x, b.y, pos.x, pos.y) < SAME_BLAST * SAME_BLAST)
+			if (b.little && seconds(s_now - b.blast) < 0.34f && distance2(b.x, b.y, pos.x, pos.y) < SAME_BLAST * SAME_BLAST * b.nuke * b.nuke)
 			{
 				if (is.size > b.nuke)
 				{
 					b.nuke = is.size;
 					b.speed = is.speed;
+					for (Origin& o : s_origins)
+						if (o.id == b.id)
+							o.speed = is.speed;
 				}
 				s_origins.push_back({ pos.x, pos.y, s_now, -1.0f, b.id, true, b.speed, true });	// (its systems go too)
 				return;
@@ -256,7 +261,7 @@ namespace
 		if (part == ZHRFuelAir::PART_OPENING)
 		{
 			for (const Bomb& b : s_bombs)
-				if (s_now - b.open < (float)LOGICFRAMES_PER_SECOND && distance2(b.x, b.y, pos.x, pos.y) < 1.0f)
+				if (b.nuke <= 0.0f && s_now - b.open < (float)LOGICFRAMES_PER_SECOND && distance2(b.x, b.y, pos.x, pos.y) < 1.0f)
 					return b.id;
 			return 0;
 		}
@@ -300,6 +305,14 @@ unsigned int W3DRemasterBigBlast_Clouds(GxFogCloud* out, unsigned int room, bool
 	const float night = ZHRFuelAir::nightAmount(sun.red, sun.green, sun.blue, TheGlobalData->m_timeOfDay == TIME_OF_DAY_NIGHT);
 	const auto since = [](float frame) { return frame < 0.0f ? -1.0f : seconds(s_now - frame); };
 	unsigned int n = 0;
+	const auto roomFor = [&n, room](const Bomb& b)	// (the toxin fields can fill the room: then the classic look is all there is)
+	{
+		const bool is = n < room;
+		for (Origin& o : s_origins)
+			if (o.id == b.id)
+				o.bare = !is;
+		return is;
+	};
 	for (size_t i = 0; i < s_bombs.size(); )
 	{
 		Bomb& b = s_bombs[i];
@@ -312,7 +325,7 @@ unsigned int W3DRemasterBigBlast_Clouds(GxFogCloud* out, unsigned int room, bool
 				s_bombs.pop_back();
 				continue;
 			}
-			if (n < room && GXNuke::cloudAt(age, b.x, b.y, b.z, b.slopeX, b.slopeY, b.seed, night, b.nuke, out[n]))
+			if (roomFor(b) && GXNuke::cloudAt(age, b.x, b.y, b.z, b.slopeX, b.slopeY, b.seed, night, b.nuke, out[n]))
 				++n;
 			++i;
 			continue;
@@ -330,13 +343,13 @@ unsigned int W3DRemasterBigBlast_Clouds(GxFogCloud* out, unsigned int room, bool
 			s_bombs.pop_back();
 			continue;
 		}
-		if (n < room && ZHRFuelAir::cloudAt(t, b.x, b.y, b.z, b.slopeX, b.slopeY, b.seed, night, b.moab ? ZHRFuelAir::MOAB_SIZE : 1.0f, out[n]))
+		if (roomFor(b) && ZHRFuelAir::cloudAt(t, b.x, b.y, b.z, b.slopeX, b.slopeY, b.seed, night, b.moab ? ZHRFuelAir::MOAB_SIZE : 1.0f, out[n]))
 			++n;
 		++i;
 	}
 	for (size_t i = 0; i < s_origins.size(); )
 	{
-		if (seconds(s_now - s_origins[i].frame) > (s_origins[i].nuke ? GXNuke::LIFE + 8.0f : ZHRFuelAir::BLAST_LIFE + 4.0f))	// the last smoke of its systems has gone
+		if (seconds(s_now - s_origins[i].frame) > (s_origins[i].little ? GXNuke::LIFE / s_origins[i].speed + 10.0f : s_origins[i].nuke ? GXNuke::LIFE + 8.0f : ZHRFuelAir::BLAST_LIFE + 4.0f))	// the last smoke of its systems has gone
 		{
 			s_origins[i] = s_origins.back();
 			s_origins.pop_back();
@@ -386,6 +399,9 @@ float W3DRemasterBigBlast_Shows(ParticleSystem* sys)
 	}
 	if (own->second.origin == 0 || !s_drawn)
 		return 1.0f;
+	for (const Origin& o : s_origins)
+		if (o.id == own->second.origin && o.bare)
+			return 1.0f;
 	if (part->second == ZHRFuelAir::PART_GAS)
 		for (const Origin& o : s_origins)
 			if (o.id == own->second.origin)

@@ -14,18 +14,39 @@
 namespace GXLiveSwitch
 {
 
-/// In the order of the page: the left column, the right column, then the two columns under both.
+/// In the order of the page, part by part (PARTS below).
 enum Setting
 {
-	NEW_FIRE, BATTLE_SCARS, CRATERS, SHOCK_RINGS, TRACERS, SHAKE, TANK_DEATHS, WRECKS, RAGDOLLS,
-	WIND, SAND, SMOKE_SHADOWS, GROUND_DUST, ROTOR_DUST, WAKES, FOG_EDGE, TOXIN_FOG, SNOW, RAIN,
-	FACTORY_PICTURES, CAPTURE_BAR, AIM_CIRCLES, SUBTITLES,
-	SUBTITLES_EVA, TIP_CARD, TIP_GIRL, TIP_SIZE,
+	NEW_FIRE, BIG_BLASTS, BIG_NUKES, SMALL_NUKES, FIRE_TRUCKS, BATTLE_SCARS, CRATERS, SHOCK_RINGS, TRACERS, SHAKE,
+	TANK_DEATHS, WRECKS, RAGDOLLS, WIND, SAND, SMOKE_SHADOWS, GROUND_DUST, ROTOR_DUST, WAKES,
+	FOG_EDGE, TOXIN_FOG, SNOW, RAIN,
+	AIM_CIRCLES, BUILDER_LINES, AIR_LINES, AIR_MARK, ORDER_LINES,
+	FACTORY_PICTURES, CAPTURE_BAR, NEWS_FEED,
+	SUBTITLES, SUBTITLES_EVA, SUBTITLE_BOX,
+	TIP_CARD, TIP_GIRL, TIP_SIZE,
 	COUNT
 };
-constexpr int RIGHT_COLUMN = WIND;
-constexpr int SCREEN_LEFT = FACTORY_PICTURES;
-constexpr int SCREEN_RIGHT = SUBTITLES_EVA;
+
+/// A run of rows under each other.
+struct Part
+{
+	Setting first;
+	int column;							///< 0 to 2
+	int line;								///< how many lines below the top of the page its first row is
+	const wchar_t *head;		///< the line above that row; nullptr = it stands beside a part that has one
+};
+constexpr int PART_COUNT = 7;
+constexpr int SCREEN_LINE = 11;		///< the head over the three parts at the bottom
+constexpr Part PARTS[PART_COUNT] =
+{
+	{ NEW_FIRE, 0, 0, L"BLASTS" },
+	{ TANK_DEATHS, 1, 0, L"WRECKS AND WIND" },
+	{ FOG_EDGE, 2, 0, L"FOG AND WEATHER" },
+	{ AIM_CIRCLES, 2, 5, L"LINES ON THE GROUND" },
+	{ FACTORY_PICTURES, 0, SCREEN_LINE, L"ON THE SCREEN" },
+	{ SUBTITLES, 1, SCREEN_LINE, nullptr },
+	{ TIP_CARD, 2, SCREEN_LINE, nullptr },
+};
 
 constexpr int MOST_CHOICES = 4;
 
@@ -49,6 +70,10 @@ struct Row
 constexpr Row ROWS[COUNT] =
 {
 	{ "NewFire", L"New fire", L"Flames and fireballs roll and burn out instead of being one flat picture.", 1, NEW_FIRE, 0, {} },
+	{ "BigBlasts", L"Big 3D explosions", L"Fuel air bombs and the MOAB are one rolling cloud of fire, dust and smoke. Works with the Native renderer only.", 0, BIG_BLASTS, 0, {} },
+	{ "BigNukes", L"Big 3D nukes", L"The Nuclear Missile raises a rolling 3D mushroom on a stem. Works with the Native renderer only.", 0, BIG_NUKES, 0, {} },
+	{ "SmallNukes", L"Small 3D nukes", L"Nuke Cannon shells, nuclear trucks, tanks and reactors raise a small 3D mushroom. Works with the Native renderer only. Some speed when many go off at once.", 0, SMALL_NUKES, 0, {} },
+	{ "FireTrucks", L"Fire blasts in 3D", L"The GLA bomb truck, oil derricks and some buildings go up in a rolling 3D fire cloud. Works with the Native renderer only.", 0, FIRE_TRUCKS, 0, {} },
 	{ "BattleScars", L"Battle scars", L"Burn marks stay on the ground for 15 minutes.", 1, BATTLE_SCARS, 0, {} },
 	{ "Craters", L"Craters", L"Big blasts leave a dent in the ground. For the eye only: units drive over it as before.", 1, CRATERS, 0, {} },
 	{ "ShockwaveRings", L"Shockwave rings", L"A ring of dust runs out from big blasts.", 1, SHOCK_RINGS, 0, {} },
@@ -73,12 +98,22 @@ constexpr Row ROWS[COUNT] =
 	{ "Rain", L"Rain", L"Rain on maps without snow. Some maps: picked by the map's name, always the same ones.", 0, RAIN, 3,
 		{ { 0, L"Off" }, { 1, L"Some maps" }, { 2, L"Every map" } } },
 
+	{ "AimCircles", L"Aim circles", L"The circle under the mouse moves and closes in while you aim Guard, a power or an area weapon.", 1, AIM_CIRCLES, 0, {} },
+	{ "BuilderLines", L"Builder lines", L"Dashes in your colour run from each of your builders to the site it is on its way to.", 1, BUILDER_LINES, 0, {} },
+	{ "AirLines", L"Aircraft lines", L"A thin line straight down from an aircraft, with a mark on the ground. Selected: yours that are selected and the one under the mouse.", 1, AIR_LINES, 3,
+		{ { 0, L"Off" }, { 1, L"Selected" }, { 2, L"All" } } },
+	{ "AirLineLook", L"Aircraft mark", L"The shape on the ground under an aircraft. Needs Aircraft lines.", 3, AIR_LINES, 4,
+		{ { 3, L"Arrow" }, { 1, L"Scope" }, { 2, L"Brackets" }, { 0, L"Ring" } } },
+	{ "OrderLines", L"Order lines", L"Dashes along the ground from your selected units to where they go. Green move, orange attack-move, red attack, gold guard.", 1, ORDER_LINES, 0, {} },
+
 	{ "FactoryPictures", L"Pictures over factories", L"Over a factory: what it is making now.", 1, FACTORY_PICTURES, 0, {} },
 	{ "CaptureBar", L"Capture bar", L"A building that is being captured shows the time left.", 1, CAPTURE_BAR, 0, {} },
-	{ "AimCircles", L"Aim circles", L"The circle under the mouse moves and closes in while you aim Guard, a power or an area weapon.", 1, AIM_CIRCLES, 0, {} },
-	{ "Subtitles", L"Mission subtitles", L"What the voices in a mission say, at the bottom of the screen.", 0, SUBTITLES, 0, {} },
+	{ "NewsFeed", L"News feed", L"Every line the game tells you becomes a row with a colour. Off: the plain white lines.", 1, NEWS_FEED, 0, {} },
 
+	{ "Subtitles", L"Mission subtitles", L"What the voices in a mission say, at the bottom of the screen.", 0, SUBTITLES, 0, {} },
 	{ "SubtitlesEva", L"EVA's words too", L"Her everyday calls as well: unit lost, low power. Needs Mission subtitles.", 0, SUBTITLES, 0, {} },
+	{ "SubtitleBox", L"Subtitle box", L"Captions and spoken lines sit on a dark plate with a tag that says who speaks. Off: the bare words.", 1, SUBTITLE_BOX, 0, {} },
+
 	{ "TooltipCard", L"Tooltip cards", L"The tooltip of a unit or a building is a card with bars. Off: lines of text.", 1, TIP_CARD, 0, {} },
 	{ "TooltipGirl", L"Her comment on the card", L"Your faction girl says one line about the unit. Needs Tooltip cards.", 1, TIP_CARD, 0, {} },
 	{ "TooltipCardSize", L"Card size", L"How big the tooltip card is. Needs Tooltip cards.", 2, TIP_CARD, 4,

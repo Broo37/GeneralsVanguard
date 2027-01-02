@@ -61,6 +61,7 @@
 #include "W3DDevice/GameClient/W3DDisplay.h"
 #include "W3DDevice/GameClient/W3DGadget.h"
 #include "W3DDevice/GameClient/GXButtonNames.h"
+#include "GameClient/GXRepeatBuildShow.h"	// GeneralsX: repeat production, the mark on a build button
 
 /// GeneralsX: a command button's name and badges on a picture that is no window (the build tabs, GXBuildTabs.inl).
 void gxDrawCommandName( const CommandButton *button, Bool enabled, Int x, Int y, Int w, Int h )
@@ -86,6 +87,33 @@ void W3DGadgetPushButtonImageDrawThree(GameWindow *window, WinInstanceData *inst
 void W3DGadgetPushButtonImageDrawOne(GameWindow *window, WinInstanceData *instData );
 
 // PRIVATE FUNCTIONS //////////////////////////////////////////////////////////
+
+static DisplayString *getHotKeyDisplayString( const UnicodeString& label, GameFont *font );
+static GameFont *getHotKeyFont( Int buttonHeight, Real scale );
+
+/// GeneralsX: repeat production (Common/GXRepeatBuild.h) - a green frame and the word REPEAT under the top edge, between the
+/// two corner badges: this factory keeps making the unit.
+void gxDrawRepeatMark( Int x, Int y, Int w, Int h )
+{
+	if( TheDisplay == nullptr || w < 16 || h < 16 )
+		return;
+	const Color green = GameMakeColor( 90, 235, 110, 255 );
+	const Int line = h >= 80 ? 3 : 2;
+	TheDisplay->drawFillRect( x, y, w, line, green );
+	TheDisplay->drawFillRect( x, y + h - line, w, line, green );
+	TheDisplay->drawFillRect( x, y + line, line, h - line * 2, green );
+	TheDisplay->drawFillRect( x + w - line, y + line, line, h - line * 2, green );
+	DisplayString *word = getHotKeyDisplayString( UnicodeString( L"REPEAT" ), getHotKeyFont( h, 0.8f ) );
+	if( word == nullptr )
+		return;
+	Int tw = 0, th = 0;
+	word->getSize( &tw, &th );
+	if( tw + 6 > w - line * 2 )
+		return;		// a button too narrow for the word keeps the frame
+	const Int left = x + ( w - tw ) / 2, top = y + line + 1;
+	TheDisplay->drawFillRect( left - 3, top, tw + 6, th, GameMakeColor( 0, 0, 0, 210 ) );
+	word->draw( left, top, green, GameMakeColor( 0, 0, 0, 255 ) );
+}
 
 // drawButtonText =============================================================
 /** Draw button text to the screen */
@@ -582,6 +610,10 @@ void W3DGadgetPushButtonImageDrawOne( GameWindow *window,
 		gxHotKeyPlateRoom( window, size, &gxLeft, &gxRight );
 		gxnames::drawOnButton( window, start, size, gxLeft, gxRight );
 	}
+
+	// GeneralsX: repeat production - over the picture and its name, under the build clock and the border
+	if( pData && image != nullptr && gxRepeatBuildMarks( window ) )
+		gxDrawRepeatMark( start.x, start.y, size.x, size.y );
 
 	if( pData )
 	{

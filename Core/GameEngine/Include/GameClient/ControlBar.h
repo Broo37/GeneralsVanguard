@@ -710,6 +710,7 @@ public:
 	/// GeneralsX: SHIFT_PRODUCTION_QUEUE (Common/GXProRules.h) - a right-click at screen (x, y) over a unit's build button on the
 	/// grid: takes that unit's batch back out of the shown factory's queue. FALSE (nothing done) off the rule or off a build button.
 	Bool gxCancelBuildBatchAt( Int x, Int y );
+	Bool gxRepeatsButton( GameWindow *button );	///< GeneralsX: repeat production - the shown factory keeps making this build button's unit
 
 
 	/// is the drawable the currently selected drawable for the context sensitive UI?

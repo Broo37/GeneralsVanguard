@@ -38,6 +38,7 @@
 #include "Common/ThingFactory.h"
 #include "Common/Player.h"
 #include "Common/GXProRules.h"	// GeneralsX: SHIFT_PLACE_BUILDINGS, a free builder takes its queued sites
+#include "Common/GXShiftBuild.h"	// GeneralsX: gxSiteWaits
 #include "Common/Money.h"
 #include "Common/Radar.h"
 #include "Common/RandomValue.h"
@@ -1117,6 +1118,18 @@ static Object *gxOldestQueuedSite( const Object *dozer )
 Bool gxHasShiftList( const Object *builder )
 {
 	return gxOldestQueuedSite( builder ) != nullptr;
+}
+
+//-------------------------------------------------------------------------------------------------
+// GeneralsX: SHIFT_PLACE_BUILDINGS - does `site` wait for the builder that placed it (DozerAIUpdate.h)?
+Bool gxSiteWaits( const Object *site )
+{
+	if( site == nullptr || site->getBuilderID() != INVALID_ID )
+		return FALSE;
+	const Object *placer = TheGameLogic->findObjectByID( site->getProducerID() );
+	return GXShiftBuild::waits( TheGameLogic->isGxProRule( GXProRules::SHIFT_PLACE_BUILDINGS ) != FALSE,
+		site->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) != FALSE, false, placer != nullptr && !placer->isEffectivelyDead(),
+		placer != nullptr && placer->getControllingPlayer() == site->getControllingPlayer() );
 }
 
 //-------------------------------------------------------------------------------------------------

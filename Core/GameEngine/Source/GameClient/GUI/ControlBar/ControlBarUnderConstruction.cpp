@@ -37,6 +37,7 @@
 
 #include "GameLogic/Object.h"
 #include "GameLogic/Module/UpdateModule.h"
+#include "GameLogic/Module/DozerAIUpdate.h"	// GeneralsX: gxSiteWaits
 
 #include "GameClient/Drawable.h"
 #include "GameClient/GameText.h"
@@ -60,7 +61,8 @@ static Real gxConstructionShown( const Object *obj )
 	{
 		Bool still = FALSE;
 		const Int frames = GXBuildFramesLeft( obj, &still );
-		return (Real)GXBuildClock::key( GXFactoryPicture::secondsLeft( (UnsignedInt)frames, LOGICFRAMES_PER_SECOND ), still );
+		return (Real)GXBuildClock::key( GXFactoryPicture::secondsLeft( (UnsignedInt)frames, LOGICFRAMES_PER_SECOND ), still )
+			+ ( still && gxSiteWaits( obj ) ? 0.5f : 0.0f );
 	}
 #endif
 	return obj->getConstructionPercent();
@@ -84,7 +86,7 @@ void ControlBar::updateConstructionTextDisplay( Object *obj )
 		Bool still = FALSE;
 		char left[6];
 		GXFactoryPicture::timeText( GXFactoryPicture::secondsLeft( (UnsignedInt)GXBuildFramesLeft( obj, &still ), LOGICFRAMES_PER_SECOND ), left );
-		text.format( still ? L"No builder: %hs left" : L"Ready in %hs", left );
+		text.format( !still ? L"Ready in %hs" : gxSiteWaits( obj ) ? L"Waits its turn: %hs" : L"No builder: %hs left", left );
 	}
 	else
 #endif

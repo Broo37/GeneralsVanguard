@@ -86,6 +86,7 @@
 #include "GameLogic/GhostObject.h"
 #if RTS_ZEROHOUR
 #include "GameLogic/GXFogOrder.h"	// GeneralsX: orders into the fog
+#include "GameLogic/GXOrderQueueList.h"	// GeneralsX: orders one after another
 #endif
 #include "GameLogic/Weapon.h"
 #include "GameLogic/Module/SpawnBehavior.h"
@@ -104,11 +105,16 @@
 // GeneralsX: isSystemMessage() tells a kick's surrender from a player's by the
 // ticket the order carries; GX_KICK_BYTES_MAX sizes the buffer it unpacks into.
 #include "Common/GXKickTicket.h"
+#include "Common/GXRallyRemove.h"	// GeneralsX: a rally point can be taken away
+#include "GameClient/GXBattlefieldLooks.h"	// gxLooksSetting
+#include "GameLogic/Module/UpdateModule.h"	// ExitInterface
 #include "GameClient/GXKick.h"
 #include "GameClient/GXPickProbe.h"
 #if RTS_ZEROHOUR
 #include "GameClient/GXPhotoMode.h"	// GeneralsX: photo mode takes its own pictures
+#include "GameClient/GXRallyAllOrder.h"	// GeneralsX: one rally point for all factories
 #endif
+#include "Common/GXRallyInside.h"	// GeneralsX: a rally point on a bunker, tunnel or transport
 #include "GameClient/GXAimCircle.h"
 #include "GameClient/GXAttackAlert.h"
 #include "GameClient/GXRecorder.h"
@@ -1897,6 +1903,24 @@ static Bool gxOrderInFog( Bool teamExists, const ICoord2D *pixel, const Coord3D 
 	* command would be if clicked
 	* NOTE: draw can be null, in which case we give a hint for the location */
 // ------------------------------------------------------------------------------------------------
+#if RTS_ZEROHOUR
+/// GeneralsX: does this rally point order take the building's rally point away (Common/GXRallyRemove.h)?
+static Bool gxRallyRemoveClick( Object *obj, const Coord3D *pos )
+{
+	static Int s_on = -1;		// GXHud.ini RallyRemove, read once: Field Desk writes it while the game is closed
+	if( s_on < 0 )
+	{
+		s_on = gxLooksSetting( "RallyRemove", 1 ) != 0 ? 1 : 0;
+		fprintf( stderr, "[GXRALLY] rally point removal %d\n", s_on );
+	}
+	ExitInterface *exitInterface = obj != nullptr ? obj->getObjectExitInterface() : nullptr;
+	const Coord3D *rally = exitInterface != nullptr ? exitInterface->getRallyPoint() : nullptr;
+	if( rally == nullptr || pos == nullptr )
+		return FALSE;
+	return GXRallyRemove::clickRemoves( s_on == 1, TheNetwork != nullptr, obj->isLocallyControlled(), rally->x - pos->x, rally->y - pos->y );
+}
+#endif
+
 GameMessage::Type CommandTranslator::evaluateContextCommand( Drawable *draw,
 																														 const Coord3D *pos,
 																														 CommandEvaluateType type )
@@ -1942,7 +1966,14 @@ GameMessage::Type CommandTranslator::evaluateContextCommand( Drawable *draw,
 	// Then we should determine if the game currently prefers selection events. If it does, then return
 	// the invalid message.
 	if (obj) {
-		if (obj->isLocallyControlled() && TheInGameUI->isInPreferSelectionMode()) {
+		Bool picks = obj->isLocallyControlled() && TheInGameUI->isInPreferSelectionMode();
+#if RTS_ZEROHOUR
+		// GeneralsX: orders one after another: with orders on the right button nothing is picked there, so Shift + click on the
+		// player's own transport or depot is the next order
+		if (picks && TheGlobalData->m_useAlternateMouse && gxOrderQueueOn())
+			picks = FALSE;
+#endif
+		if (picks) {
 			return msgType;
 		}
 	}
@@ -2708,11 +2739,44 @@ GameMessage::Type CommandTranslator::evaluateContextCommand( Drawable *draw,
 		}
 #endif
 		// ********************************************************************************************
+#if RTS_ZEROHOUR
+		// GeneralsX: RallyInside (Common/GXRallyInside.h): a factory is selected and the order click is on a bunker, a garrison, a
+		// tunnel or a parked transport. Alternate mouse only: with the classic one this click selects the thing.
+		else if( draw && TheGlobalData->m_useAlternateMouse && gxRallyInsideOn() && !draw->isSelected()
+						&& gxIsRallyContainer( obj, ThePlayerList->getLocalPlayer() )
+						&& TheInGameUI->canSelectedObjectsDoAction( InGameUI::ACTIONTYPE_SET_RALLY_POINT, nullptr, InGameUI::SELECTION_ALL, FALSE ) )
+		{
+			msgType = GameMessage::MSG_SET_RALLY_POINT;
+			if( type == DO_COMMAND )
+			{
+				const DrawableList *factories = TheInGameUI->getAllSelectedDrawables();
+				for( DrawableListCIt it = factories->begin(); it != factories->end(); ++it )
+				{
+					if( *it == nullptr || (*it)->getObject() == nullptr )
+						continue;
+					GameMessage *order = TheMessageStream->appendMessage( msgType );
+					order->appendObjectIDArgument( (*it)->getObject()->getID() );
+					order->appendLocationArgument( *obj->getPosition() );
+				}
+			}
+			else if( type == DO_HINT )
+			{
+				msgType = GameMessage::MSG_ENTER_HINT;		// the "get in" cursor
+				hintMessage = TheMessageStream->appendMessage( msgType );
+				hintMessage->appendObjectIDArgument( obj->getID() );
+			}
+		}
+#endif
 		else if ( !draw && TheInGameUI->canSelectedObjectsDoAction( InGameUI::ACTIONTYPE_SET_RALLY_POINT, nullptr, InGameUI::SELECTION_ALL, FALSE ))
 		{
 			msgType = GameMessage::MSG_SET_RALLY_POINT;
 
 			if (type == DO_COMMAND) {
+#if RTS_ZEROHOUR
+				// GeneralsX: with Shift held every factory gets it (Common/GXRallyAll.h)
+				if( gxRallyAllSend( pos ) )
+					return msgType;
+#endif
 				const DrawableList *allSelectedDrawables = TheInGameUI->getAllSelectedDrawables();
 
 				for (DrawableList::const_iterator it = allSelectedDrawables->begin(); it != allSelectedDrawables->end(); ++it) {
@@ -2721,6 +2785,11 @@ GameMessage::Type CommandTranslator::evaluateContextCommand( Drawable *draw,
 						GameMessage *newMsg = TheMessageStream->appendMessage(msgType);
 						newMsg->appendObjectIDArgument(draw->getObject()->getID());
 						newMsg->appendLocationArgument(*pos);
+#if RTS_ZEROHOUR
+						// GeneralsX: a click on the building's own flag takes the rally point away (Common/GXRallyRemove.h)
+						if( gxRallyRemoveClick( draw->getObject(), pos ) )
+							newMsg->appendIntegerArgument( GXRallyRemove::REMOVE );
+#endif
 					}
 				}
 			} else if (type == DO_HINT) {

@@ -670,6 +670,10 @@ public:
 		// most wanted first. The selected jets share them. Refused in a match with other people. Zero Hour only, pinned below.
 		MSG_GX_STRIKE_PLAN = 1964,
 
+		// GeneralsX: UNIT STANCE (GameLogic/GXStance.h) - (Int stance, GXStanceRule::Stance) for the sender's selected units.
+		// Refused in a match with other people. Zero Hour only, pinned below. 1972: room for the orders of branches that wait.
+		MSG_GX_STANCE = 1972,
+
 //*********************************************************************************************************
 		MSG_END_NETWORK_MESSAGES = 1999,						///< MARKER TO DELINEATE MESSAGES THAT GO OVER THE NETWORK
 //*********************************************************************************************************
@@ -773,6 +777,7 @@ static_assert(GameMessage::MSG_GX_VOTEKICK_START      == 1961, "GX vote-kick wir
 static_assert(GameMessage::MSG_GX_VOTEKICK_CAST       == 1962, "GX vote-kick wire value moved");
 static_assert(GameMessage::MSG_GX_PLAY_SOLDIER        == 1963, "GX play-a-soldier wire value moved");
 static_assert(GameMessage::MSG_GX_STRIKE_PLAN         == 1964, "GX strike plan wire value moved");
+static_assert(GameMessage::MSG_GX_STANCE              == 1972, "GX unit stance wire value moved");
 
 
 /**

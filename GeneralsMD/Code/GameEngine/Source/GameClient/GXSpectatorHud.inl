@@ -5456,6 +5456,8 @@ static void girlReset()
 }
 
 /// GXGirl.ini in the user-data folder, read once a match. No file, or one that cannot be read, means the usual.
+static GXGirlPlace::Place s_girlPlace = GXGirlPlace::P_BAR;		///< GXGirl.ini "Place", read with her other settings
+
 static const GXGirl::Settings &girlSettings()
 {
 	if (s_girlRead || TheGlobalData == nullptr)
@@ -5477,7 +5479,52 @@ static const GXGirl::Settings &girlSettings()
 	fclose( file );
 	s_girlText[got] = 0;
 	s_girlSet = GXGirl::settingsIn( s_girlText );
+	s_girlPlace = GXGirlPlace::placeIn( s_girlText );
 	return s_girlSet;
+}
+
+static Bool girlFilm();
+
+/// The free corner of the bar she may stand in (GXGirl.ini "Place"), or fits = false: she stands above the bar.
+/// Right: between the command bar's islands and the unit box. Left: between the minimap and the command bar.
+static GXGirlPlace::Corner girlCorner( Int size, Bool *right )
+{
+	GXGirlPlace::Corner none = GXGirlPlace::cornerFor( 0, 0, 0, 0, 0 );
+	*right = s_girlPlace != GXGirlPlace::P_LEFT;
+	if (s_girlPlace == GXGirlPlace::P_BAR || s_mode != MODE_PLAYER || TheDisplay == nullptr || girlFilm())
+		return none;
+	const Rect cw = screenRect( barChild( BW_COMMAND ) );
+	if (cw.w <= 0 || cw.h <= 0)
+		return none;
+	Int gapLeft, gapRight;
+	if (*right)
+	{
+		// the unit box and the panel under it start the right island
+		const Rect up = screenRect( barChild( BW_UPGRADES ) ), rh = screenRect( barChild( BW_RIGHTHUD ) );
+		if (up.w <= 0 && rh.w <= 0)
+			return none;
+		gapRight = up.w > 0 && rh.w > 0 ? min( up.x, rh.x ) : up.w > 0 ? up.x : rh.x;
+		gapLeft = cw.x + cw.w;
+		static const Int mid[4] = { BW_MONEY, BW_OPTIONS, BW_WORKER, BW_BEACON };
+		for (Int i = 0; i < 4; ++i)
+		{
+			const Rect r = screenRect( barChild( mid[i] ) );
+			if (r.w > 0 && r.x < gapRight)
+				gapLeft = max( gapLeft, min( r.x + r.w, gapRight ) );
+		}
+		// the faction crest hangs over the unit box's corner (drawCornerLogo)
+		gapRight -= S( 36 );
+	}
+	else
+	{
+		// the minimap's plate reaches a little beyond the radar window (drawBarPlates)
+		const Rect ra = screenRect( barChild( BW_RADAR ) );
+		if (ra.w <= 0)
+			return none;
+		gapLeft = ra.x + ra.w + S( 6 );
+		gapRight = cw.x;
+	}
+	return GXGirlPlace::cornerFor( gapLeft, gapRight, TheDisplay->getHeight(), size, S( 8.0f ) );
 }
 
 /// Is somebody playing whom she could talk to? Not an observer, not a replay's viewer without a side.
@@ -6038,14 +6085,19 @@ static void drawGirlCards()
 		const GXGirl::Note n = s_girl.buddy;
 		const Bool green = GXGirl::toneOf( n.moment ) == GXGirl::T_GREEN;
 		const Color c = green ? GameMakeColor( 30, 140, 75, 255 ) : GameMakeColor( 168, 98, 16, 255 );		// both dark enough for the white bubble
-		const Int size = S( 170.0f );
+		Int size = S( 170.0f );
 		// She steps up, clear of the spoken lines and a typed caption (GXGirlPlace.h). Her parts are where they were
 		// drawn the frame before; a card's first frame knows the girl alone and jumps, it does not slide.
 		static GXGirlPlace::Box s_parts[GXGirlPlace::MAX_PARTS];		///< at home: girl, bubble, report card
 		static Int s_partCount = 0;
 		static UnsignedInt s_partsFor = 0xFFFFFFFFu, s_liftMs = 0;
 		static Int s_lift = 0;
-		const Int homeX = sw - S( 190.0f ) - size, homeY = (Int)(sh * 0.76f) - size;
+		Bool cornerRight = TRUE;
+		const GXGirlPlace::Corner corner = girlCorner( S( 170.0f ), &cornerRight );
+		if (corner.fits)
+			size = corner.girl.w;
+		const Int homeX = corner.fits ? corner.girl.x : sw - S( 190.0f ) - size;
+		const Int homeY = corner.fits ? corner.girl.y : (Int)(sh * 0.76f) - size;
 		const Bool sameCard = s_partsFor == n.from && s_partCount > 0;
 		if (!sameCard)
 			s_partCount = 1;
@@ -6072,10 +6124,27 @@ static void drawGirlCards()
 			DisplayString *line = txt( "girl.bline", 0, 13, FALSE, (long long)n.from * 64 + n.moment, [n]() { return girlWide( n.line ); } );
 			const Int bpad = S( 10.0f );
 			Rect bubble;
-			bubble.w = max( tw( head ), tw( line ) ) + 2 * bpad;
-			bubble.h = th( 16 ) + th( 13 ) + S( 3.0f ) + 2 * bpad;
-			bubble.x = girl.x - S( 4.0f ) - bubble.w;
-			bubble.y = girl.y + S( 14.0f );
+			Int lineW = tw( line ), lineH = th( 13 );
+			if (line != nullptr)
+			{
+				// in a corner her words wrap to the corner's width and the bubble sits over her head
+				const Int wrap = corner.fits ? max( S( 120.0f ), corner.right - corner.left - 2 * bpad ) : 0;
+				line->setWordWrap( corner.fits && lineW > wrap ? wrap : 0 );
+				line->getSize( &lineW, &lineH );
+				lineH = max( lineH, th( 13 ) );
+			}
+			bubble.w = max( tw( head ), lineW ) + 2 * bpad;
+			bubble.h = th( 16 ) + lineH + S( 3.0f ) + 2 * bpad;
+			if (corner.fits)
+			{
+				bubble.x = GXGirlPlace::overHer( corner, bubble.w, cornerRight );
+				bubble.y = girl.y - S( 4.0f ) - bubble.h;
+			}
+			else
+			{
+				bubble.x = girl.x - S( 4.0f ) - bubble.w;
+				bubble.y = girl.y + S( 14.0f );
+			}
 			fill( bubble, GameMakeColor( 244, 246, 250, 242 ) );
 			box( bubble, c );
 			Rect inner = bubble;
@@ -6118,6 +6187,12 @@ static void drawGirlCards()
 				card.h = 5 * rowH + 2 * bpad;
 				card.x = bubble.x + bubble.w - card.w;
 				card.y = bubble.y + bubble.h + S( 4.0f );
+				if (corner.fits)
+				{
+					// her report stands on the bubble
+					card.x = GXGirlPlace::overHer( corner, card.w, cornerRight );
+					card.y = bubble.y - S( 4.0f ) - card.h;
+				}
 				fill( card, GameMakeColor( 12, 16, 24, 232 ) );
 				box( card, c );
 				s_parts[2].x = card.x;

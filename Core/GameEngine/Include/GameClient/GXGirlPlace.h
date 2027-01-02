@@ -5,8 +5,35 @@
 
 #pragma once
 
+#include "GameClient/GXStrikeWarn.h"		// valueOf and sameWord: GXGirl.ini is read the same way
+
 namespace GXGirlPlace
 {
+
+/// Where she stands. GXGirl.ini "Place = Bar" (as before: above the command bar, left of the side bar), "Right" (the
+/// free corner between the command bar and the unit box) or "Left" (between the minimap and the command bar).
+/// Without the line: Bar. A bar that leaves no corner free puts her back above the bar.
+enum Place { P_BAR, P_RIGHT, P_LEFT };
+
+inline Place placeIn( const char *text )
+{
+	for (const char *line = text; line != nullptr && *line != 0; )
+	{
+		if (const char *value = GXStrikeWarn::valueOf( line, "place" ))
+		{
+			if (GXStrikeWarn::sameWord( value, "right" ) || *value == '1')
+				return P_RIGHT;
+			if (GXStrikeWarn::sameWord( value, "left" ) || *value == '2')
+				return P_LEFT;
+			return P_BAR;		// the first line of the key counts
+		}
+		while (*line != 0 && *line != '\n')
+			++line;
+		if (*line == '\n')
+			++line;
+	}
+	return P_BAR;
+}
 
 struct Box
 {
@@ -85,6 +112,47 @@ inline int stepFor( unsigned elapsedMs, int screenH )
 inline bool stillThere( unsigned nowMs, unsigned drawnMs )
 {
 	return nowMs - drawnMs < (unsigned)HOLD_MS;
+}
+
+/// Her spot in a free corner of the bar: the pixels from `gapLeft` to `gapRight` are free down to the screen's
+/// lower edge. `size` is how large she is above the bar; here she may be a little smaller, never under two thirds.
+struct Corner
+{
+	bool fits;
+	Box girl;
+	int left, right;		///< her bubble and report stay between these
+};
+
+inline Corner cornerFor( int gapLeft, int gapRight, int screenH, int size, int pad )
+{
+	Corner c;
+	c.fits = false;
+	c.girl.x = c.girl.y = c.girl.w = c.girl.h = 0;
+	c.left = gapLeft + pad;
+	c.right = gapRight - pad;
+	const int room = c.right - c.left;
+	if (size <= 0 || room * 3 < size * 2)
+		return c;
+	const int s = room < size ? room : size;
+	c.fits = true;
+	c.girl.w = c.girl.h = s;
+	c.girl.x = c.left + (room - s) / 2;
+	c.girl.y = screenH - pad - s;
+	return c;
+}
+
+/// Where a box `w` wide goes that is centred over her but stays inside the corner; wider than the corner, it keeps
+/// the corner's outer edge (`outerRight`: the corner is the right one) and hangs over the map on the other side.
+inline int overHer( const Corner &c, int w, bool outerRight )
+{
+	int x = c.girl.x + c.girl.w / 2 - w / 2;
+	if (c.right - c.left < w)
+		return outerRight ? c.right - w : c.left;
+	if (x < c.left)
+		x = c.left;
+	if (x + w > c.right)
+		x = c.right - w;
+	return x;
 }
 
 }	// namespace GXGirlPlace

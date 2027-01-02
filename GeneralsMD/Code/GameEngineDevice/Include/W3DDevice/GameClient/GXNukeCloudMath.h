@@ -47,14 +47,14 @@ namespace GXNuke
 	inline Small smallOf(const char* fx)
 	{
 		static const struct { const char* fx; Small is; } LIST[] = {
-			{ "Nuke_WeaponFX_NapalmMissileDetonation", { 0.30f, 2.4f } },	// a nuclear tank dies
-			{ "FX_NukeCarpetBombExplosion", { 0.30f, 2.4f } },				// ... and the Rad Cannon's shell
-			{ "WeaponFX_NukeCannon", { 0.42f, 2.0f } },						// (the plain and the nuclear general's; his Helix, MiG and charges too)
-			{ "Nuke_WeaponFX_NukeCannon", { 0.42f, 2.0f } },
-			{ "FX_ChinaPowerPlantDeath", { 0.42f, 2.0f } },
-			{ "FX_ChinaVehicleNukeCannonDeathExplosion", { 0.42f, 2.0f } },
-			{ "FX_SiegeCannonShockwaveNukeDetonation", { 0.42f, 2.0f } },
-			{ "FX_Demo_BombTruckNukeDetonation", { 0.55f, 1.7f } },
+			{ "Nuke_WeaponFX_NapalmMissileDetonation", { 0.32f, 2.4f } },	// a nuclear tank dies
+			{ "FX_NukeCarpetBombExplosion", { 0.32f, 2.4f } },				// ... and the Rad Cannon's shell
+			{ "WeaponFX_NukeCannon", { 0.46f, 2.0f } },						// (the plain one, and the nuclear general's MiG)
+			{ "Nuke_WeaponFX_NukeCannon", { 0.56f, 1.8f } },					// (his cannon, Helix and charges: Chaos makes them bigger)
+			{ "FX_ChinaPowerPlantDeath", { 0.46f, 2.0f } },
+			{ "FX_ChinaVehicleNukeCannonDeathExplosion", { 0.46f, 2.0f } },
+			{ "FX_SiegeCannonShockwaveNukeDetonation", { 0.46f, 2.0f } },
+			{ "FX_Demo_BombTruckNukeDetonation", { 0.66f, 1.6f } },
 			{ "FX_NukeGLA", { 0.80f, 1.2f } },								// a missile silo dies
 			{ "FX_Nuke", { 0.80f, 1.2f } },
 			{ "FX_NukeBunkerNuke", { 0.80f, 1.2f } },
@@ -92,8 +92,12 @@ namespace GXNuke
 	/// The same for the smaller ones. shared: other explosions use that system too, so it is theirs only when it starts right with them
 	struct SmallPart { Part part; bool shared; };
 	const float SMALL_WAIT = 5.2f, SHARED_WAIT = 0.7f;	///< seconds: Chaos starts the last of a list's systems this much later
+	/// What is left of the radiation's glow on the ground: it burned right over the stem. A little from the start: the place is deadly
+	inline float smallHazeLeft(float b) { return 0.22f + 0.78f * smooth(9.0f, 14.0f, b); }
 	inline SmallPart smallPartOf(const char* system)
 	{
+		if (strcmp(system, "RadiationFieldMedium") == 0 || strcmp(system, "RadiationFieldSmall") == 0)
+			return { PART_HAZE, false };
 		static const char* const FLASHES[] = { "NeutronFlare", "SSNRFlare", "ImpactFlare", "ImpactFlare2" };
 		static const char* const CLOUDS[] = { "NeutronDustRingDust", "Blastwave", "seismicDust", "UpgradeCarpetBombWave", "UpgradeCarpetBombExplosionPuff" };
 		for (const char* p : FLASHES)

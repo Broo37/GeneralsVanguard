@@ -6259,6 +6259,8 @@ static Bool drawGirlPanel( UnsignedInt frame )
 		face = mood == GXGirlPanel::MOOD_HAPPY ? GXGirl::F_HAPPY : mood == GXGirlPanel::MOOD_ALERT ? GXGirl::F_WORRIED
 				: mood == GXGirlPanel::MOOD_PANIC ? GXGirl::F_PANIC : GXGirl::F_CALM;
 	}
+	if (gxProbeGirlFace >= 0 && gxProbeGirlFace < GXGirl::F_COUNT)		// PROBE
+		face = (GXGirl::Face)gxProbeGirlFace;
 	if (girlPicture( face ) == nullptr)
 		face = GXGirl::F_CALM;
 	if (on)

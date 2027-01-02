@@ -3234,6 +3234,7 @@ static Bool s_gxHudReadoutsCustom = FALSE;	// a readout sits at a mod's own posi
 #include "GameClient/GXGirlPlace.h"
 #include "GameClient/GXGirlPanel.h"		// her own panel, drawn in GXSpectatorHud.inl
 #include "GameClient/GXGirlAnim.h"		// she moves: two pictures a face
+Int gxProbeGirlFace = -1;		// PROBE: the step player shows one face in her panel
 static GXGirlPlace::Box s_gxWords[2] = { { 0, 0, 0, 0 }, { 0, 0, 0, 0 } };
 static UnsignedInt s_gxWordsMs[2] = { 0, 0 };
 static Bool s_gxWordsSeen[2] = { FALSE, FALSE };

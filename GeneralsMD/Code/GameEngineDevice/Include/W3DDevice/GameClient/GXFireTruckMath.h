@@ -48,14 +48,15 @@ namespace GXTruck
 	inline ZHRFuelAir::Times timesOf(float since, float speed) { return { since * speed, -1.0f, since * speed }; }
 	inline float lifeOf(float speed) { return ZHRFuelAir::BLAST_LIFE / speed; }
 
-	/// The systems the cloud stands for: the fire balls and their trails, the flat rings and the puff. The flare, the dust and the
+	/// The systems the cloud stands for: the yellow fire ball, the fire arms and their trails, the flat rings and the puff. The flare, the dust and the
 	/// flying dirt stay. shared: other explosions use that system too, so it is the truck's only when it starts right with it
 	enum Part { PART_NONE = 0, PART_FIRE };
 	struct TruckPart { Part part; bool shared; };
 	const float OWN_WAIT = 0.5f, SHARED_WAIT = 0.25f;	///< seconds: Chaos starts the trails 0.1 s after the bang
 	inline TruckPart partOf(const char* system)
 	{
-		static const char* const SHARED[] = { "UpgradeCarpetBombWave", "UpgradeCarpetBombExplosionPuff" };
+		static const char* const SHARED[] = { "BombTruckExplosion", "UpgradeCarpetBombWave",	// (the toxin trucks have the fire ball too)
+			 "UpgradeCarpetBombExplosionPuff" };
 		for (const char* p : SHARED)
 			if (strcmp(system, p) == 0)
 				return { PART_FIRE, true };

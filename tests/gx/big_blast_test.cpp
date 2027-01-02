@@ -206,11 +206,11 @@ int main()
 			CHECK( GXTruck::partOf( own ).part == GXTruck::PART_FIRE && !GXTruck::partOf( own ).shared );
 			CHECK( ZHRFuelAir::partOf( own ) == ZHRFuelAir::PART_NONE && GXNuke::partOf( own ) == GXNuke::PART_NONE && GXNuke::smallPartOf( own ).part == GXNuke::PART_NONE );
 		}
-		for( const char *shared : { "UpgradeCarpetBombWave", "UpgradeCarpetBombExplosionPuff" } )
+		for( const char *shared : { "BombTruckExplosion", "UpgradeCarpetBombWave", "UpgradeCarpetBombExplosionPuff" } )
 			CHECK( GXTruck::partOf( shared ).part == GXTruck::PART_FIRE && GXTruck::partOf( shared ).shared );
 		// the flare, the dust and the flying dirt stay, and so does every toxin truck's own
 		for( const char *stays : { "BombTruckDefaultLenzFlare", "Demo_BombTruckDefaultLenzFlare", "BombTruckHELenzFlare", "BombTruckSeismicDebris", "SeismicShockwave",
-			"seismicDust", "RodFromGodDebrisTwo", "RodFromGodDebrisThree", "B52MissileExplosionDirt", "BombTruckExplosion", "Demo_", "DaisyExplosion", "" } )
+			"seismicDust", "RodFromGodDebrisTwo", "RodFromGodDebrisThree", "B52MissileExplosionDirt", "BombTruckExplosionX", "Demo_", "DaisyExplosion", "" } )
 			CHECK( GXTruck::partOf( stays ).part == GXTruck::PART_NONE );
 		CHECK( GXTruck::OWN_WAIT > 0.1f && GXTruck::SHARED_WAIT > 0.0f && GXTruck::SHARED_WAIT <= GXTruck::OWN_WAIT );
 

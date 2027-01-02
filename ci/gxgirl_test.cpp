@@ -365,8 +365,173 @@ static void her_tips()
 	CHECK( std::strcmp( clock, "0:00" ) == 0 );
 }
 
+/// Her reminders: promotion points nobody spent, a power standing ready, a factory with nothing to build. Each is
+/// told once for what it is about, never in a match's first minutes, and never two of them close together.
+static void her_reminders()
+{
+	CHECK( is( M_SPARE_POINTS, D_NOTE, F_EXPLAIN, T_AMBER ) );
+	CHECK( is( M_POWER_UNUSED, D_NOTE, F_EXPLAIN, T_AMBER ) );
+	CHECK( is( M_IDLE_FACTORY, D_NOTE, F_EXPLAIN, T_AMBER ) );
+	CHECK( isReminder( M_SPARE_POINTS ) && isReminder( M_POWER_UNUSED ) && isReminder( M_IDLE_FACTORY ) );
+	CHECK( !isReminder( M_IDLE_BUILDER ) && !isReminder( M_MONEY_PILING ) && !isReminder( M_DEFEAT ) && !isTip( M_SPARE_POINTS ) );
+	CHECK( std::strcmp( headlineMany( M_IDLE_FACTORY ), "FACTORIES IDLE" ) == 0 );
+	CHECK( std::strcmp( headlineMany( M_SPARE_POINTS ), "PROMOTION POINTS TO SPEND" ) == 0 );
+	CHECK( headlineMany( M_POWER_UNUSED ) == nullptr );
+
+	// the file: on with the usual times unless it says otherwise; 0 switches one of them off
+	Settings s = settingsIn( "" );
+	CHECK( s.reminders && s.pointsSeconds == 45 && s.powerSeconds == 90 && s.factorySeconds == 90 && s.factoryMoney == 2000 );
+	s = settingsIn( "Reminders = Off\n" );
+	CHECK( !s.reminders && s.tips && s.on );
+	s = settingsIn( "Tips = Off\n" );
+	CHECK( s.reminders && !s.tips );
+	s = settingsIn( "RemindPointsSeconds = 5\r\nRemindPowerSeconds = 0\r\nRemindFactorySeconds = 7\r\nRemindFactoryMoney = 300\r\n" );
+	CHECK( s.pointsSeconds == 5 && s.powerSeconds == 0 && s.factorySeconds == 7 && s.factoryMoney == 300 );
+
+	// "Reminders = Off" swallows a reminder and nothing else; "Tips = Off" leaves them alone
+	State st;
+	reset( st );
+	Settings off = defaults();
+	off.reminders = false;
+	CHECK( tell( st, off, M_SPARE_POINTS, 200 * FPS, FPS, false ) == -1 );
+	CHECK( tell( st, off, M_POWER_UNUSED, 200 * FPS, FPS, false ) == -1 );
+	CHECK( tell( st, off, M_IDLE_FACTORY, 200 * FPS, FPS, false ) == -1 );
+	CHECK( tell( st, off, M_IDLE_BUILDER, 200 * FPS, FPS, false ) == D_NOTE );
+	Settings noTips = defaults();
+	noTips.tips = false;
+	CHECK( tell( st, noTips, M_IDLE_FACTORY, 200 * FPS, FPS, false ) == D_NOTE );
+
+	// points: once they stood for the time; again only when their number grew
+	PointWatch p;
+	reset( p );
+	CHECK( !pointsTick( p, 1, 100 * FPS, FPS, 45 ) );
+	CHECK( !pointsTick( p, 1, 144 * FPS, FPS, 45 ) );
+	CHECK( pointsTick( p, 1, 145 * FPS, FPS, 45 ) );
+	pointsSaid( p );
+	CHECK( !pointsTick( p, 1, 900 * FPS, FPS, 45 ) );			// told for this point: kept on purpose, she is quiet
+	CHECK( !pointsTick( p, 3, 910 * FPS, FPS, 45 ) );			// a new rank: the time begins anew
+	CHECK( !pointsTick( p, 3, 954 * FPS, FPS, 45 ) );
+	CHECK( pointsTick( p, 3, 955 * FPS, FPS, 45 ) );
+	CHECK( pointsTick( p, 3, 960 * FPS, FPS, 45 ) );				// due until it was really said
+	pointsSaid( p );
+	CHECK( !pointsTick( p, 2, 1200 * FPS, FPS, 45 ) );			// one was spent: the rest is old news
+	CHECK( !pointsTick( p, 2, 1300 * FPS, FPS, 45 ) );
+	CHECK( !pointsTick( p, 0, 1310 * FPS, FPS, 45 ) );			// all spent, or nothing left to buy
+	CHECK( !pointsTick( p, 1, 1320 * FPS, FPS, 45 ) );
+	CHECK( pointsTick( p, 1, 1365 * FPS, FPS, 45 ) );
+	reset( p );
+	CHECK( !pointsTick( p, 3, 100 * FPS, FPS, 0 ) && !pointsTick( p, 3, 9000 * FPS, FPS, 0 ) );		// 0: off
+
+	// powers and factories: a list of what stands now, since when, and whether it was told
+	StandList l;
+	reset( l );
+	standBegin( l );
+	standSee( l, 7, 100 * FPS );
+	standSee( l, 9, 100 * FPS );
+	standEnd( l );
+	CHECK( l.count == 2 );
+	unsigned who = 0;
+	CHECK( standDue( l, 189 * FPS, FPS, 90, &who ) == 0 );
+	standBegin( l );
+	standSee( l, 9, 150 * FPS );			// 7 was used: it is off the list; 9 keeps its time
+	standSee( l, 11, 150 * FPS );
+	standEnd( l );
+	CHECK( l.count == 2 );
+	CHECK( standDue( l, 190 * FPS, FPS, 90, &who ) == 1 && who == 9 );
+	standSaid( l, 9 );
+	CHECK( standDue( l, 230 * FPS, FPS, 90, &who ) == 0 );
+	CHECK( standDue( l, 240 * FPS, FPS, 90, &who ) == 1 && who == 11 );
+	standBegin( l );
+	standSee( l, 9, 300 * FPS );
+	standSee( l, 11, 300 * FPS );
+	standEnd( l );
+	CHECK( standDue( l, 900 * FPS, FPS, 90, &who ) == 1 && who == 11 );	// 9 was told and still stands: quiet
+	standBegin( l );
+	standSee( l, 11, 901 * FPS );
+	standEnd( l );
+	standBegin( l );
+	standSee( l, 9, 950 * FPS );				// 9 was used and is ready again: news again, the other is gone
+	standEnd( l );
+	CHECK( l.count == 1 && standDue( l, 1039 * FPS, FPS, 90, &who ) == 0 );
+	CHECK( standDue( l, 1040 * FPS, FPS, 90, &who ) == 1 && who == 9 );
+	CHECK( standDue( l, 1040 * FPS, FPS, 0, &who ) == 0 );		// 0: off
+	// several at once: how many, and the one standing longest
+	reset( l );
+	standBegin( l );
+	standSee( l, 3, 50 * FPS );
+	standEnd( l );
+	standBegin( l );
+	standSee( l, 5, 60 * FPS );
+	standSee( l, 3, 60 * FPS );
+	standEnd( l );
+	CHECK( standDue( l, 200 * FPS, FPS, 90, &who ) == 2 && who == 3 );
+	standSaid( l, 3 );
+	standSaid( l, 5 );
+	CHECK( standDue( l, 300 * FPS, FPS, 90, &who ) == 0 );
+	// more than fit: the rest is left out
+	reset( l );
+	standBegin( l );
+	for( unsigned id = 1; id < 1 + 2 * MAX_STAND; ++id )
+		standSee( l, id, 10 * FPS );
+	standEnd( l );
+	CHECK( l.count == MAX_STAND );
+
+	// when a reminder may be told at all
+	reset( st );
+	RemindGate g;
+	reset( g );
+	CHECK( !mayRemind( g, st, 119 * FPS, FPS, false ) );			// a match's first two minutes
+	CHECK( mayRemind( g, st, 120 * FPS, FPS, false ) );
+	CHECK( !mayRemind( g, st, 120 * FPS, FPS, true ) );				// a strike is on its way: not now
+	reminded( g, 120 * FPS );
+	CHECK( !mayRemind( g, st, 164 * FPS, FPS, false ) );
+	CHECK( mayRemind( g, st, 165 * FPS, FPS, false ) );				// 45 s between two of them
+	CHECK( tell( st, defaults(), M_MONEY_PILING, 170 * FPS, FPS, false ) == D_NOTE );
+	CHECK( !mayRemind( g, st, 180 * FPS, FPS, false ) );				// a tip was told a moment ago
+	CHECK( mayRemind( g, st, 190 * FPS, FPS, false ) );
+	// under attack: housekeeping waits for a calm moment, a power does not
+	CHECK( !fighting( st, 200 * FPS, FPS ) );
+	CHECK( tell( st, defaults(), M_UNDER_ATTACK, 200 * FPS, FPS, false ) == D_NOTE );
+	CHECK( fighting( st, 200 * FPS, FPS ) && fighting( st, 224 * FPS, FPS ) && !fighting( st, 225 * FPS, FPS ) );
+}
+
+/// A lost match: she comforts, with the same report as at a victory.
+static void after_a_defeat()
+{
+	CHECK( is( M_DEFEAT, D_BUDDY, F_CALM, T_AMBER ) );
+	CHECK( std::strcmp( momentName( M_DEFEAT ), "Defeat" ) == 0 );
+	Settings s = settingsIn( "" );
+	CHECK( s.comfort );
+	s = settingsIn( "Comfort = Off\n" );
+	CHECK( !s.comfort && s.on && s.goodNews );
+
+	State st;
+	reset( st );
+	Settings off = defaults();
+	off.comfort = false;
+	CHECK( tell( st, off, M_DEFEAT, 300 * FPS, FPS, false ) == -1 );
+	CHECK( !st.buddyOn );
+	// the whole girl, also right after another special moment, without the good news, and she stays to be read
+	Settings warningsOnly = defaults();
+	warningsOnly.goodNews = false;
+	CHECK( tell( st, defaults(), M_RANK_UP, 300 * FPS, FPS, false ) == D_BUDDY );
+	CHECK( tell( st, warningsOnly, M_DEFEAT, 310 * FPS, FPS, false ) == D_BUDDY );
+	CHECK( st.buddy.moment == M_DEFEAT && st.buddy.until == ( 310 + VICTORY_SECONDS ) * FPS );
+	CHECK( hasReport( M_DEFEAT ) && hasReport( M_VICTORY ) && !hasReport( M_RANK_UP ) );
+
+	// what the file holds for her goes through as for every moment
+	char line[LINE_CHARS];
+	int index = -1;
+	lineFor( "Line.Defeat.gla = We will be back.\n", M_DEFEAT, G_GLA, 0, -1, line, &index );
+	CHECK( std::strcmp( line, "We will be back." ) == 0 );
+	lineFor( "Line.PowerUnused.usa = Use it.\n", M_POWER_UNUSED, G_USA, 0, -1, line, &index );
+	CHECK( std::strcmp( line, "Use it." ) == 0 );
+}
+
 int main()
 {
+	her_reminders();
+	after_a_defeat();
 	her_tips();
 	every_moment_has_its_card();
 	whose_girl();

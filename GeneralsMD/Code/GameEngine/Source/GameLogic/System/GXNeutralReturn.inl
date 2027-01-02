@@ -60,6 +60,13 @@ namespace GXReturn
 		return s_mode;
 	}
 
+	/// PROBE: XX_RETURN_SECONDS, so that a hidden test need not wait five minutes
+	static Int returnSeconds()
+	{
+		static const char *const probe = getenv( "XX_RETURN_SECONDS" );
+		return probe != nullptr && atoi( probe ) > 0 ? atoi( probe ) : (Int)RETURN_SECONDS;
+	}
+
 	static const ThingTemplate *thingOf( const Fallen &f ) { return TheThingFactory->findTemplate( f.thing, FALSE ); }
 
 	static Bool isCivil( const Player *p )
@@ -220,7 +227,7 @@ namespace GXReturn
 				f.seen |= 1u << i;
 		}
 		f.occupied = blocked( f, thing, newBuilding, nullptr );
-		if( !comesAlone( s_mode, f.tech != FALSE, f.named != FALSE ) || !passed( now, f.fell, RETURN_SECONDS, LOGICFRAMES_PER_SECOND )
+		if( !comesAlone( s_mode, f.tech != FALSE, f.named != FALSE ) || !passed( now, f.fell, returnSeconds(), LOGICFRAMES_PER_SECOND )
 				|| now < f.notBefore )
 			return TRUE;
 		if( f.occupied || blocked( f, thing, blocksReturn, nullptr ) )

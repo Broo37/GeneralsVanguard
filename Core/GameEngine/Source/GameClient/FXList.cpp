@@ -823,6 +823,7 @@ static const FieldParse TheFXListFieldParse[] =
 //-------------------------------------------------------------------------------------------------
 FXList::BlastHook FXList::s_remasterBlastHook = nullptr;
 FXList::BlastHook FXList::s_remasterShockwaveHook = nullptr;
+FXList::BlastHook FXList::s_gxBigBlastHook = nullptr;
 
 FXList::FXList()
 {
@@ -866,6 +867,8 @@ void FXList::doFXPos(const Coord3D *primary, const Matrix3D* primaryMtx, const R
 		s_remasterBlastHook(m_looks.nameKey, m_looks.scorchRadius, m_looks.shake, primary);
 	if (s_remasterShockwaveHook != nullptr && primary != nullptr)
 		s_remasterShockwaveHook(m_looks.nameKey, m_looks.scorchRadius, m_looks.shake, primary);
+	if (s_gxBigBlastHook != nullptr && primary != nullptr)
+		s_gxBigBlastHook(m_looks.nameKey, m_looks.scorchRadius, m_looks.shake, primary);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -895,6 +898,8 @@ void FXList::doFXObj(const Object* primary, const Object* secondary) const
 		remasterScarAutoMark(this, primary->getPosition());
 		if (s_remasterShockwaveHook != nullptr)
 			s_remasterShockwaveHook(m_looks.nameKey, m_looks.scorchRadius, m_looks.shake, primary->getPosition());
+		if (s_gxBigBlastHook != nullptr)
+			s_gxBigBlastHook(m_looks.nameKey, m_looks.scorchRadius, m_looks.shake, primary->getPosition());
 	}
 }
 

@@ -14,7 +14,7 @@ if [ "$CHECK" = 1 ]; then
 	OUT="$(mktemp -d)"
 	trap 'rm -rf "$OUT"' EXIT
 fi
-for s in gx_present.vert gx_present.frag gx_present_blit.frag gx_present_ms.frag gx_present_ms_blit.frag gx_motion_resolve.frag gx_motion_debug.frag gx_fsr1_easu.frag gx_fsr1_rcas.frag gx_fg_uialpha.frag gx_fdepth_probe.frag gx_fog.vert gx_fog_depth.frag gx_fog_march.frag gx_fog_up.frag; do
+for s in gx_present.vert gx_present.frag gx_present_blit.frag gx_present_ms.frag gx_present_ms_blit.frag gx_motion_resolve.frag gx_motion_debug.frag gx_fsr1_easu.frag gx_fsr1_rcas.frag gx_fg_uialpha.frag gx_fdepth_probe.frag gx_fog.vert gx_fog_depth.frag gx_fog_march.frag gx_fog_up.frag gx_fog_blast.frag gx_fog_nuke.frag; do
 	v="spv_$(echo "$s" | tr '.' '_')"
 	glslangValidator -V --target-env vulkan1.3 --vn "$v" -o "$OUT/$s.h" "$s" > "$OUT/$s.log" || { cat "$OUT/$s.log"; exit 2; }
 	glslangValidator -V --target-env vulkan1.3 -o "$OUT/$s.spv" "$s" > /dev/null

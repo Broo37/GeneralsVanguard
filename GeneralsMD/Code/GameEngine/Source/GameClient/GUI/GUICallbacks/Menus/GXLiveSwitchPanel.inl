@@ -137,8 +137,7 @@ static void open()
 		return;
 
 	// 800 x 600, as the screens of the game are drawn up: exactly over the Options screen, as the First Person page
-	enum { LEFT = 135, UP = 19, W = 515, H = 566, EDGE = 20, SPLIT = 268, HOW = 50, HEADS = 76, TOP = 104, ROW = 25, SCREEN = 364,
-		SCREEN_TOP = 392, CHOICE = 84 };
+	enum { LEFT = 135, UP = 19, W = 515, H = 566, EDGE = 18, WIDE = 153, STEP = 164, HOW = 50, TOP = 104, ROW = 26, CHOICE = 62, BOX = 20 };
 	Int px = 0, py = 0, pw = 0, ph = 0;
 	CodeGuiMapAuthoredRect( LEFT, UP, LEFT + W, UP + H, &px, &py, &pw, &ph );
 	const auto sx = [pw]( Int v ) { return v * pw / W; };
@@ -160,10 +159,7 @@ static void open()
 
 	words( button, idOf( "Title", 0 ), sx( EDGE ), sy( 8 ), sx( W - 2 * EDGE ), sy( 34 ), L"BATTLE LOOKS" );
 	words( box, idOf( "How", 0 ), sx( EDGE ), sy( HOW ), sx( W - 2 * EDGE ), sy( 22 ), L"These count as soon as you press Accept. Big fight too slow? Switch some off." );
-	words( box, idOf( "Head", 0 ), sx( EDGE ), sy( HEADS ), sx( SPLIT - EDGE - 10 ), sy( 22 ), L"BLASTS AND WRECKS" );
-	words( box, idOf( "Head", 1 ), sx( SPLIT ), sy( HEADS ), sx( W - EDGE - SPLIT ), sy( 22 ), L"WIND, FOG AND WEATHER" );
-	words( box, idOf( "Head", 2 ), sx( EDGE ), sy( SCREEN ), sx( W - 2 * EDGE ), sy( 22 ), L"ON THE SCREEN" );
-	for (const Int y : { 46, (Int)HEADS - 2, (Int)HEADS + 24, (Int)SCREEN - 4, (Int)SCREEN + 24 })
+	for (const Int y : { 46, (Int)TOP - 30, (Int)TOP - 4, (Int)TOP + (SCREEN_LINE - 1) * ROW, (Int)TOP + SCREEN_LINE * ROW - 4 })
 		if (GameWindow *line = CodeGuiPanel( s_panel, 0, sy( y ), pw, 1, nullptr, idOf( "Line", y ) ))
 		{
 			line->winSetEnabledColor( 0, edge );
@@ -173,24 +169,29 @@ static void open()
 	Int boxW = 0, boxH = 0;
 	box->winGetSize( &boxW, &boxH );
 	const Int rowH = boxH < sy( ROW ) ? boxH : sy( ROW );
-	Int line = 0;
-	for (Int i = 0; i < COUNT; ++i)
+	for (Int p = 0; p < PART_COUNT; ++p)
 	{
-		if (i == RIGHT_COLUMN || i == SCREEN_LEFT || i == SCREEN_RIGHT)
-			line = 0;
-		const Bool right = (i >= RIGHT_COLUMN && i < SCREEN_LEFT) || i >= SCREEN_RIGHT;
-		const Int left = right ? (Int)SPLIT : (Int)EDGE, width = right ? W - EDGE - SPLIT : SPLIT - EDGE - 14;
-		const Int y = sy( (i >= SCREEN_LEFT ? (Int)SCREEN_TOP : (Int)TOP) + line * ROW );
-		if (isBox( i ))
-			s_rows[i] = CodeGuiCheckboxLikeUnder( box, s_panel, idOf( "Box", i ), sx( left ), y, sx( width ), rowH, ROWS[i].label, ROWS[i].tip );
-		else
+		const Part &part = PARTS[p];
+		const Int left = EDGE + part.column * STEP, end = p + 1 < PART_COUNT ? (Int)PARTS[p + 1].first : (Int)COUNT;
+		if (part.head != nullptr)
+			words( box, idOf( "Head", p ), sx( left ), sy( TOP + part.line * ROW - 26 ), sx( WIDE ), sy( 22 ), part.head );
+		for (Int i = part.first; i < end; ++i)
 		{
-			s_names[i] = words( box, idOf( "Name", i ), sx( left ), y, sx( width - CHOICE - 4 ), rowH, ROWS[i].label );
-			s_rows[i] = CodeGuiButtonLike( button, s_panel, idOf( "Choice", i ), sx( left + width - CHOICE ), y + sy( 1 ), sx( CHOICE ), sy( ROW - 3 ), L"", ROWS[i].tip );
-			if (s_rows[i] != nullptr && box->winGetFont() != nullptr)
-				s_rows[i]->winSetFont( box->winGetFont() );
+			const Int y = sy( TOP + (part.line + i - part.first) * ROW );
+			if (isBox( i ))
+				s_rows[i] = CodeGuiCheckboxLikeUnder( box, s_panel, idOf( "Box", i ), sx( left ), y, sx( WIDE ), rowH, ROWS[i].label, ROWS[i].tip );
+			else
+			{
+				// in line with the names beside the boxes
+				s_names[i] = words( box, idOf( "Name", i ), sx( left + BOX ), y + sy( 4 ), sx( WIDE - BOX - CHOICE - 2 ), rowH, ROWS[i].label );
+				s_rows[i] = CodeGuiButtonLike( button, s_panel, idOf( "Choice", i ), sx( left + WIDE - CHOICE ), y + sy( 1 ), sx( CHOICE ), sy( ROW - 4 ), L"", ROWS[i].tip );
+				if (s_rows[i] != nullptr && box->winGetFont() != nullptr)
+					s_rows[i]->winSetFont( box->winGetFont() );
+			}
+			for (GameWindow *win : { s_rows[i], s_names[i] })		// the screen's own boxes never get grey: their colour for it is white
+				if (win != nullptr)
+					win->winSetDisabledTextColors( GameMakeColor( 105, 92, 84, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
 		}
-		++line;
 	}
 	const Int by = sy( H - 48 ), bw = sx( (W - 2 * EDGE - 20) / 3 ), bh = sy( 32 );
 	s_defaults = CodeGuiButtonLike( button, s_panel, idOf( "Defaults", 0 ), sx( EDGE ), by, bw, bh, L"DEFAULTS", nullptr );

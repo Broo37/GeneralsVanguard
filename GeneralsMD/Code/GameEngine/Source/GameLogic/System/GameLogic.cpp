@@ -97,6 +97,7 @@
 #include "GameLogic/FPUControl.h"
 #include "Common/GXCheatPalette.h"	// GeneralsX: the Spawned list ledger, reset per match
 #include "GameLogic/GXCheatPower.h"		// GeneralsX: the Powers tab's off-map markers
+#include "GameLogic/GXOrderQueueList.h"	// GeneralsX: orders one after another
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Locomotor.h"
 #include "GameLogic/Object.h"
@@ -127,6 +128,8 @@
 #include "GameNetwork/GameInfo.h"
 #include "Common/GXHostCheats.h"	// GeneralsX: host cheats (startNewGame)
 #include "Common/GXProRules.h"	// GeneralsX: Pro Rules (startNewGame)
+#include "Common/GXShiftBuild.h"	// GeneralsX: gxShiftRules
+#include "GameClient/GXBattlefieldLooks.h"	// gxLooksSetting
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/NetworkInterface.h"
 #include "GameNetwork/GameSpy/PersistentStorageThread.h"
@@ -134,6 +137,7 @@
 #include <rts/profile.h>
 
 #include "GXPlaySoldier.inl"	// GeneralsX: play a soldier
+#include "GXStance.inl"	// GeneralsX: unit stances
 
 struct QuitGameException {};
 // A start refused because the lobby does not fit the map, or because Limit Armies is on
@@ -503,6 +507,8 @@ void GameLogic::reset()
 	gxCheatLedger().reset();	// GeneralsX: the Debug menu's Spawned list is per match and not saved
 	gxPowerMarkersReset();		// GeneralsX: the Powers tab's off-map markers (display only) and Scud volleys go with the match; a load restores the volleys from their save block
 	gxFootReset();	// GeneralsX: nobody is played
+	gxOrderQueueReset();	// GeneralsX: no order waits; the list is not in a save
+	gxStanceReset();	// GeneralsX: every unit is on free fire
 	gxStealthRevealReset();		// GeneralsX: nobody has Reveal stealth on; a load restores it from CHUNK_GXCheatPower
 
 	m_thingTemplateBuildableOverrides.clear();
@@ -4871,6 +4877,7 @@ void GameLogic::update()
 	{
 		processCommandList( TheCommandList );
 	}
+	gxOrderQueueUpdate();	// GeneralsX: orders given with Shift held, when their units are free (simulation)
 
 	// GeneralsX: The lobby-agreed stress battlefield: after this frame's
 	// orders, exactly where a synchronised order would have executed, on every peer and in a replay.
@@ -6585,6 +6592,15 @@ void GameLogic::prepareLogicForObjectLoad()
 										 ("GameLogic::prepareLogicForObjectLoad - There are still objects loaded in the engine, but it should be empty (Top is '%s')",
 										 getFirstObject()->getTemplate()->getName().str()) );
 
+}
+
+// ------------------------------------------------------------------------------------------------
+// GeneralsX: see the header and Common/GXShiftBuild.h
+// ------------------------------------------------------------------------------------------------
+UnsignedInt GameLogic::gxShiftRules() const
+{
+	static const Bool s_on = gxLooksSetting( "ShiftBuild", 1 ) != 0;
+	return GXShiftBuild::added( s_on != FALSE, m_gameMode == GAME_LAN || m_gameMode == GAME_INTERNET );
 }
 
 // ------------------------------------------------------------------------------------------------

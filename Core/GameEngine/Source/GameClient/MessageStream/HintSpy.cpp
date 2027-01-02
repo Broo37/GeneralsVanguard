@@ -37,6 +37,8 @@
 #include "GameClient/Drawable.h"
 #include "GameClient/ControlBar.h"
 #include "GameLogic/GameLogic.h"
+#include "GameLogic/Object.h"
+#include "Common/GXRallyInside.h"	// GeneralsX: a rally point on a bunker, tunnel or transport
 #include "GameNetwork/NetworkInterface.h"
 /**
  * This message handler displays UI "hints" (ie: a rectangle for drag selection) based
@@ -90,6 +92,16 @@ const Coord3D *gxPendingRallyPoint( ObjectID building )
 		if( s_gxPendingRallies[ i ].building == building && frame <= s_gxPendingRallies[ i ].dueFrame )
 			return &s_gxPendingRallies[ i ].at;
 	return nullptr;
+}
+
+const Coord3D *gxRallyFlagSpotOf( ObjectID building, const Coord3D *pos )
+{
+#if RTS_ZEROHOUR
+	const Object *obj = pos != nullptr ? TheGameLogic->findObjectByID( building ) : nullptr;
+	return obj != nullptr ? gxRallyFlagSpot( pos, obj->getControllingPlayer() ) : pos;
+#else
+	return pos;
+#endif
 }
 
 void gxPendingRallyReset()
@@ -194,6 +206,8 @@ GameMessageDisposition HintSpyTranslator::translateGameMessage(const GameMessage
 
 		//-----------------------------------------------------------------------------
 		case GameMessage::MSG_SET_RALLY_POINT:
+			if( msg->getArgumentCount() >= 3 )	// GeneralsX: the order that takes a rally point away (Common/GXRallyRemove.h) shows no flag
+				break;
 			gxPendingRallySent( msg->getArgument( 0 )->objectID, msg->getArgument( 1 )->location );
 			break;
 

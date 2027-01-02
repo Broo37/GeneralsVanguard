@@ -42,13 +42,20 @@
 #include "Common/SpecialPower.h"
 #include "Common/ThingTemplate.h"
 #include "GameClient/ControlBar.h"
+#include "Common/GXRallyInside.h"	// GeneralsX: a rally point on a bunker, tunnel or transport
 #include "GameClient/GXAimCircle.h"
+#include "GameClient/SelectionInfo.h"
+#include "GameClient/View.h"
+#include "GameLogic/Object.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/GameText.h"
 #include "Common/Geometry.h"
 #include "GameClient/GUICommandTranslator.h"
 #include "GameClient/CommandXlat.h"
 #include "GameClient/HotKey.h"
+#if RTS_ZEROHOUR
+#include "GameClient/GXRallyAllOrder.h"	// GeneralsX: one rally point for all factories
+#endif
 
 
 // PRIVATE ////////////////////////////////////////////////////////////////////////////////////////
@@ -348,7 +355,23 @@ static CommandStatus doSetRallyPointCommand( const CommandButton *command, const
 	if( !TheTacticalView->screenToTerrain( mouse, &world ) )
 		return COMMAND_COMPLETE;
 
+#if RTS_ZEROHOUR
+	// GeneralsX: with Shift held every factory gets it (Common/GXRallyAll.h)
+	if( gxRallyAllSend( &world ) )
+		return COMMAND_COMPLETE;
+#endif
+
 	// send the message to set the rally point
+#if RTS_ZEROHOUR
+	// GeneralsX: RallyInside (Common/GXRallyInside.h): the button's click was on a bunker, a garrison, a tunnel or a transport
+	if( gxRallyInsideOn() )
+	{
+		const Drawable *under = TheTacticalView->pickDrawable( mouse, FALSE, (PickType)getPickTypesForContext( FALSE ) );
+		if( under != nullptr && under != draw && gxIsRallyContainer( under->getObject(), ThePlayerList->getLocalPlayer() ) )
+			world = *under->getObject()->getPosition();
+	}
+#endif
+
 	GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_SET_RALLY_POINT );
 	msg->appendObjectIDArgument( draw->getObject()->getID() );
 	msg->appendLocationArgument( world );

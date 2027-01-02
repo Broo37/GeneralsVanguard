@@ -530,6 +530,28 @@ Int gxCountReadyShortcutPowers( const Player *player, const SpecialPowerTemplate
 	return scan.numReady;
 }
 
+Int gxReadyShortcutButtons( const CommandButton **out, Int most )
+{
+	if( s_gxShortcutShown <= 0 || s_gxShortcutFrames[ 0 ] == nullptr )
+		return 0;
+	for( GameWindow *w = s_gxShortcutFrames[ 0 ]->winGetParent(); w != nullptr; w = w->winGetParent() )
+		if( w->winIsHidden() )
+			return -1;
+	Int n = 0;
+	for( Int i = 0; i < GX_SHORTCUT_SLOTS && i < s_gxShortcutShown && n < most; ++i )
+	{
+		GameWindow *win = s_gxShortcutButtons[ i ];
+		if( win == nullptr || win->winIsHidden() )
+			continue;
+		const CommandButton *command = (const CommandButton *)GadgetButtonGetData( win );
+		const UnsignedInt status = win->winGetStatus();
+		if( command != nullptr && command->getSpecialPowerTemplate() != nullptr
+				&& BitIsSet( status, WIN_STATUS_ENABLED ) && !BitIsSet( status, WIN_STATUS_NOT_READY ) )
+			out[ n++ ] = command;
+	}
+	return n;
+}
+
 /// GeneralsX: a superweapon you own from ANOTHER faction takes the key of that power's normal command.
 /// Returns the button whose key `shortcut`
 /// should show, or `shortcut` itself when it keeps its own: it is not a cross-faction shortcut power (the local faction's own

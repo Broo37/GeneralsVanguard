@@ -31,8 +31,18 @@ int main()
 			CHECK( strcmp( ROWS[s].key, ROWS[t].key ) != 0 );
 	}
 
-	// the columns follow each other
-	CHECK( 0 < RIGHT_COLUMN && RIGHT_COLUMN < SCREEN_LEFT && SCREEN_LEFT < SCREEN_RIGHT && SCREEN_RIGHT < COUNT );
+	// the parts hold every row once, and none of them runs into the next one of its column
+	CHECK( PARTS[0].first == 0 );
+	for (int p = 0; p < PART_COUNT; ++p)
+	{
+		const int end = p + 1 < PART_COUNT ? (int)PARTS[p + 1].first : (int)COUNT;
+		CHECK( end > PARTS[p].first && PARTS[p].column >= 0 && PARTS[p].column < 3 );
+		const int below = PARTS[p].line + end - PARTS[p].first;
+		for (int q = 0; q < PART_COUNT; ++q)
+			if (q != p && PARTS[q].column == PARTS[p].column && PARTS[q].line > PARTS[p].line)
+				CHECK( below < PARTS[q].line );		// one line free for the head
+		CHECK( below <= SCREEN_LINE + 3 );
+	}
 
 	// numbers somebody wrote by hand
 	CHECK( pickOf( TANK_DEATHS, 2 ) == 1 );			// 2 = on, with a log
@@ -45,6 +55,7 @@ int main()
 	CHECK( nextPick( SHAKE, 0 ) == 1 && nextPick( SHAKE, 3 ) == 0 );
 	CHECK( nextPick( RAIN, 2 ) == 0 );
 	CHECK( nextPick( NEW_FIRE, 1 ) == 0 );
+	CHECK( pickOf( AIR_MARK, 3 ) == 0 && valueOf( AIR_MARK, 3 ) == 0 );		// the launcher's order, not that of the numbers
 
 	// grey rows
 	int picked[COUNT];
@@ -52,10 +63,10 @@ int main()
 		picked[s] = 1;
 	for (int s = 0; s < COUNT; ++s)
 		CHECK( counts( s, picked ) );
-	picked[WIND] = picked[SUBTITLES] = picked[TIP_CARD] = 0;
+	picked[WIND] = picked[SUBTITLES] = picked[TIP_CARD] = picked[AIR_LINES] = 0;
 	CHECK( counts( WIND, picked ) && counts( SUBTITLES, picked ) && counts( TIP_CARD, picked ) );		// it can be switched on again
 	CHECK( !counts( SAND, picked ) && !counts( SUBTITLES_EVA, picked ) && !counts( TIP_GIRL, picked ) && !counts( TIP_SIZE, picked ) );
-	CHECK( counts( RAIN, picked ) );
+	CHECK( !counts( AIR_MARK, picked ) && counts( RAIN, picked ) && counts( SUBTITLE_BOX, picked ) );
 
 	printf( s_failed == 0 ? "all checks passed\n" : "%d checks FAILED\n", s_failed );
 	return s_failed == 0 ? 0 : 1;

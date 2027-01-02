@@ -368,3 +368,5 @@ private:
 void gxEndShiftList( Object *builder );
 // GeneralsX: SHIFT_PLACE_BUILDINGS - TRUE while `builder` has queued sites waiting for it (DozerAIUpdate.cpp).
 Bool gxHasShiftList( const Object *builder );
+// GeneralsX: SHIFT_PLACE_BUILDINGS - TRUE for a site nobody works on because its builder gets to it later (DozerAIUpdate.cpp).
+Bool gxSiteWaits( const Object *site );

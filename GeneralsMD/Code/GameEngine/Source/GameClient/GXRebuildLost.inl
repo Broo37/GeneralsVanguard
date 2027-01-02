@@ -169,7 +169,8 @@ static LostHand *lostHand( std::vector<LostHand> &hands, const ThingTemplate *th
 		if (thing != nullptr && !TheBuildAssistant->isPossibleToMakeUnit( h.obj, thing ))
 			continue;
 		const Real d = hypotf( h.obj->getPosition()->x - at.x, h.obj->getPosition()->y - at.y );
-		if (h.used || h.dozer->isTaskPending( DOZER_TASK_BUILD ))
+		// a builder between two sites placed with Shift has work: an order would end its list
+		if (h.used || h.dozer->isTaskPending( DOZER_TASK_BUILD ) || gxHasShiftList( h.obj ))
 			busy = busy < 0.0f ? d : min( busy, d );
 		else if (GXRebuildLost::mayGo( lostIdle( h ) != FALSE, lostGathers( h ) != FALSE, somebodyWorks != FALSE ) && ( best == nullptr || d < away ))
 		{

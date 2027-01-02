@@ -217,7 +217,7 @@ int main()
 			CHECK( GXTruck::partOf( own ).rides == ( strstr( own, "Arms" ) == nullptr && strstr( own, "Shockwave" ) == nullptr ) );
 			CHECK( ZHRFuelAir::partOf( own ) == ZHRFuelAir::PART_NONE && GXNuke::partOf( own ) == GXNuke::PART_NONE && GXNuke::smallPartOf( own ).part == GXNuke::PART_NONE );
 		}
-		for( const char *shared : { "UpgradeCarpetBombWave", "UpgradeCarpetBombExplosionPuff" } )
+		for( const char *shared : { "UpgradeCarpetBombWave", "UpgradeCarpetBombExplosionPuff", "seismicDust" } )
 			CHECK( GXTruck::partOf( shared ).part == GXTruck::PART_FIRE && GXTruck::partOf( shared ).shared && !GXTruck::partOf( shared ).rides );
 		// the flare, the dust and the flying dirt stay, and so does every toxin truck's own
 		for( const char *flare : { "BombTruckDefaultLenzFlare", "Demo_BombTruckDefaultLenzFlare", "BombTruckHELenzFlare", "Demo_BombTruckHELenzFlare", "BombTruckHEBioLenzFlare" } )
@@ -226,7 +226,7 @@ int main()
 		// anthrax is blue: it stays
 		for( const char *stays : { "BombTruckHEAnthraxExplosionArms", "BombTruckHEAnthraxExplosion", "BombTruckHEAnthraxSmoke", "BombTruckHEAnthraxLenzFlare",
 			"BombTruckHEAnthraxShockwave", "BombTruckHEAnthraxExplosionTrailArms", "BombTruckHEAnthraxExplosionTrail", "BombTruckSeismicDebris", "SeismicShockwave",
-			"seismicDust", "RodFromGodDebrisTwo", "RodFromGodDebrisThree", "B52MissileExplosionDirt", "BombTruckExplosion", "BombTruckDefault", "BombTruckBioExplosion", "BombTruckAnthraxSmoke", "BombTruckHEExplosionTrailSmokeX", "Demo_", "DaisyExplosion", "" } )
+			"SeismicShockwave", "RodFromGodDebrisTwo", "RodFromGodDebrisThree", "B52MissileExplosionDirt", "BombTruckExplosion", "BombTruckDefault", "BombTruckBioExplosion", "BombTruckAnthraxSmoke", "BombTruckHEExplosionTrailSmokeX", "Demo_", "DaisyExplosion", "" } )
 			CHECK( GXTruck::partOf( stays ).part == GXTruck::PART_NONE );
 		CHECK( GXTruck::OWN_WAIT > 0.1f && GXTruck::SHARED_WAIT > 0.0f && GXTruck::SHARED_WAIT <= GXTruck::OWN_WAIT && GXTruck::RIDE_WAIT > 250.0f / 30.0f );
 

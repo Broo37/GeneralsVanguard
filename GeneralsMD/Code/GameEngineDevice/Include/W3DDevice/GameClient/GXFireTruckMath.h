@@ -56,7 +56,7 @@ namespace GXTruck
 	/// The systems the cloud stands for. Chaos's fire balls, their smoke and the burning trails ride on the particles of carrier systems
 	/// (...ExplosionArms, ...ExplosionTrailArms): those know no place of their own and start far out and seconds later (rides).
 	/// The flat rings and the puff go too. The flare shines for a moment and fades (a flat picture the ground cuts off straight).
-	/// The dust and the flying dirt stay.
+	/// The flying dirt stays.
 	/// shared: other explosions use that system too, so it is the truck's only when it starts right with it
 	enum Part { PART_NONE = 0, PART_FIRE, PART_FLARE };
 	inline float flareLeft(float b) { return 1.0f - smooth01(b); }
@@ -65,7 +65,8 @@ namespace GXTruck
 	const float RIDE_WAIT = 9.0f, RIDE_REACH = 170.0f;	///< a trail flies for 250 frames and leaves smoke all the way
 	inline TruckPart partOf(const char* system)
 	{
-		static const char* const SHARED[] = { "UpgradeCarpetBombWave", "UpgradeCarpetBombExplosionPuff" };
+		// (seismicDust: grey flat pictures in the middle of the fire, cut off straight by the ground)
+		static const char* const SHARED[] = { "UpgradeCarpetBombWave", "UpgradeCarpetBombExplosionPuff", "seismicDust" };
 		for (const char* p : SHARED)
 			if (strcmp(system, p) == 0)
 				return { PART_FIRE, true, false };

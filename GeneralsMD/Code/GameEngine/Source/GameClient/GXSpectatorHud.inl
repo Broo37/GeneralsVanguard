@@ -7405,6 +7405,7 @@ static void drawStrikeWarning()
 #include "GXOrderQueueMarks.inl"
 #include "GXNewsFeed.inl"
 #include "GXStanceChip.inl"
+#include "GXPlaceCard.inl"
 
 static Bool drawPlayerMode()
 {
@@ -7418,6 +7419,7 @@ static Bool drawPlayerMode()
 	drawObjectives();
 	drawNews();
 	drawStance();
+	drawPlaceCard();
 	drawLostLine();
 	fitAttackMark();
 	GameWindow *bar = barWindow();
@@ -8747,6 +8749,7 @@ void gxNewsReset()
 	GXSpecHud::s_newsOpen = FALSE;
 	GXNewsFeed::reset( GXSpecHud::s_news );
 }
+static void gxPlaceCardReset() { GXSpecHud::s_placeCardBits = -1; GXPlaceCardRule::state().have = false; }		// GeneralsX: the placement card, read once a match
 static void gxStanceChipReset() { GXSpecHud::s_stanceOn = -1; }		// GeneralsX: unit stances, the switch is read once a match
 /// The span [x0,x1) x [y0, inset) the inset protects, FALSE when there is no inset this frame. The bar's HOME rect (and the toast), never
 /// the dragged position: the message list must not move when the strip does.

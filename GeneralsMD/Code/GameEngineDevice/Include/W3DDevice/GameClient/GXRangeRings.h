@@ -68,6 +68,7 @@
 #include "Common/ThingTemplate.h"
 
 #include "GameClient/Drawable.h"
+#include "GameClient/GXPlaceCard.h"
 #include "GameClient/GXRecorder.h"
 #include "GameClient/GXRingMath.h"
 #include "GameClient/GXStrikeWarn.h"
@@ -322,6 +323,34 @@ inline void addOwnStructure( Object *obj, void *userData )
 	addReach( *want->frame, *pos, reach, TRUE, want->brightness, want->width, FALSE );		// a crowd stands still
 }
 
+/// The placement card's count (GameClient/GXPlaceCard.h): which armed structures of the player's own reach the spot.
+/// With a frame, each of them shows its faint rings there: the neighbours of a building that cannot shoot.
+struct CoverCount
+{
+	Frame *frame;
+	Coord3D at;
+	GXPlaceCardRule::Cover cover;
+};
+
+inline void countCover( Object *obj, void *userData )
+{
+	CoverCount *want = (CoverCount *)userData;
+	if( !isLiveStructure( obj ) )
+		return;
+	const Reach reach = reachOf( obj );
+	if( !GXRingMath::armed( reach ) )
+		return;
+	const Coord3D *pos = obj->getPosition();
+	const Bool ground = GXPlaceCardRule::covers( pos->x - want->at.x, pos->y - want->at.y, reach.ground );
+	const Bool air = GXPlaceCardRule::covers( pos->x - want->at.x, pos->y - want->at.y, reach.air );
+	if( ground )
+		++want->cover.ground;
+	if( air )
+		++want->cover.air;
+	if( ( ground || air ) && want->frame != nullptr )
+		addReach( *want->frame, *pos, reach, TRUE, 0.4f, 1.3f, FALSE );
+}
+
 /// Keys are asked of the system, because the game's own key table is not public.
 #if defined(_WIN32)
 inline Bool ctrlDown( void ) { return ( GetAsyncKeyState( VK_CONTROL ) & 0x8000 ) != 0; }
@@ -405,12 +434,28 @@ inline void collect( Frame &frame )
 	const Bool on = ringsOn();
 
 	// PLACE
-	const ThingTemplate *placing = on ? TheInGameUI->getPendingPlaceType() : nullptr;
+	GXPlaceCardRule::State &card = GXPlaceCardRule::state();
+	card.have = false;
+	const ThingTemplate *placing = on || card.coverOn ? TheInGameUI->getPendingPlaceType() : nullptr;
 	if( placing != nullptr && TheMouse != nullptr && TheTacticalView != nullptr )
 	{
 		const Reach reach = reachOf( placing );
 		Coord3D at;
-		if( GXRingMath::armed( reach ) && TheTacticalView->screenToTerrain( &TheMouse->getMouseStatus()->pos, &at ) )
+		const Bool onGround = TheTacticalView->screenToTerrain( &TheMouse->getMouseStatus()->pos, &at );
+		if( onGround && card.coverOn )
+		{
+			// the placement card: who reaches this spot; something unarmed shows those neighbours' rings
+			CoverCount want;
+			want.frame = on && !GXRingMath::armed( reach ) ? &frame : nullptr;
+			want.at = at;
+			want.cover.ground = 0;
+			want.cover.air = 0;
+			local->iterateObjects( countCover, &want );
+			card.cover = want.cover;
+			card.stampMs = (unsigned int)timeGetTime();
+			card.have = true;
+		}
+		if( on && onGround && GXRingMath::armed( reach ) )
 		{
 			addReach( frame, at, reach, TRUE, 1.0f, 2.2f, TRUE );
 
@@ -423,7 +468,8 @@ inline void collect( Frame &frame )
 			want.width = 1.3f;
 			local->iterateObjects( addOwnStructure, &want );
 		}
-		return;
+		if( on )
+			return;
 	}
 
 	// HOLD KEY

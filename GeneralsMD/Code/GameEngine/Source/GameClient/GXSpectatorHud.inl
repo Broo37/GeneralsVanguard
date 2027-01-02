@@ -6039,31 +6039,28 @@ static void drawGirlCards()
 		const Bool green = GXGirl::toneOf( n.moment ) == GXGirl::T_GREEN;
 		const Color c = green ? GameMakeColor( 30, 140, 75, 255 ) : GameMakeColor( 168, 98, 16, 255 );		// both dark enough for the white bubble
 		const Int size = S( 170.0f );
-		// She steps up, clear of the spoken lines and a typed caption (GXGirlPlace.h). Her group is as large as it
-		// was drawn the frame before; a card's first frame knows the girl alone and jumps, it does not slide.
-		static GXGirlPlace::Box s_group = { 0, 0, 0, 0 };		///< y is counted from the girl's top
-		static UnsignedInt s_groupFor = 0xFFFFFFFFu, s_liftMs = 0;
+		// She steps up, clear of the spoken lines and a typed caption (GXGirlPlace.h). Her parts are where they were
+		// drawn the frame before; a card's first frame knows the girl alone and jumps, it does not slide.
+		static GXGirlPlace::Box s_parts[GXGirlPlace::MAX_PARTS];		///< at home: girl, bubble, report card
+		static Int s_partCount = 0;
+		static UnsignedInt s_partsFor = 0xFFFFFFFFu, s_liftMs = 0;
 		static Int s_lift = 0;
 		const Int homeX = sw - S( 190.0f ) - size, homeY = (Int)(sh * 0.76f) - size;
-		const Bool sameCard = s_groupFor == n.from && s_group.w > 0;
-		GXGirlPlace::Box home = { homeX, homeY, size, size };
-		if (sameCard)
-		{
-			home.x = s_group.x;
-			home.w = s_group.w;
-			home.h = s_group.h;
-		}
+		const Bool sameCard = s_partsFor == n.from && s_partCount > 0;
+		if (!sameCard)
+			s_partCount = 1;
+		s_parts[0].x = homeX;
+		s_parts[0].y = homeY;
+		s_parts[0].w = size;
+		s_parts[0].h = size;
 		GXGirlPlace::Box taken[2];
 		const Int takenCount = gxWordsNow( taken );
-		const Int wantLift = GXGirlPlace::liftFor( home, taken, takenCount, S( 10.0f ), S( 70.0f ) );
+		const Int wantLift = GXGirlPlace::liftFor( s_parts, s_partCount, taken, takenCount, S( 10.0f ), S( 70.0f ) );
 		const UnsignedInt liftNow = timeGetTime();
 		s_lift = sameCard ? GXGirlPlace::ease( s_lift, wantLift, GXGirlPlace::stepFor( liftNow - s_liftMs, sh ) ) : wantLift;
 		s_liftMs = liftNow;
-		s_groupFor = n.from;
-		s_group.x = homeX;
-		s_group.y = 0;
-		s_group.w = size;
-		s_group.h = size;
+		s_partsFor = n.from;
+		s_partCount = 1;
 		const Rect girl = { homeX, homeY - s_lift, size, size };
 		if (girlDraw( GXGirl::faceOf( n.moment ), girl, FALSE ))
 		{
@@ -6089,8 +6086,11 @@ static void drawGirlCards()
 			box( inner, c );
 			put( head, bubble.x + bpad, bubble.y + bpad, c );
 			put( line, bubble.x + bpad, bubble.y + bpad + th( 16 ) + S( 3.0f ), GameMakeColor( 20, 26, 36, 255 ) );
-			s_group.x = bubble.x;
-			s_group.w = girl.x + girl.w - bubble.x;
+			s_parts[1].x = bubble.x;
+			s_parts[1].y = bubble.y + s_lift;
+			s_parts[1].w = bubble.w;
+			s_parts[1].h = bubble.h;
+			s_partCount = 2;
 			// her report at the end: the match's length and the player's own score sheet
 			if (GXGirl::hasReport( n.moment ) && s_girlReport.has)
 			{
@@ -6120,9 +6120,11 @@ static void drawGirlCards()
 				card.y = bubble.y + bubble.h + S( 4.0f );
 				fill( card, GameMakeColor( 12, 16, 24, 232 ) );
 				box( card, c );
-				s_group.x = min( bubble.x, card.x );
-				s_group.w = girl.x + girl.w - s_group.x;
-				s_group.h = max( size, card.y + card.h - girl.y );
+				s_parts[2].x = card.x;
+				s_parts[2].y = card.y + s_lift;
+				s_parts[2].w = card.w;
+				s_parts[2].h = card.h;
+				s_partCount = 3;
 				for (Int i = 0; i < 5; ++i)
 				{
 					put( label[i], card.x + bpad, card.y + bpad + i * rowH, GameMakeColor( 190, 204, 222, 255 ) );

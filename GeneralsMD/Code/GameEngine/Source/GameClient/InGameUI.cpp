@@ -3448,7 +3448,7 @@ static void gxSubtitleDraw( const AsciiString &fontName )
 		Int widest = 0;
 		for (Int n = 0; n < count; ++n)
 			widest = max( widest, w[n] + (padX * 2) );
-		const Int air = pointSize * 2;
+		const Int air = pointSize * 3 / 2;
 		gxWordsAt( 0, (screenW - widest) / 2, y - total - air, widest, total + air );
 	}
 }

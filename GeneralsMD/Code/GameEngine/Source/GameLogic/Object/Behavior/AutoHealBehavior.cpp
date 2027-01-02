@@ -135,6 +135,18 @@ void AutoHealBehavior::undoUpgrade()
 }
 
 //-------------------------------------------------------------------------------------------------
+Bool AutoHealBehavior::gxHealsItself() const
+{
+	const AutoHealBehaviorModuleData *d = getAutoHealBehaviorModuleData();
+	if( m_stopped || !isUpgradeActive() || d->m_healingAmount <= 0 )
+		return FALSE;
+	if( !d->m_affectsWholePlayer && d->m_radius == 0.0f )
+		return TRUE;		// heals nothing but itself
+	return !d->m_skipSelfForHealing && !d->m_singleBurst && getObject()->isAnyKindOf( d->m_kindOf )
+		&& !getObject()->isAnyKindOf( d->m_forbiddenKindOf );
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Damage has been dealt, this is an opportunity to reach to that damage */
 //-------------------------------------------------------------------------------------------------
 void AutoHealBehavior::onDamage( DamageInfo *damageInfo )

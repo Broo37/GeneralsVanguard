@@ -137,6 +137,7 @@ public:
 
 	void stopHealing();
 	void undoUpgrade(); ///<pretend like we have not been activated yet, so we can be reactivated later
+	Bool gxHealsItself() const;	///< GeneralsX: at work now, and on the object that has it (GXNeutralMend.inl)
 
 protected:
 

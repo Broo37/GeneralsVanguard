@@ -138,6 +138,7 @@
 
 #include "GXPlaySoldier.inl"	// GeneralsX: play a soldier
 #include "GXStance.inl"	// GeneralsX: unit stances
+#include "GXNeutralMend.inl"	// GeneralsX: neutral buildings repair themselves
 
 struct QuitGameException {};
 // A start refused because the lobby does not fit the map, or because Limit Armies is on
@@ -509,6 +510,7 @@ void GameLogic::reset()
 	gxFootReset();	// GeneralsX: nobody is played
 	gxOrderQueueReset();	// GeneralsX: no order waits; the list is not in a save
 	gxStanceReset();	// GeneralsX: every unit is on free fire
+	gxMendReset();	// GeneralsX: the switch is read again for each match
 	gxStealthRevealReset();		// GeneralsX: nobody has Reveal stealth on; a load restores it from CHUNK_GXCheatPower
 
 	m_thingTemplateBuildableOverrides.clear();
@@ -4893,6 +4895,7 @@ void GameLogic::update()
 	gxPowerVolleysUpdate();
 	gxPowerMarkersUpdate();
 	gxStealthRevealUpdate();	// GeneralsX: Reveal stealth's whole-map detector (simulation, every peer alike)
+	gxMendUpdate();	// GeneralsX: neutral buildings repair themselves (simulation)
 #if defined(GX_TEST_INSTRUMENTS)
 	gxTestEnterQueueFrame();	// GeneralsX: WAYPOINT ENTER @frame actions (GX_TEST_ENTERQ_SIM), after this frame's orders
 #endif

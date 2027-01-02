@@ -164,6 +164,8 @@ namespace GXReturn
 		for( Object *obj = TheGameLogic->getFirstObject(); obj != nullptr; obj = obj->getNextObject() )
 			if( !obj->isDestroyed() && isRuin( f, obj ) )
 			{
+				// off the map's grid now: where a ruin lies a new site would not count as an obstacle
+				TheAI->pathfinder()->removeObjectFromPathfindMap( obj );
 				TheGameLogic->destroyObject( obj );		// it leaves the list at the end of the frame
 				++gone;
 			}
@@ -258,6 +260,24 @@ namespace GXReturn
 		o->angle = f.angle;
 		o->price = price( f.tech != FALSE );
 		return o->thing != nullptr;
+	}
+
+	/// Can this builder get beside the spot? Not asked for its middle: there lies the ruin, which the map's grid holds for impassable.
+	static Bool inReach( const AIUpdateInterface *ai, const Fallen &f, const ThingTemplate *thing )
+	{
+		static const Real dir[8][2] = { { 1.0f, 0.0f }, { 0.7071f, 0.7071f }, { 0.0f, 1.0f }, { -0.7071f, 0.7071f },
+			{ -1.0f, 0.0f }, { -0.7071f, -0.7071f }, { 0.0f, -1.0f }, { 0.7071f, -0.7071f } };
+		const Real away = thing->getTemplateGeometryInfo().getBoundingCircleRadius() + 2.0f * PATHFIND_CELL_SIZE_F;
+		for( Int i = 0; i < 8; ++i )
+		{
+			Coord3D at;
+			at.x = f.at.x + dir[i][0] * away;
+			at.y = f.at.y + dir[i][1] * away;
+			at.z = TheTerrainLogic->getGroundHeight( at.x, at.y );
+			if( ai->isQuickPathAvailable( &at ) )
+				return TRUE;
+		}
+		return FALSE;
 	}
 
 	static void refuse( const Player *sender, LegalBuildCode why )
@@ -415,7 +435,7 @@ void gxReturnOrder( const GameMessage *msg, Player *sender, const std::vector<Ob
 		refuse( sender, LBC_OBJECTS_IN_THE_WAY );
 		return;
 	}
-	if( !ai->isQuickPathAvailable( &f->at ) )
+	if( !inReach( ai, *f, thing ) )
 	{
 		refuse( sender, LBC_NO_CLEAR_PATH );
 		return;

@@ -1,12 +1,14 @@
 // GeneralsX: better battle sound (GXHud.ini BetterSound, off without the line; read once per run). Heard only, never simulated.
 //
 // The game's microphone stands 50 over the ground in the middle of the screen, however high the camera is. From high up the
-// screen shows more ground than the sounds reach: fights at its edges are silent, and the rest is turned down by up to 20 %.
+// screen shows more ground than the sounds reach: fights at its edges are silent.
 // With the switch on:
 //   - a battle sound counts as near as it would be if the picture were not zoomed out (RemasterZoomedOutAudio's idea, Zero Hour
 //     Remastered 6eb47fe4, GPL-3.0, by DoMiNaToR and the 0 Hour Remastered contributors). Theirs moves only sounds that already
 //     play; here the "too far away, do not start it" test counts the same way,
-//   - zooming out no longer turns the battle down,
+//   - sounds that never end by themselves (engines, fires, wind) stay as they were: nearer too, a whole base would hum at once,
+//     7 dB louder than before (measured). For the same reason the volume is left alone; theirs takes back half of what zooming
+//     out turns down,
 //   - twice as many battle sounds may play at once (their d2a0cf52), and half as many again of one kind,
 //   - OpenAL Soft's output limiter turns loud moments down smoothly, where the fuller mix would crackle.
 // This header knows nothing of the engine: tests/gx/battle_sound_test.cpp.
@@ -53,5 +55,5 @@ namespace GXBattleSoundRule
 /// Is the switch on? Defined in GameAudio.cpp, like the next one.
 bool gxBetterSound();
 
-/// How many times nearer battle sounds count in this frame: 1 with the switch off.
-float gxSoundNearer();
+/// How many times nearer a battle sound counts in this frame: 1 with the switch off, and for one that never ends by itself.
+float gxSoundNearer( bool endless );

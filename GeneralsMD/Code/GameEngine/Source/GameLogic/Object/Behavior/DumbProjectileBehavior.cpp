@@ -31,6 +31,7 @@
 #include "Common/BezierSegment.h"
 #include "Common/GameCommon.h"
 #include "Common/GameState.h"
+#include "Common/GXLobPath.h"
 #include "Common/Player.h"
 #include "Common/ThingTemplate.h"
 #include "Common/RandomValue.h"
@@ -449,6 +450,19 @@ Bool DumbProjectileBehavior::calcFlightPath(Bool recalcNumSegments)
 
 	// TheSuperHackers @info The way flight paths are used requires at least two curve points.
 	// DumbProjectileBehavior::update has been modified to handle cases where the flight path consists of one or zero curve points.
+#if GX_LOGIC_60HZ
+	// GeneralsX: at 60 ticks a fast projectile got points high up on its curve that the 30-tick game steps over, so a bullet
+	// was seen flying into the sky. Take the 30-tick points and add the middle of each stretch. The number of points, and so
+	// the flight time, stays the same. One or two points have nothing in between and stay as they were.
+	if (m_flightPathSegments > 2)
+	{
+		VecCoord3D coarsePath;
+		flightCurve.getSegmentPoints(GXLobPath::gxLobCoarseCount(m_flightPathSegments), &coarsePath);
+		m_flightPath.resize(m_flightPathSegments);
+		GXLobPath::gxLobFinePath(&coarsePath[0], &m_flightPath[0], m_flightPathSegments);
+	}
+	else
+#endif
 	flightCurve.getSegmentPoints(m_flightPathSegments, &m_flightPath);
 	DEBUG_ASSERTCRASH(m_flightPathSegments == m_flightPath.size(), ("m_flightPathSegments mismatch"));
 
@@ -645,6 +659,12 @@ UpdateSleepTime DumbProjectileBehavior::update()
 	  //Coord3D prevPos = *getObject()->getPosition();
 
 		  Coord3D prevPos = m_flightPath[m_currentFlightPathStep - 1];
+#if GX_LOGIC_60HZ
+		  // GeneralsX: an even 60-tick path ends with the target twice (GXLobPath.h). Two equal points give no direction and
+		  // would squash the model, so keep the direction it arrived with.
+		  if (m_currentFlightPathStep > 1 && prevPos.x == flightStep.x && prevPos.y == flightStep.y && prevPos.z == flightStep.z)
+			  prevPos = m_flightPath[m_currentFlightPathStep - 2];
+#endif
 
 		  Vector3 curDir(flightStep.x - prevPos.x, flightStep.y - prevPos.y, flightStep.z - prevPos.z);
 		  curDir.Normalize();	// buildTransformMatrix wants it this way

@@ -2281,6 +2281,8 @@ struct Step { double at; std::string line; };
 static Int s_mods = 0;
 static ICoord2D s_mouse = { 0, 0 };
 static std::vector<ObjectID> s_made;
+static Int s_drawn = 0;		// frames drawn since the last "fps"
+static std::chrono::steady_clock::time_point s_drawnSince;
 static GameWindow *s_tip = nullptr;		// the command button whose tooltip is kept up (tip n)
 
 // isAlt(), isCtrl() and isShift() read the keyboard, not the message
@@ -2712,6 +2714,15 @@ static void play(const std::string &line)
 		TheScriptActions->executeAction(act);
 		deleteInstance(act);
 	}
+	else if (cmd == "fps")		// fps: frames drawn and frames a second since the last "fps" (the first one only starts the count)
+	{
+		const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+		const double secs = std::chrono::duration<double>(now - s_drawnSince).count();
+		if (s_drawnSince.time_since_epoch().count() != 0 && secs > 0.0)
+			fprintf(stderr, "[STEPS] fps %.1f (%d frames in %.2f s)\n", s_drawn / secs, s_drawn, secs);
+		s_drawn = 0;
+		s_drawnSince = now;
+	}
 	else if (cmd == "status") status();
 	else if (cmd == "done") fprintf(stderr, "[STEPS] done\n");
 	else fprintf(stderr, "[STEPS] FAILED: no such command: %s\n", line.c_str());
@@ -2762,6 +2773,7 @@ static void everyFrame()
 	static Bool read = FALSE;
 	if (!TheGameLogic->isInGame() || TheGameLogic->isInShellGame() || TheGameLogic->isLoadingMap())
 		return;
+	++s_drawn;
 	if (!read)
 	{
 		read = TRUE;

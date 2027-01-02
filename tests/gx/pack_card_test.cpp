@@ -1,9 +1,9 @@
 // Host test for the card of a pack (GXPack.ini) and for the archive it can leave out. No engine needed:
-//   cl /std:c++17 /EHsc /nologo /I Core\GameEngine\Include /I Core\GameEngineDevice\Include tests\gx\pack_card_test.cpp && pack_card_test.exe
+//   cl /std:c++17 /EHsc /nologo /I Core\GameEngine\Include tests\gx\pack_card_test.cpp && pack_card_test.exe
 // Exit code 0 = all checks passed; each failed check prints its line.
 
 #include "Common/GXPackCard.h"
-#include "StdDevice/Common/GXArchiveMount.h"
+#include "../../Core/GameEngineDevice/Include/StdDevice/Common/GXArchiveMount.h"	// by path: the test build gives one include folder
 
 #include <cstdio>
 

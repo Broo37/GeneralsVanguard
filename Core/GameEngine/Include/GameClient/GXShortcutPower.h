@@ -12,6 +12,7 @@
 
 #include "Lib/BaseType.h"
 
+class CommandButton;
 class Object;
 class Player;
 class SpecialPowerTemplate;
@@ -21,3 +22,8 @@ Object *gxFindShortcutPowerSource( const Player *player, const SpecialPowerTempl
 
 /// How many of the player's objects have exactly this power ready now. A shared and synced power counts once.
 Int gxCountReadyShortcutPowers( const Player *player, const SpecialPowerTemplate *power );
+
+/// The shortcut bar's buttons that can be pressed now (a ready power), as the bar's last update left them: windows are read,
+/// the simulation is not asked (asking a shared power for its ready frame can start its timer). Returns how many, at most
+/// `most`, or -1 while the bar does not show and its buttons tell nothing.
+Int gxReadyShortcutButtons( const CommandButton **out, Int most );

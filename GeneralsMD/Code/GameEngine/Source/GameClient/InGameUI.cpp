@@ -3223,6 +3223,42 @@ static void gxReadoutDraw( DisplayString *ds, Int x, Int y, Color color, Color d
 // new line; 8 >= MAX_UI_MESSAGES, checked in postDraw, so every message has a slot.
 static GXWrapMemory<8> s_gxNoWrap;
 static Bool s_gxHudReadoutsCustom = FALSE;	// a readout sits at a mod's own position: the row rectangle is not the whole story
+// GeneralsX: where words are on screen this moment, slot 0 the spoken lines and slot 1 the typed caption. The whole
+// faction girl steps up and stands above them (GameClient/GXGirlPlace.h, drawn in GXSpectatorHud.inl).
+#include "GameClient/GXGirlPlace.h"
+static GXGirlPlace::Box s_gxWords[2] = { { 0, 0, 0, 0 }, { 0, 0, 0, 0 } };
+static UnsignedInt s_gxWordsMs[2] = { 0, 0 };
+static Bool s_gxWordsSeen[2] = { FALSE, FALSE };
+
+static void gxWordsAt( Int slot, Int x, Int y, Int w, Int h )
+{
+	s_gxWords[slot].x = x;
+	s_gxWords[slot].y = y;
+	s_gxWords[slot].w = w;
+	s_gxWords[slot].h = h;
+	s_gxWordsMs[slot] = timeGetTime();
+	s_gxWordsSeen[slot] = TRUE;
+}
+
+/// The boxes that count now, into out[2]; how many.
+static Int gxWordsNow( GXGirlPlace::Box *out )
+{
+	const UnsignedInt now = timeGetTime();
+	Int count = 0;
+	for (Int i = 0; i < 2; ++i)
+	{
+		if (!s_gxWordsSeen[i])
+			continue;
+		if (!GXGirlPlace::stillThere( now, s_gxWordsMs[i] ))
+		{
+			s_gxWordsSeen[i] = FALSE;
+			continue;
+		}
+		out[count++] = s_gxWords[i];
+	}
+	return count;
+}
+
 // GeneralsX: mission subtitles (Common/GXSubtitle.h): what a spoken mission line says, at the bottom of the screen.
 // WALL CLOCK, as for the skill banners: a line is read by a person, also while a film holds the match's clock.
 struct GXSubtitleLine
@@ -3422,6 +3458,14 @@ static void gxSubtitleDraw( const AsciiString &fontName )
 		TheDisplay->drawFillRect( x - padX, y, w[n] + (padX * 2), h[n] + (padY * 2), GameMakeColor( 0, 0, 0, alpha * 150 / 255 ) );
 		l.text->draw( x, y + padY, GameMakeColor( 255, 255, 255, alpha ), GameMakeColor( 0, 0, 0, alpha ) );
 		y += h[n] + (padY * 2) + gap;
+	}
+	{
+		// the faction girl keeps off the block (GXGirlPlace.h), with room above it for a plate's tag
+		Int widest = 0;
+		for (Int n = 0; n < count; ++n)
+			widest = max( widest, w[n] + (padX * 2) );
+		const Int air = pointSize * 3 / 2;
+		gxWordsAt( 0, (screenW - widest) / 2, y - total - air, widest, total + air );
 	}
 }
 
@@ -6020,6 +6064,19 @@ void InGameUI::postDraw()
 			Int height;
 			m_militarySubtitle->displayStrings[i]->getSize(nullptr, &height);
 			pos.y += height;
+		}
+		{
+			// GeneralsX: the faction girl keeps off the typed words too (GXGirlPlace.h)
+			Int wordsW = 0;
+			for(UnsignedInt i = 0; i <= m_militarySubtitle->currentDisplayString; i++)
+			{
+				Int lineW = 0;
+				m_militarySubtitle->displayStrings[i]->getSize( &lineW, nullptr );
+				wordsW = max( wordsW, lineW );
+			}
+			const Int air = m_militarySubtitle->displayStrings[0]->getFont() != nullptr ? m_militarySubtitle->displayStrings[0]->getFont()->height : 16;
+			gxWordsAt( 1, m_militarySubtitle->position.x - air, m_militarySubtitle->position.y - air * 2,
+					wordsW + air * 3, (pos.y - m_militarySubtitle->position.y) + air * 3 );
 		}
 		if( m_militarySubtitle->blockDrawn )
 		{

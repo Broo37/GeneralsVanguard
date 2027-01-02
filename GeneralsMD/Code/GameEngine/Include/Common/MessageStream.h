@@ -674,6 +674,10 @@ public:
 		// Refused in a match with other people. Zero Hour only, pinned below. 1972: room for the orders of branches that wait.
 		MSG_GX_STANCE = 1972,
 
+		// GeneralsX: NEUTRAL BUILDINGS COME BACK (GameLogic/GXNeutralReturn.h) - (Coord3D spot): the nearest of the sender's selected
+		// builders puts up again what fell there. Refused in a match with other people. Zero Hour only, pinned below.
+		MSG_GX_NEUTRAL_REBUILD = 1973,
+
 //*********************************************************************************************************
 		MSG_END_NETWORK_MESSAGES = 1999,						///< MARKER TO DELINEATE MESSAGES THAT GO OVER THE NETWORK
 //*********************************************************************************************************
@@ -778,6 +782,7 @@ static_assert(GameMessage::MSG_GX_VOTEKICK_CAST       == 1962, "GX vote-kick wir
 static_assert(GameMessage::MSG_GX_PLAY_SOLDIER        == 1963, "GX play-a-soldier wire value moved");
 static_assert(GameMessage::MSG_GX_STRIKE_PLAN         == 1964, "GX strike plan wire value moved");
 static_assert(GameMessage::MSG_GX_STANCE              == 1972, "GX unit stance wire value moved");
+static_assert(GameMessage::MSG_GX_NEUTRAL_REBUILD     == 1973, "GX neutral rebuild wire value moved");
 
 
 /**

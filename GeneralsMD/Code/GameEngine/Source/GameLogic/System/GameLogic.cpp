@@ -136,6 +136,7 @@
 
 #include <rts/profile.h>
 
+#include "GXNeutralReturn.inl"	// GeneralsX: destroyed neutral buildings come back
 #include "GXPlaySoldier.inl"	// GeneralsX: play a soldier
 #include "GXStance.inl"	// GeneralsX: unit stances
 #include "GXNeutralMend.inl"	// GeneralsX: neutral buildings repair themselves
@@ -507,6 +508,7 @@ void GameLogic::reset()
 	gxCheatResetRevealState();	// GeneralsX: a load restores it from its save block, or finds it cleared
 	gxCheatLedger().reset();	// GeneralsX: the Debug menu's Spawned list is per match and not saved
 	gxPowerMarkersReset();		// GeneralsX: the Powers tab's off-map markers (display only) and Scud volleys go with the match; a load restores the volleys from their save block
+	gxReturnReset();	// GeneralsX: no neutral building fell; a load restores them from CHUNK_GXNeutralReturn
 	gxFootReset();	// GeneralsX: nobody is played
 	gxOrderQueueReset();	// GeneralsX: no order waits; the list is not in a save
 	gxStanceReset();	// GeneralsX: every unit is on free fire
@@ -4894,6 +4896,7 @@ void GameLogic::update()
 	// off-map markers follow their missiles (display only; nothing there is read by the logic).
 	gxPowerVolleysUpdate();
 	gxPowerMarkersUpdate();
+	gxReturnUpdate();	// GeneralsX: destroyed neutral buildings come back (simulation)
 	gxStealthRevealUpdate();	// GeneralsX: Reveal stealth's whole-map detector (simulation, every peer alike)
 	gxMendUpdate();	// GeneralsX: neutral buildings repair themselves (simulation)
 #if defined(GX_TEST_INSTRUMENTS)

@@ -199,6 +199,13 @@ public:
 
 	void xferTheSellList(Xfer *xfer );
 
+	/// GeneralsX: clears and moves away what buildObjectNow would, for a neutral building put up again (GXNeutralReturn.inl)
+	void gxMakeRoom( const ThingTemplate *what, const Coord3D *pos, Real angle, Player *player )
+	{
+		clearRemovableForConstruction( what, pos, angle );
+		moveObjectsForConstruction( what, pos, angle, player );
+	}
+
 protected:
 
 

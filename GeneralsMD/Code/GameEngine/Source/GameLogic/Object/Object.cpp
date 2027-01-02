@@ -67,6 +67,7 @@
 #include "GameLogic/FiringTracker.h"
 #include "GameLogic/GameLogic.h"
 #include "GameClient/GXRebuildLost.h"	// GeneralsX: rebuild what I lost
+#include "GameLogic/GXNeutralReturn.h"	// GeneralsX: destroyed neutral buildings come back
 #include "GameLogic/GXFogOrder.h"	// GeneralsX: orders into the fog
 #include "GameLogic/Locomotor.h"
 
@@ -4897,6 +4898,7 @@ void Object::onDie( DamageInfo *damageInfo )
 	Bool selfInflicted = (damageInfo->in.m_sourceID == getID());
 
 	gxFogBuildingGone( this );	// GeneralsX: orders into the fog
+	gxReturnDied( this );	// GeneralsX: a neutral building can come back
 
 	// FIRST, call our die modules.
 	for (BehaviorModule** d = m_behaviors; *d; ++d)

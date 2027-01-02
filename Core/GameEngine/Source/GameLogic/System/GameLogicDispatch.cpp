@@ -70,6 +70,7 @@
 #include "GameLogic/GXStrikePlan.h"	// GeneralsX: strike plan
 #if RTS_ZEROHOUR
 #include "GameLogic/GXStance.h"	// GeneralsX: unit stances
+#include "GameLogic/GXNeutralReturn.h"	// GeneralsX: destroyed neutral buildings come back
 #endif
 #endif
 #include "GameLogic/GXStress.h"	// GeneralsX: the spawn lattice's step, shared with the stress keep-out
@@ -823,6 +824,12 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 		{
 			if (currentlySelectedGroup)
 				gxStanceOrder( msg, msgPlayer, currentlySelectedGroup->getAllIDs() );
+			break;
+		}
+		case GameMessage::MSG_GX_NEUTRAL_REBUILD:
+		{
+			if (currentlySelectedGroup)
+				gxReturnOrder( msg, msgPlayer, currentlySelectedGroup->getAllIDs() );
 			break;
 		}
 #endif
@@ -3735,6 +3742,10 @@ bool GameLogic::onDozerCancelConstruct(MAYBE_UNUSED GameMessage *msg, AIGroupPtr
 	{
 		Money *money = msgPlayer->getMoney();
 		UnsignedInt amount = building->getTemplate()->calcCostToBuild( msgPlayer );
+#if RTS_ZEROHOUR
+		if( const Int own = gxReturnPrice( building ) )		// GeneralsX: a neutral building put up again has its own price
+			amount = (UnsignedInt)own;
+#endif
 		money->deposit( amount, TRUE, FALSE );
 	}
 

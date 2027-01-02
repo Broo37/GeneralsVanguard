@@ -66,7 +66,10 @@ namespace GXTruck
 	inline TruckPart partOf(const char* system)
 	{
 		// (seismicDust: grey flat pictures in the middle of the fire, cut off straight by the ground)
-		static const char* const SHARED[] = { "UpgradeCarpetBombWave", "UpgradeCarpetBombExplosionPuff", "seismicDust" };
+		// The truck also dies as any vehicle does (FX_BuggyNewDeathExplosion): its smoke and flame are more of those flat pictures.
+		// Shared means: only with a fire blast at that spot and moment, so every other vehicle keeps its explosion.
+		static const char* const SHARED[] = { "UpgradeCarpetBombWave", "UpgradeCarpetBombExplosionPuff", "seismicDust",
+			"BuggyNewExplosionSmoke", "BuggyNewExplosionFlameSlave", "SpectreHowitzerExplosionCloud", "SpectreHotPillarArmFlame", "SpectreHotPillarArmFlameSlave" };
 		for (const char* p : SHARED)
 			if (strcmp(system, p) == 0)
 				return { PART_FIRE, true, false };

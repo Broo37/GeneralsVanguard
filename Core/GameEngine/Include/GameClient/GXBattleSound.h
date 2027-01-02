@@ -1,7 +1,7 @@
 // GeneralsX: better battle sound (GXHud.ini BetterSound, off without the line; read once per run). Heard only, never simulated.
 //
 // The game's microphone stands 50 over the ground in the middle of the screen, however high the camera is. From high up the
-// screen shows more ground than the sounds reach: fights at its edges are silent.
+// screen shows more ground: fights at its edges are faint, those just outside silent.
 // With the switch on:
 //   - a battle sound counts as near as it would be if the picture were not zoomed out (RemasterZoomedOutAudio's idea, Zero Hour
 //     Remastered 6eb47fe4, GPL-3.0, by DoMiNaToR and the 0 Hour Remastered contributors). Theirs moves only sounds that already

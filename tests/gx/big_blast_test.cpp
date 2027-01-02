@@ -202,18 +202,23 @@ int main()
 
 		for( const char *own : { "BombTruckDefaultExplosionArms", "Demo_BombTruckDefaultExplosionArms", "BombTruckDefaultExplosionTrailArms",
 			"Demo_BombTruckDefaultExplosionTrailArms", "BombTruckHEExplosionArms", "Demo_BombTruckHEExplosionArms", "BombTruckHEExplosionTrailArms",
-			"Demo_BombTruckHEExplosionTrailArms", "BombTruckHEShockwave", "Demo_BombTruckHEShockwave" } )
+			"Demo_BombTruckHEExplosionTrailArms", "BombTruckHEShockwave", "Demo_BombTruckHEShockwave",
+			// what rides on the carriers' particles: the fire balls, their smoke, the burning trails and theirs
+			"BombTruckDefaultExplosion", "Demo_BombTruckDefaultExplosion", "BombTruckHEExplosion", "Demo_BombTruckHEExplosion", "BombTruckDefaultSmoke",
+			"BombTruckHESmoke", "Demo_BombTruckHESmoke", "BombTruckDefaultExplosionTrail", "BombTruckHEExplosionTrail", "Demo_BombTruckHEExplosionTrail",
+			"BombTruckDefaultExplosionTrailSmoke", "BombTruckHEExplosionTrailSmoke", "Demo_BombTruckDefaultExplosionTrailSmoke" } )
 		{
 			CHECK( GXTruck::partOf( own ).part == GXTruck::PART_FIRE && !GXTruck::partOf( own ).shared );
+			CHECK( GXTruck::partOf( own ).rides == ( strstr( own, "Arms" ) == nullptr && strstr( own, "Shockwave" ) == nullptr ) );
 			CHECK( ZHRFuelAir::partOf( own ) == ZHRFuelAir::PART_NONE && GXNuke::partOf( own ) == GXNuke::PART_NONE && GXNuke::smallPartOf( own ).part == GXNuke::PART_NONE );
 		}
-		for( const char *shared : { "BombTruckExplosion", "UpgradeCarpetBombWave", "UpgradeCarpetBombExplosionPuff" } )
-			CHECK( GXTruck::partOf( shared ).part == GXTruck::PART_FIRE && GXTruck::partOf( shared ).shared );
+		for( const char *shared : { "UpgradeCarpetBombWave", "UpgradeCarpetBombExplosionPuff" } )
+			CHECK( GXTruck::partOf( shared ).part == GXTruck::PART_FIRE && GXTruck::partOf( shared ).shared && !GXTruck::partOf( shared ).rides );
 		// the flare, the dust and the flying dirt stay, and so does every toxin truck's own
 		for( const char *stays : { "BombTruckDefaultLenzFlare", "Demo_BombTruckDefaultLenzFlare", "BombTruckHELenzFlare", "BombTruckSeismicDebris", "SeismicShockwave",
-			"seismicDust", "RodFromGodDebrisTwo", "RodFromGodDebrisThree", "B52MissileExplosionDirt", "BombTruckExplosionX", "Demo_", "DaisyExplosion", "" } )
+			"seismicDust", "RodFromGodDebrisTwo", "RodFromGodDebrisThree", "B52MissileExplosionDirt", "BombTruckExplosion", "BombTruckDefault", "BombTruckBioExplosion", "BombTruckAnthraxSmoke", "BombTruckHEExplosionTrailSmokeX", "Demo_", "DaisyExplosion", "" } )
 			CHECK( GXTruck::partOf( stays ).part == GXTruck::PART_NONE );
-		CHECK( GXTruck::OWN_WAIT > 0.1f && GXTruck::SHARED_WAIT > 0.0f && GXTruck::SHARED_WAIT <= GXTruck::OWN_WAIT );
+		CHECK( GXTruck::OWN_WAIT > 0.1f && GXTruck::SHARED_WAIT > 0.0f && GXTruck::SHARED_WAIT <= GXTruck::OWN_WAIT && GXTruck::RIDE_WAIT > 250.0f / 30.0f );
 
 		for( const char *fx : { plain[0], plain[2] } )
 		{

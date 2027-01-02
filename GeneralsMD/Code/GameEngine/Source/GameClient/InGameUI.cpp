@@ -2097,6 +2097,19 @@ Int gxStrikeCircle()
 	return s_radius;
 }
 
+/// GeneralsX: the two keys that send units to the nearest building or repair (GameClient/GXSendNearestKeys.h). Read once.
+Bool gxFillBuildingsOn()
+{
+	static const Bool s_on = gxHudSetting( "FillBuildings", 1 ) != 0;
+	return s_on;
+}
+
+Bool gxFixHurtUnitsOn()
+{
+	static const Bool s_on = gxHudSetting( "FixHurtUnits", 1 ) != 0;
+	return s_on;
+}
+
 /// A circle goes on the mouse. Returns how big the game's own picture is to be: small in the middle of ours, where it
 /// tells which power it is, or as it was when ours are off.
 static Real gxAimStart( RadiusCursorType cursorType, Real radius, const RadiusDecalTemplate &picture, const Player *owner )

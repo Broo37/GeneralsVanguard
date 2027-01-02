@@ -122,6 +122,54 @@ int main()
 	asked = 0;
 	CHECK( !choose( own, patriot, at( 112, 101 ), [&]( const Spot & ) { ++asked; return UNSEEN; }, out ) );
 	CHECK( asked == 1 );
+
+	// turned on its spot beside the plant: it stays while it fits, else it gives way by the least there is, straight off the plant
+	const Standing big = { 200, 100, 0.5f, plant };
+	const auto turning = [&]( const Spot &spot )		// two boxes, each with its own facing (the edges of both are tried)
+	{
+		const float corner[4][2] = { { 1, 1 }, { 1, -1 }, { -1, -1 }, { -1, 1 } };
+		for( int axis = 0; axis < 4; ++axis )
+		{
+			const float facing = ( axis < 2 ? big.angle : spot.angle ) + ( axis % 2 == 0 ? 0.0f : 1.5707963f );
+			const float ax = std::cos( facing ), ay = std::sin( facing );
+			float low[2] = { 1e9f, 1e9f }, high[2] = { -1e9f, -1e9f };
+			for( int i = 0; i < 8; ++i )
+			{
+				const bool his = i < 4;
+				const Shape &shape = his ? big.shape : patriot;
+				const float turn = his ? big.angle : spot.angle, c = std::cos( turn ), s = std::sin( turn );
+				const float x = corner[i % 4][0] * shape.roomX, y = corner[i % 4][1] * shape.roomY;
+				const float at_ = ( ( his ? big.x : spot.x ) + c * x - s * y ) * ax + ( ( his ? big.y : spot.y ) + s * x + c * y ) * ay;
+				low[i / 4] = std::min( low[i / 4], at_ );
+				high[i / 4] = std::max( high[i / 4], at_ );
+			}
+			if( low[0] > high[1] || low[1] > high[0] )
+				return FITS;
+		}
+		return BLOCKED;
+	};
+	spots.clear();
+	flush( big, patriot, big.x, big.y, 1000, spots );
+	for( const Spot &flushSpot : spots )
+	{
+		CHECK( turned( flushSpot, patriot, big.angle, turning, out ) && near_( out.x, flushSpot.x ) && near_( out.y, flushSpot.y ) );
+		float last = 0.0f;
+		for( float turn = 0.0f; turn < 6.3f; turn += 0.05f )
+		{
+			asked = 0;
+			CHECK( turned( flushSpot, patriot, big.angle + turn, [&]( const Spot &spot ) { ++asked; return turning( spot ); }, out ) );
+			CHECK( turning( out ) == FITS && near_( out.angle, big.angle + turn ) && asked <= TRIES );
+			const float moved = std::hypot( out.x - flushSpot.x, out.y - flushSpot.y );
+			CHECK( moved < 12.0f * 0.4143f + 1.0f );				// no more than its corner sticks out
+			CHECK( std::fabs( moved - last ) < 1.5f );			// and no jumps while it turns
+			last = moved;
+		}
+	}
+	// no room at all: it stays, and the game says no
+	asked = 0;
+	CHECK( !turned( spots[0], patriot, 1.0f, [&]( const Spot & ) { ++asked; return BLOCKED; }, out ) );
+	CHECK( near_( out.x, spots[0].x ) && near_( out.y, spots[0].y ) && near_( out.angle, 1.0f ) && asked <= TRIES );
+
 	printf( s_failed == 0 ? "snap_build_test: all OK\n" : "snap_build_test: %d failed\n", s_failed );
 	return s_failed == 0 ? 0 : 1;
 }

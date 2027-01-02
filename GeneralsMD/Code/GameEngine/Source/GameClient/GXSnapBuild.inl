@@ -18,6 +18,10 @@ struct GXSnap
 	Bool anchored = FALSE;
 	Coord3D anchorAt;
 	Real anchorAngle = 0.0f;
+	ObjectID anchorBuilder = INVALID_ID;
+	Coord3D turnedAt;							///< where it stands turned to `turnedTo`: its corners need room
+	Real turnedTo = 0.0f;
+	UnsignedInt turnedMs = 0;
 	// the picture
 	Bool shown = FALSE;						///< it stands at `shownAt`, not at the mouse
 	Coord3D shownAt;
@@ -69,6 +73,19 @@ static GXSnapBuild::Shape gxSnapShape( const ThingTemplate *thing, const Geometr
 	return shape;
 }
 
+/// The game's word on a spot.
+static GXSnapBuild::Answer gxSnapAsk( const ThingTemplate *build, Object *builder, const GXSnapBuild::Spot &spot )
+{
+	Coord3D at;
+	at.x = spot.x;
+	at.y = spot.y;
+	at.z = TheTerrainLogic->getGroundHeight( at.x, at.y );
+	const LegalBuildCode lbc = TheBuildAssistant->isLocationLegalToBuild( &at, build, spot.angle,
+		BuildAssistant::USE_QUICK_PATHFIND | BuildAssistant::TERRAIN_RESTRICTIONS | BuildAssistant::CLEAR_PATH
+			| BuildAssistant::NO_OBJECT_OVERLAP | BuildAssistant::SHROUD_REVEALED | BuildAssistant::IGNORE_STEALTHED, builder, nullptr );
+	return lbc == LBC_OK ? GXSnapBuild::FITS : lbc == LBC_SHROUD ? GXSnapBuild::UNSEEN : GXSnapBuild::BLOCKED;
+}
+
 static void gxSnapSearch( const ThingTemplate *build, Object *builder )
 {
 	const Real bib = build->getFactoryExtraBibWidth();
@@ -98,14 +115,7 @@ static void gxSnapSearch( const ThingTemplate *build, Object *builder )
 	GXSnapBuild::Spot out;
 	s_snap.found = GXSnapBuild::choose( own, me, mouse, [build, builder]( const GXSnapBuild::Spot &spot )
 	{
-		Coord3D at;
-		at.x = spot.x;
-		at.y = spot.y;
-		at.z = TheTerrainLogic->getGroundHeight( at.x, at.y );
-		const LegalBuildCode lbc = TheBuildAssistant->isLocationLegalToBuild( &at, build, spot.angle,
-			BuildAssistant::USE_QUICK_PATHFIND | BuildAssistant::TERRAIN_RESTRICTIONS | BuildAssistant::CLEAR_PATH
-				| BuildAssistant::NO_OBJECT_OVERLAP | BuildAssistant::SHROUD_REVEALED | BuildAssistant::IGNORE_STEALTHED, builder, nullptr );
-		return lbc == LBC_OK ? GXSnapBuild::FITS : lbc == LBC_SHROUD ? GXSnapBuild::UNSEEN : GXSnapBuild::BLOCKED;
+		return gxSnapAsk( build, builder, spot );
 	}, out );
 	if( s_snap.found )
 	{
@@ -147,16 +157,47 @@ static void gxSnapRelease()
 	s_snap.anchored = FALSE;
 }
 
-/// The button went down: the spot stays until it is let go, whatever the building is turned to.
+/// The button went down: the spot stays until it is let go; turned, the building gives way no more than it must.
 void gxSnapPress( const Coord3D *ground, Object *builder )
 {
 	s_snap.anchored = gxSnapFind( *ground, gxSnapAngleBefore( TheInGameUI->getPlacementAngle() ), builder, TRUE );
 	s_snap.anchorAt = s_snap.at;
 	s_snap.anchorAngle = s_snap.angle;
+	s_snap.anchorBuilder = builder != nullptr ? builder->getID() : INVALID_ID;
+	s_snap.turnedAt = s_snap.at;
+	s_snap.turnedTo = s_snap.angle;
+	s_snap.turnedMs = timeGetTime();
 }
 
-/// While the button is down, and for the order: the spot of the press, and the neighbour's facing unless the player turns it.
-Bool gxSnapAnchor( Coord3D *at, Real *angle )
+/// The player turns it on the spot of the press: where does it fit with that facing? As gxSnapFind, the picture (`now` FALSE)
+/// asks in the frames that draw the marks anew; the order always has the answer for its own facing.
+static void gxSnapTurn( Coord3D *at, Real angle, Bool now )
+{
+	const UnsignedInt ms = timeGetTime();
+	const Bool same = s_snap.turnedTo == angle;
+	const ThingTemplate *build = TheInGameUI->getPendingPlaceType();
+	Object *builder = TheGameLogic->findObjectByID( s_snap.anchorBuilder );
+	if( build != nullptr && builder != nullptr
+			&& ( now ? !same : ( !same || ms - s_snap.turnedMs >= 500 ) && ( TheGameClient->getFrame() & 0x1 ) != 0 ) )
+	{
+		GXSnapBuild::Spot press = GXSnapBuild::Spot(), out;
+		press.x = s_snap.anchorAt.x;
+		press.y = s_snap.anchorAt.y;
+		press.angle = s_snap.anchorAngle;
+		GXSnapBuild::turned( press, gxSnapShape( build, build->getTemplateGeometryInfo(), build->getFactoryExtraBibWidth() ), angle,
+			[build, builder]( const GXSnapBuild::Spot &spot ) { return gxSnapAsk( build, builder, spot ); }, out );
+		s_snap.turnedAt.x = out.x;
+		s_snap.turnedAt.y = out.y;
+		s_snap.turnedAt.z = TheTerrainLogic->getGroundHeight( out.x, out.y );
+		s_snap.turnedTo = angle;
+		s_snap.turnedMs = ms;
+		TheTerrainVisual->removeAllBibs();
+	}
+	*at = s_snap.turnedAt;
+}
+
+/// While the button is down: the spot of the press, and the neighbour's facing unless the player turns it.
+static Bool gxSnapHeld( Coord3D *at, Real *angle, Bool now )
 {
 	if( !s_snap.anchored )
 		return FALSE;
@@ -165,7 +206,15 @@ Bool gxSnapAnchor( Coord3D *at, Real *angle )
 	*at = s_snap.anchorAt;
 	if( from.x == to.x && from.y == to.y )
 		*angle = s_snap.anchorAngle;
+	else
+		gxSnapTurn( at, *angle, now );
 	return TRUE;
+}
+
+/// For the order, and for what starts at the spot of the press.
+Bool gxSnapAnchor( Coord3D *at, Real *angle )
+{
+	return gxSnapHeld( at, angle, TRUE );
 }
 
 /// The picture at the cursor: `at` and `angle` come in as the mouse has them.
@@ -173,7 +222,7 @@ static void gxSnapPicture( Coord3D *at, Real *angle )
 {
 	const Real before = *angle;
 	if( TheInGameUI->isPlacementAnchored() )
-		s_snap.shown = gxSnapAnchor( at, angle );
+		s_snap.shown = gxSnapHeld( at, angle, FALSE );
 	else
 	{
 		s_snap.shown = gxSnapFind( *at, before, TheGameLogic->findObjectByID( TheInGameUI->getPendingPlaceSourceObjectID() ), FALSE );

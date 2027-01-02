@@ -85,6 +85,7 @@
 #include "GameClient/GXWorldLabelScale.h"
 #include "GameClient/GXBuildClock.h"
 #include "GameClient/GXCaptureBar.h"
+#include "GameClient/GXHealthBars.h"
 #include "GameClient/GXFactoryPicture.h"
 #include "GameClient/GXFactoryPictureShow.h"
 #include "GameClient/GXImageVariant.h"
@@ -5154,6 +5155,22 @@ void Drawable::drawVeterancy( const IRegion2D *healthBarRegion )
 
 }
 
+// GeneralsX: HEALTH BARS ON DAMAGED UNITS (GameClient/GXHealthBars.h) - does this one show its bar unasked?
+static Bool gxHealthBarUnasked( const Drawable *draw )
+{
+	const Int mode = gxHealthBarsMode();
+	if( mode == GXHealthBarsRule::OFF )
+		return FALSE;
+	const Object *obj = draw->getObject();
+	if( obj == nullptr || obj->isEffectivelyDead() )
+		return FALSE;
+	const BodyModuleInterface *body = obj->getBodyModule();
+	if( body == nullptr )
+		return FALSE;
+	return GXHealthBarsRule::shows( mode, obj->getControllingPlayer() == rts::getObservedOrLocalPlayer(),
+		obj->isKindOf( KINDOF_SELECTABLE ), body->getHealth(), body->getMaxHealth() );
+}
+
 // ------------------------------------------------------------------------------------------------
 /** Draw health bar information for drawable */
 // ------------------------------------------------------------------------------------------------
@@ -5167,7 +5184,7 @@ void Drawable::drawHealthBar(const IRegion2D* healthBarRegion)
 	// by the cursor
 	//
 	if( TheGlobalData->m_showObjectHealth &&
-			(isSelected() || gxPipsAll() || (TheInGameUI && (TheInGameUI->getMousedOverDrawableID() == getID()))) )  // GeneralsX: gxPipsAll = test hook so bars show beside the chevron
+			(isSelected() || gxPipsAll() || (TheInGameUI && (TheInGameUI->getMousedOverDrawableID() == getID())) || gxHealthBarUnasked( this )) )  // GeneralsX: gxPipsAll = test hook so bars show beside the chevron
 	{
 		Object *obj = getObject();
 
@@ -5263,13 +5280,33 @@ void Drawable::drawHealthBar(const IRegion2D* healthBarRegion)
 
 		Real healthBoxHeight = max(3, healthBarRegion->hi.y - healthBarRegion->lo.y);
 		Real healthBoxOutlineSize = 1.0f;
+		Real healthBoxX = healthBarRegion->lo.x, healthBoxY = healthBarRegion->lo.y;
+
+		// GeneralsX: HEALTH BARS ON DAMAGED UNITS - a bar nobody asked for has to be seen from the camera's ceiling: every bar
+		// gets a least size and a dark bed while the switch is on (GameClient/GXHealthBars.h).
+		if( gxHealthBarsMode() != GXHealthBarsRule::OFF )
+		{
+			const Real leastW = (Real)GXHealthBarsRule::leastWidth( TheDisplay->getHeight() );
+			const Real leastH = (Real)GXHealthBarsRule::leastHeight( TheDisplay->getHeight() );
+			if( healthBoxWidth < leastW )
+			{
+				healthBoxX -= ( leastW - healthBoxWidth ) * 0.5f;
+				healthBoxWidth = leastW;
+			}
+			if( healthBoxHeight < leastH )
+			{
+				healthBoxY -= leastH - healthBoxHeight;
+				healthBoxHeight = leastH;
+			}
+			TheDisplay->drawFillRect( healthBoxX + 1, healthBoxY + 1, healthBoxWidth - 2, healthBoxHeight - 2, GameMakeColor( 0, 0, 0, 170 ) );
+		}
 
 		// draw the health box outline
-		TheDisplay->drawOpenRect( healthBarRegion->lo.x, healthBarRegion->lo.y, healthBoxWidth, healthBoxHeight,
+		TheDisplay->drawOpenRect( healthBoxX, healthBoxY, healthBoxWidth, healthBoxHeight,
 															healthBoxOutlineSize, outlineColor );
 
 		// draw a filled bar for the health
-		TheDisplay->drawFillRect( healthBarRegion->lo.x + 1, healthBarRegion->lo.y + 1,
+		TheDisplay->drawFillRect( healthBoxX + 1, healthBoxY + 1,
 															(healthBoxWidth - 2) * healthRatio, healthBoxHeight - 2,
 															color );
 	}

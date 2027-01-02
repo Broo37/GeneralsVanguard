@@ -148,6 +148,7 @@
 #include "GameClient/GXPlaceCard.h"		// power and cover at the mouse while a building is placed
 #include "GameClient/GXRebuildLost.h"		// rebuild what I lost
 #include "GameClient/GXAutoRepair.h"		// idle builders repair what is damaged nearby
+#include "GameClient/GXHealthBars.h"		// health bars on damaged units
 #include "GameLogic/GXOrderQueueList.h"		// orders one after another
 #include "GameLogic/Module/RebuildHoleBehavior.h"
 #include "GameClient/GXSceneSkip.h"			// Space skips a mission's scene
@@ -1875,6 +1876,17 @@ bool gxCaptureBarOn()
 	if (s_gxCaptureBarOn < 0)
 		s_gxCaptureBarOn = gxHudSetting( "CaptureBar", 1 ) != 0 ? 1 : 0;
 	return s_gxCaptureBarOn == 1;
+}
+
+static Int s_gxHealthBars = -1;	// GeneralsX: GXHud.ini HealthBars (GameClient/GXHealthBars.h); -1 = not read yet for this match
+int gxHealthBarsMode()
+{
+	if (s_gxHealthBars < 0)
+	{
+		s_gxHealthBars = GXHealthBarsRule::mode( gxHudSetting( "HealthBars", GXHealthBarsRule::MINE ) );
+		fprintf( stderr, "[GXHEALTH] health bars on damaged units %d\n", s_gxHealthBars );
+	}
+	return s_gxHealthBars;
 }
 
 static Int s_gxBuildBarOn = -1;	// GeneralsX: GXHud.ini BuildBar; -1 = not read yet for this match
@@ -3660,6 +3672,7 @@ void InGameUI::reset()
 	s_gxFactoryPicturesOn = -1;
 	s_gxBuildBarOn = -1;
 	s_gxCaptureBarOn = -1;
+	s_gxHealthBars = -1;
 	GXCaptureBar::clear( gxCaptureBoard() );
 	s_gxAimCirclesOn = -1;	// and the aim circles' switch, with nothing left on the ground
 	GXAimCircle::clear( GXAimCircle::state() );

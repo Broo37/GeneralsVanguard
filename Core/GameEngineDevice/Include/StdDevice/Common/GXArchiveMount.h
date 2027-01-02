@@ -95,13 +95,8 @@ inline bool samePath(const std::string& lhs, const std::string& rhs)
 #endif
 }
 
-/// Is the archive named `archiveName` one of GV's own overlay archives BY NAME? An unmigrated install keeps them in the
-/// game folder rather than an overlay folder (loadPatchOverlay then skips, the overlay being the asset root), so their
-/// names are all that says they are GV's there; the BIG file systems ask this of game-folder archives only, at mount. EXACT names, every archive GeneralsXPatch has ever shipped
-/// (scripts/build/overlay-archives.txt, overlay-optional.txt and their history): nothing prunes a dropped entry, so the
-/// Leikeze hotkey archives, one carrying a non-empty CommandButton.ini, still sit on old installs. A prefix would also
-/// claim a mod's own "!GXBalance.big". Compares the file name only, ignoring case.
-inline bool isOverlayArchiveName(const char* archiveName)
+/// Does `archiveName` (a path or a bare name) have the file name `name`? Ignoring case.
+inline bool hasFileName(const char* archiveName, const char* name)
 {
 	if (archiveName == nullptr) {
 		return false;
@@ -112,16 +107,42 @@ inline bool isOverlayArchiveName(const char* archiveName)
 			leaf = p + 1;
 		}
 	}
+#ifdef _WIN32
+	return _stricmp(leaf, name) == 0;
+#else
+	return strcasecmp(leaf, name) == 0;
+#endif
+}
+
+/// The community patch of the plain game's rules, one of the overlay archives below.
+static const char* const kCommunityPatchName = "500_900_CommunityPatch_CoreINI.big";
+
+/// Is this the community patch, and does the started pack's card (Common/GXPackCard.h) want to run without it? Then it says so in
+/// the log and the caller mounts nothing. `from` is where the archive was found. Not for a mod folder's own archives.
+inline bool leaveOutCommunityPatch(bool wanted, const char* archiveName, const char* from)
+{
+	if (wanted || !hasFileName(archiveName, kCommunityPatchName)) {
+		return false;
+	}
+	fprintf(stderr, "[GXPACK] left out of the %s: %s\n", from, archiveName);
+	fflush(stderr);
+	return true;
+}
+
+/// Is the archive named `archiveName` one of GV's own overlay archives BY NAME? An unmigrated install keeps them in the
+/// game folder rather than an overlay folder (loadPatchOverlay then skips, the overlay being the asset root), so their
+/// names are all that says they are GV's there; the BIG file systems ask this of game-folder archives only, at mount. EXACT names, every archive GeneralsXPatch has ever shipped
+/// (scripts/build/overlay-archives.txt, overlay-optional.txt and their history): nothing prunes a dropped entry, so the
+/// Leikeze hotkey archives, one carrying a non-empty CommandButton.ini, still sit on old installs. A prefix would also
+/// claim a mod's own "!GXBalance.big". Compares the file name only, ignoring case.
+inline bool isOverlayArchiveName(const char* archiveName)
+{
 	static const char* const kNames[] = {
 		"!!GXCameoHD.big", "!!GXEmblemHD.big", "!!GXModelsHD.big", "!!GXPropsHD.big", "!GXUI.big", "!GXUIHD.big",
 		"!GXUISide.big", "340_ControlBarPro-Fix1440ZH.big", "340_ControlBarPro1440ZH.big", "340_ControlBarProZH.big",
-		"500_900_CommunityPatch_CoreINI.big", "!HotkeysLeikezeIndicatorsZH.big", "!HotkeysLeikezeZH.big" };
+		kCommunityPatchName, "!HotkeysLeikezeIndicatorsZH.big", "!HotkeysLeikezeZH.big" };
 	for (const char* name : kNames) {
-#ifdef _WIN32
-		if (_stricmp(leaf, name) == 0) {
-#else
-		if (strcasecmp(leaf, name) == 0) {
-#endif
+		if (hasFileName(archiveName, name)) {
 			return true;
 		}
 	}

@@ -74,8 +74,17 @@ int main()
 	// ---- which way a general looks, so the two look at each other
 	CHECK( facing( "PAAirGen_L", true ) == 1 && facing( "PAAirGen_W", false ) == -1 );		// Granger aims to the right, then turns left
 	CHECK( facing( "PASuperwpnGen_L", true ) == 0 && facing( "PNInfantryGen_W", false ) == -1 );
-	CHECK( facing( "PUSalvageGen_L", true ) == -1 && facing( "PUSalvageGen_L", false ) == 0 );		// one name, two poses
+	CHECK( facing( "PUStealth_L", true ) == -1 && facing( "PUStealth_W", false ) == -1 );
+	CHECK( facing( "My_TankGen_L", true ) == 0 && facing( "My_TankGen_L", false ) == 0 );		// a mod's general, without its list
 	CHECK( facing( "SomethingElse", true ) == 0 && facing( "PAAir", true ) == 0 && facing( nullptr, true ) == 0 );
+	// with a mod's list: its own generals, and another answer for one the engine knows
+	GXPackLists::lists() = GXPackLists::parse( "[PortraitFacing]\nMy_TankGen_* = Left Front\nMy_Other_L = right\nPUStealth_* = Right Left\nPAAirGen_* = Up Down\n" );
+	CHECK( facing( "My_TankGen_L", true ) == -1 && facing( "My_TankGen_L", false ) == 0 );		// one name, two poses
+	CHECK( facing( "My_Other_L", true ) == 1 && facing( "My_Other_L", false ) == 1 && facing( "My_Other_W", false ) == 0 );
+	CHECK( facing( "PUStealth_L", true ) == 1 && facing( "PUStealth_W", false ) == -1 );
+	CHECK( facing( "PAAirGen_L", true ) == 1 && facing( "PAAirGen_W", false ) == -1 );		// a line that is not understood: the engine's
+	CHECK( facing( "PNTankGen_L", true ) == -1 && facing( "SomethingElse", true ) == 0 && facing( nullptr, true ) == 0 );
+	GXPackLists::lists() = GXPackLists::Lists();
 	CHECK( turnedFor( 1, true ) == false && turnedFor( -1, true ) && turnedFor( 1, false ) && !turnedFor( -1, false ) && !turnedFor( 0, true ) && !turnedFor( 0, false ) );
 
 	if( s_failed == 0 )

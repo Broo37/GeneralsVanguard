@@ -44,9 +44,11 @@
 #include "GameClient/GameWindow.h"
 #include "GameClient/GXPortrait.h"
 #include "GameClient/GXSpectatorHud.h"
+#include "GameClient/GXUserPictures.h"
 
 #include <string>
 #include <utility>
+#include <vector>
 
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
 const FieldParse Image::m_imageFieldParseTable[] =
@@ -418,95 +420,31 @@ std::string gxHudIniText()
 	* Generals: the lobby's little side icon, also the badge beside the general's name and the score screen's, 96 in 128 too.
 	* Medals: the round buttons of the Generals Challenge menu, three pictures each: plain, under the mouse, picked.
 	* Portraits: 1024 square, the Challenge menu's small one 512; see gxPortraitFor for the windows that show them.
-	* One whose file or whose image is missing stays the game's own. */
+	* Which image shows which file: GXUserPictures.h. One whose file or whose image is missing stays the game's own. */
 void ImageCollection::gxLogoLook()
 {
 	if( TheMappedImageCollection != this || TheFileSystem == nullptr || TheGlobalData == nullptr )
 		return;
 	const GXSpectatorHud::Settings set = GXSpectatorHud::parseSettings( gxHudIniText() );
-	if( set.playerLogoLook != 0 )
+	const auto show = [this]( GXUserPictures::Group group, const char *what )
 	{
-		static const GxUserImage LOGOS[] =
-		{
-			{ "AmericaProLogo", "GXLogo_usa.tga", 512, 0 },
-			{ "ChinaProLogo", "GXLogo_china.tga", 512, 0 },
-			{ "GlaProLogo", "GXLogo_gla.tga", 512, 0 },
-			{ "SAFactionLogoLg_US", "GXLogoSmall_usa.tga", 128, 16 },
-			{ "SNFactionLogoLg_China", "GXLogoSmall_china.tga", 128, 16 },
-			{ "SUFactionLogoLg_GLA", "GXLogoSmall_gla.tga", 128, 16 },
-		};
-		fprintf( stderr, "[GXLOOK] faction logos: %d of 6 from the user's folder\n", gxUserImages( LOGOS, ARRAY_SIZE( LOGOS ) ) );
-	}
-	if( set.playerGeneralLook != 0 )
-	{
-		static const GxUserImage GENERALS[] =
-		{
-			{ "GameinfoAMRCA", "GXGeneral_usa.tga", 128, 16 },
-			{ "GameinfoAirforce", "GXGeneral_airforce.tga", 128, 16 },
-			{ "GameinfoLaser", "GXGeneral_laser.tga", 128, 16 },
-			{ "GameinfoSuperWeapon", "GXGeneral_superweapon.tga", 128, 16 },
-			{ "GameinfoArmor", "GXGeneral_armor.tga", 128, 16 },
-			{ "GameinfoCHINA", "GXGeneral_china.tga", 128, 16 },
-			{ "GameinfoTank", "GXGeneral_tank.tga", 128, 16 },
-			{ "GameinfoInfantry", "GXGeneral_infantry.tga", 128, 16 },
-			{ "GameinfoNuke", "GXGeneral_nuke.tga", 128, 16 },
-			{ "GameinfoSpecialWeapons", "GXGeneral_special.tga", 128, 16 },
-			{ "GameinfoGLA", "GXGeneral_gla.tga", 128, 16 },
-			{ "GameinfoToxins", "GXGeneral_toxin.tga", 128, 16 },
-			{ "GameinfoDemolition", "GXGeneral_demolition.tga", 128, 16 },
-			{ "GameinfoStealth", "GXGeneral_stealth.tga", 128, 16 },
-			{ "GameinfoSalvage", "GXGeneral_salvage.tga", 128, 16 },
-		};
-		fprintf( stderr, "[GXLOOK] generals' icons: %d of 15 from the user's folder\n", gxUserImages( GENERALS, ARRAY_SIZE( GENERALS ) ) );
-	}
-	if( set.playerMedalLook != 0 )
-	{
-		static const struct { const char *image; const char *file; } MEDALS[] =
-		{
-			{ "AirGeneral", "airforce" }, { "LaserGeneral", "laser" }, { "SuperWGeneral", "superweapon" }, { "USAGeneral", "armor" },
-			{ "TankGeneral", "tank" }, { "InfantryGeneral", "infantry" }, { "NukeGeneral", "nuke" }, { "ChinaGeneral", "special" },
-			{ "ToxinGeneral", "toxin" }, { "DemoGeneral", "demolition" }, { "StealthGeneral", "stealth" }, { "GLAGeneral", "salvage" },
-		};
-		static const struct { const char *image; const char *file; } STATES[] = { { "_slvr", "" }, { "_blue", "_over" }, { "_orng", "_picked" } };
+		const std::vector<GXUserPictures::Picture> pictures = GXUserPictures::picturesOf( group );
 		Int changed = 0;
-		for( size_t i = 0; i < ARRAY_SIZE( MEDALS ); ++i )
-			for( size_t k = 0; k < ARRAY_SIZE( STATES ); ++k )
-			{
-				AsciiString image, file;
-				image.format( "%s%s", MEDALS[ i ].image, STATES[ k ].image );
-				file.format( "GXMedal_%s%s.tga", MEDALS[ i ].file, STATES[ k ].file );
-				const GxUserImage one = { image.str(), file.str(), 128, 16 };
-				changed += gxUserImages( &one, 1 );
-			}
-		fprintf( stderr, "[GXLOOK] generals' medals: %d of 36 from the user's folder\n", changed );
-	}
+		for( const GXUserPictures::Picture &p : pictures )
+		{
+			const GxUserImage one = { p.image.c_str(), p.file.c_str(), p.side, p.edge };
+			changed += gxUserImages( &one, 1 );
+		}
+		fprintf( stderr, "[GXLOOK] %s: %d of %d from the user's folder\n", what, changed, (Int)pictures.size() );
+	};
+	if( set.playerLogoLook != 0 )
+		show( GXUserPictures::LOGOS, "faction logos" );
+	if( set.playerGeneralLook != 0 )
+		show( GXUserPictures::GENERALS, "generals' icons" );
+	if( set.playerMedalLook != 0 )
+		show( GXUserPictures::MEDALS, "generals' medals" );
 	if( set.playerPortraitLook != 0 )
-	{
-		static const struct { const char *image; const char *file; } PORTRAITS[] =
-		{
-			{ "PAAirGen", "airforce" }, { "PALaserGen", "laser" }, { "PASuperwpnGen", "superweapon" }, { "PNTankGen", "tank" },
-			{ "PNInfantryGen", "infantry" }, { "PNNukeGen", "nuke" }, { "PNBossGen", "special" }, { "PUThraxGen", "toxin" },
-			{ "PUDemolGen", "demolition" }, { "PUStealth", "stealth" },
-		};
-		static const struct { const char *image; const char *file; Int side; } POSES[] =
-			{ { "", "", 1024 }, { "_S", "_small", 512 }, { "_L", "_lost", 1024 }, { "_W", "_won", 1024 } };
-		static const GxUserImage ONE_POSE[] =		// two generals of Shockwave Chaos have one picture for everything; gxPortraitFor finds their other poses
-		{
-			{ "PAArmorGen_L", "GXPortrait_armor.tga", 1024, 0 }, { "PAArmorGen_S", "GXPortrait_armor_small.tga", 512, 0 },
-			{ "PUSalvageGen_L", "GXPortrait_salvage.tga", 1024, 0 }, { "PUSalvageGen_S", "GXPortrait_salvage_small.tga", 512, 0 },
-		};
-		Int changed = gxUserImages( ONE_POSE, ARRAY_SIZE( ONE_POSE ) );
-		for( size_t i = 0; i < ARRAY_SIZE( PORTRAITS ); ++i )
-			for( size_t k = 0; k < ARRAY_SIZE( POSES ); ++k )
-			{
-				AsciiString image, file;
-				image.format( "%s%s", PORTRAITS[ i ].image, POSES[ k ].image );
-				file.format( "GXPortrait_%s%s.tga", PORTRAITS[ i ].file, POSES[ k ].file );
-				const GxUserImage one = { image.str(), file.str(), POSES[ k ].side, 0 };
-				changed += gxUserImages( &one, 1 );
-			}
-		fprintf( stderr, "[GXLOOK] generals' portraits: %d of 44 from the user's folder\n", changed );
-	}
+		show( GXUserPictures::PORTRAITS, "generals' portraits" );
 	fflush( stderr );
 }
 

@@ -1,7 +1,7 @@
 // Host test for the lists of a pack (gxlists.txt). No engine needed:
 //   cl /std:c++17 /EHsc /nologo /I Core\GameEngine\Include tests\gx\pack_lists_test.cpp && pack_lists_test.exe
 // Exit code 0 = all checks passed; each failed check prints its line. What each look makes of its section: big_blast_test.cpp,
-// toxin_fog_core_test.cpp, battlefield_looks_core_test.cpp.
+// toxin_fog_core_test.cpp, battlefield_looks_core_test.cpp, user_pictures_test.cpp, portrait_core_test.cpp.
 
 #include "Common/GXPackLists.h"
 
@@ -38,6 +38,18 @@ int main()
 		l = parse( std::string( "[" ) + sectionName( s ) + "]\nA = B\n" );
 		CHECK( l.names() == 1 && l.of[s].size() == 1 );
 	}
+
+	// the pictures' sections: a file, its side and its edge; a word; two words behind a '*'
+	l = parse( "[LogoPictures]\nMy_Logo = My_File2.tga 512\n[GeneralPictures]\nMy_Icon = My_File.tga 128 16\n[MedalPictures]\nMy_Medal = tank\n"
+		"[PortraitPictures]\nMy_Tank_L = None\n[PortraitFacing]\nMy_Tank_* = Left Front\n" );
+	CHECK( l.names() == 5 && l.sections() == 5 );
+	e = l.exact( LOGO_PICTURES, "my_logo" );
+	CHECK( e != nullptr && e->values[0] == "My_File2.tga" && e->numbers( n, 2 ) == 1 && n[0] == 512.0f );
+	e = l.exact( GENERAL_PICTURES, "My_Icon" );
+	CHECK( e != nullptr && e->numbers( n, 2 ) == 2 && n[0] == 128.0f && n[1] == 16.0f );
+	CHECK( l.exact( MEDAL_PICTURES, "My_Medal" ) != nullptr && l.exact( PORTRAIT_PICTURES, "My_Tank_L" ) != nullptr );
+	e = l.find( PORTRAIT_FACING, "My_Tank_W" );
+	CHECK( e != nullptr && e->values.size() == 2 && e->values[1] == "Front" );
 
 	// a newer file: a section this exe does not know swallows its lines; lines without '=', a name or a value are left out
 	l = parse( "[Gas]\nA = Viral Cloud\n[Weather]\nB = Viral Cloud\n[Gas]\nC = Viral Cloud\nD\nE =\n= F\n" );

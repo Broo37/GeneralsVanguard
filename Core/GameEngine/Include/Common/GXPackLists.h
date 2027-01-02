@@ -44,6 +44,24 @@
 //     FireColour = 1.0 0.55 0.15
 //     FirstFire = My_TankFire         ; the particle system tried first for a burning tank
 //
+// The next ones are for the pictures a launcher puts in the user's Textures folder (GameClient/GXUserPictures.h): the mod's image that
+// shows one. "None": the image stays the game's own.
+//
+//     [LogoPictures]                  ; faction logos (GXHud.ini PlayerLogoLook)
+//     My_BigLogo = GXLogo_usa.tga 512 ; the file, its side in pixels, and the empty edge around the picture in it (0 without)
+//
+//     [GeneralPictures]               ; generals' icons (PlayerGeneralLook), the same way
+//     My_TankIcon = GXGeneral_tank.tga 128 16
+//
+//     [MedalPictures]                 ; round buttons of the Generals Challenge menu (PlayerMedalLook): a medal without its ending
+//     My_Medal = tank                 ; My_Medal_slvr, _blue and _orng show GXMedal_tank.tga, GXMedal_tank_over.tga and ..._picked.tga
+//
+//     [PortraitPictures]              ; generals' portraits (PlayerPortraitLook), as the logos. A general with one image for every pose:
+//     My_Tank_L = GXPortrait_tank.tga 1024    ; the front picture; the engine finds ..._lost and ..._won beside it
+//
+//     [PortraitFacing]                ; which way a general looks in the image for a loss and for a win. '*' allowed
+//     My_Tank_* = Left Front          ; Left, Right or Front (at the viewer); one word: the same for both
+//
 // Only the standard library here, nothing of the engine: tests/gx/pack_lists_test.cpp. Read by CommandLine::parseCommandLineForMod.
 
 #pragma once
@@ -61,13 +79,14 @@ enum { MAX_FILE_BYTES = 256 * 1024 };
 enum Section
 {
 	NUKE_BLASTS = 0, NUKE_PARTS, SMALL_NUKE_PARTS, FUEL_BOMBS, GAS, GAS_WORDS, GAS_PICTURES, HELICOPTERS, FIRE,
+	LOGO_PICTURES, GENERAL_PICTURES, MEDAL_PICTURES, PORTRAIT_PICTURES, PORTRAIT_FACING,
 	SECTION_COUNT
 };
 
 inline const char *sectionName( int section )
 {
 	static const char *const names[SECTION_COUNT] = { "NukeBlasts", "NukeParts", "SmallNukeParts", "FuelBombs", "Gas", "GasWords", "GasPictures",
-		"Helicopters", "Fire" };
+		"Helicopters", "Fire", "LogoPictures", "GeneralPictures", "MedalPictures", "PortraitPictures", "PortraitFacing" };
 	return names[section];
 }
 

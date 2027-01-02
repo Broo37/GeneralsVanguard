@@ -28,6 +28,8 @@
 #include <cstddef>
 #include <cstring>
 
+#include "Common/GXPackLists.h"
+
 namespace GXPortrait
 {
 
@@ -52,8 +54,8 @@ inline bool isOurs( const char *file )
 	return true;
 }
 
-/// The file of a general's other pose: "GXPortrait_armor.tga" and "_lost" make "GXPortrait_armor_lost.tga". Two generals of
-/// Shockwave Chaos name their front picture for a loss and a win too; ours may have a picture for each. False, and an empty
+/// The file of a general's other pose: "GXPortrait_armor.tga" and "_lost" make "GXPortrait_armor_lost.tga". A mod's
+/// general may name his front picture for a loss and a win too; ours may have a picture for each. False, and an empty
 /// name, when the file is not ours, has a pose already or does not fit.
 inline bool posed( const char *file, const char *pose, char *out, size_t size )
 {
@@ -126,14 +128,25 @@ inline Pair pairFor( int x, int y, int width, int height, int screenWidth )
 }
 
 /// Which way the general looks or points in his picture for a loss or a win: -1 to the left, 1 to the right, 0 at the viewer.
-/// By the name of the game's image (ChallengeMode.ini of Shockwave Chaos); our remakes keep the poses.
+/// By the name of the game's image (ChallengeMode.ini); our remakes keep the poses. A mod's own generals, and ones it has other
+/// pictures of, are in its gxlists.txt ([PortraitFacing], Common/GXPackLists.h).
 inline int facing( const char *image, bool lost )
 {
 	static const struct { const char *general; signed char lost, won; } GENERALS[] =
 	{
 		{ "PAAirGen_", 1, -1 }, { "PALaserGen_", 1, 0 }, { "PNTankGen_", -1, -1 }, { "PNInfantryGen_", 0, -1 }, { "PNNukeGen_", -1, 0 },
-		{ "PNBossGen_", -1, 0 }, { "PUThraxGen_", -1, 0 }, { "PUDemolGen_", -1, -1 }, { "PUStealth_", -1, -1 }, { "PUSalvageGen_", -1, 0 },
+		{ "PNBossGen_", -1, 0 }, { "PUThraxGen_", -1, 0 }, { "PUDemolGen_", -1, -1 }, { "PUStealth_", -1, -1 },
 	};
+	if( const GXPackLists::Entry *line = GXPackLists::lists().find( GXPackLists::PORTRAIT_FACING, image ) )
+	{
+		const char *word = line->values[ lost || line->values.size() < 2 ? 0 : 1 ].c_str();
+		if( GXPackLists::same( word, "Left" ) )
+			return -1;
+		if( GXPackLists::same( word, "Right" ) )
+			return 1;
+		if( GXPackLists::same( word, "Front" ) )
+			return 0;
+	}
 	if( image != nullptr )
 		for( size_t i = 0; i < sizeof( GENERALS ) / sizeof( GENERALS[ 0 ] ); ++i )
 			if( std::strncmp( image, GENERALS[ i ].general, std::strlen( GENERALS[ i ].general ) ) == 0 )

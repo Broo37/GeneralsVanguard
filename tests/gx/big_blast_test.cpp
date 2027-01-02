@@ -123,6 +123,29 @@ int main()
 		CHECK( GXNuke::hazeLeft( 3.0f ) == 0.0f && GXNuke::hazeLeft( 10.0f ) < 0.2f && GXNuke::hazeLeft( 17.0f ) == 1.0f && GXNuke::hazeLeft( GXNuke::LIFE ) == 1.0f );
 	}
 
+	// ---- the smaller nukes
+	{
+		using GXNuke::smallOf;
+		using GXNuke::smallPartOf;
+		CHECK( smallOf( "WeaponFX_NukeCannon" ).size > 0.3f && smallOf( "FX_NukeGLA" ).size > smallOf( "WeaponFX_NukeCannon" ).size && smallOf( "WeaponFX_NukeCannon" ).speed > 1.0f );
+		for( const char *other : { "", "FX_ChappoNuke", "FX_NukeInitial", "WeaponFX_NukeCannonMuzzleFlash", "Neutron_WeaponFX_NukeCannon", "WeaponFX_MOAB_Blast", "FX_NukeCannonDamageTransition" } )
+			CHECK( smallOf( other ).size == 0.0f );
+		CHECK( smallOf( nullptr ).size == 0.0f && GXNuke::sizeOf( "WeaponFX_NukeCannon" ) == 0.0f );
+		for( const char *cloud : { "NukeCannonMushroomStem", "NukeCannonMushroomExplosion2", "NukeGLAMushroomCloudRing", "NukeBombTruckShockwave", "NukeBaikonurRing", "NukeShockwaveInvertedThree", "NukeMushroomRingSmoke", "SiegeCannonShockwaveTruckMushroomRing", "NukeCannonBlastWave" } )
+			CHECK( smallPartOf( cloud ).part == GXNuke::PART_CLOUD && !smallPartOf( cloud ).shared && partOf( cloud ) != PART_GAS && GXNuke::partOf( cloud ) == GXNuke::PART_NONE );
+		for( const char *flash : { "NukeFlare", "NukeCannonFlare", "NukeGLAFlare", "NukeBombTruckFlare" } )
+			CHECK( smallPartOf( flash ).part == GXNuke::PART_FLASH && !smallPartOf( flash ).shared );
+		CHECK( smallPartOf( "NeutronFlare" ).shared && smallPartOf( "NeutronDustRingDust" ).part == GXNuke::PART_CLOUD );
+		for( const char *stays : { "", "Nuke", "NukeRadiationInitial", "NukeCannonMuzzleFlash", "SeismicShockwave", "NewNukeMushroomStem", "NukeDustShockwave" } )
+			CHECK( smallPartOf( stays ).part == GXNuke::PART_NONE );
+		for( const float size : { 0.30f, 0.42f, 0.55f, 0.80f } )
+			for( float s = 0.0f; s < GXNuke::LIFE; s += 0.05f )
+			{
+				TestCloud c;
+				CHECK( GXNuke::cloudAt( s, 500.0f, 400.0f, 20.0f, 0.2f, -0.25f, 431.0f, 0.5f, size, c ) && GXRender::FogMath::usable( c ) );
+			}
+	}
+
 	// ---- a blast among two fogs: its own kind, steps and slope reach the shader, in the right order
 	{
 		using namespace GXRender::FogMath;

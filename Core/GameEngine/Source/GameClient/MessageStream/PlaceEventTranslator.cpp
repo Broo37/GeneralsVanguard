@@ -61,6 +61,13 @@ static Bool gxShiftHeld()
 	return TheKeyboard != nullptr && TheKeyboard->isShift();
 }
 
+#if RTS_ZEROHOUR
+// GeneralsX: a building slides flush beside another (GXSnapBuild.inl, in InGameUI.cpp)
+void gxSnapPress( const Coord3D *ground, Object *builder );		///< the button went down: where it stands then is kept
+Bool gxSnapAnchor( Coord3D *at, Real *angle );								///< that spot and facing, for the picture and the order
+Real gxSnapAngleBefore( Real angle );													///< without the facing it took from a neighbour
+#endif
+
 //-------------------------------------------------------------------------------------------------
 PlaceEventTranslator::PlaceEventTranslator() : m_frameOfUpButton(-1)
 {
@@ -135,6 +142,9 @@ GameMessageDisposition PlaceEventTranslator::translateGameMessage(const GameMess
 				// set this location as the placement anchor
 				TheInGameUI->setPlacementStart( &mouse );
 				s_gxShiftPress = gxShiftHeld();	// GeneralsX: SHIFT_PLACE_BUILDINGS
+#if RTS_ZEROHOUR
+				gxSnapPress( &world, builderObject );
+#endif
 
 /*
 //
@@ -216,6 +226,11 @@ GameMessageDisposition PlaceEventTranslator::translateGameMessage(const GameMess
 
 				if( isLineBuild && !TheTacticalView->screenToTerrain( &anchorEnd, &worldEnd ) )
 					break;
+
+#if RTS_ZEROHOUR
+				angle = gxSnapAngleBefore( angle );
+				gxSnapAnchor( &worldStart, &angle );
+#endif
 
 				Object *builderObj = TheGameLogic->findObjectByID( TheInGameUI->getPendingPlaceSourceObjectID() );
 

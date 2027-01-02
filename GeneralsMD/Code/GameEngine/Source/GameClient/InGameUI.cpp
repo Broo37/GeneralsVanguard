@@ -32,6 +32,7 @@
 #include <cstdarg>
 #include "GameClient/GXBattlefieldLooks.h"
 #include "GameClient/RemasterBattleScars.h"
+#include "GameClient/GXSnapBuild.h"
 #include "GameClient/GXTextColor.h"
 #include "GameClient/GXSuperweaponAddPolicy.h"
 #include "GameClient/GXSuperweaponTimers.h"
@@ -2388,6 +2389,7 @@ void InGameUI::evaluateSoloNexus( Drawable *newlyAddedDrawable )
 
 }
 
+#include "GXSnapBuild.inl"		// GeneralsX: a building slides flush beside another
 
 void InGameUI::handleBuildPlacements()
 {
@@ -2400,7 +2402,7 @@ void InGameUI::handleBuildPlacements()
 	{
 		ICoord2D loc;
 		Coord3D world;
-		Real angle = m_placeIcon[ 0 ]->getOrientation();
+		Real angle = gxSnapAngleBefore( m_placeIcon[ 0 ]->getOrientation() );
 
 		// update the angle of the icon to match any placement angle and pick the
 		// location the icon will be at (anchored is the start, otherwise it's the mouse)
@@ -2453,6 +2455,7 @@ void InGameUI::handleBuildPlacements()
 		to do is set a simple angle and have it automatically change, ug! */
 		if( TheTacticalView->screenToTerrain( &loc, &world ) )
 		{
+			gxSnapPicture( &world, &angle );		// GeneralsX: flush beside a building of the player's own
 			m_placeIcon[ 0 ]->setPosition( &world );
 			m_placeIcon[ 0 ]->setOrientation( angle );
 
@@ -5265,6 +5268,7 @@ void InGameUI::destroyPlacementIcons()
 
 	}
 	TheTerrainVisual->removeAllBibs();
+	gxSnapForget();
 
 }
 
@@ -5415,6 +5419,7 @@ ObjectID InGameUI::getPendingPlaceSourceObjectID()
 //-------------------------------------------------------------------------------------------------
 void InGameUI::setPlacementStart( const ICoord2D *start )
 {
+	gxSnapRelease();
 
 	// if we have a start point we turn "on" the interface, otherwise we turn it "off"
 	if( start )

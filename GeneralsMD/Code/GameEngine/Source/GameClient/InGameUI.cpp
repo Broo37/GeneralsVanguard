@@ -146,6 +146,7 @@
 #include "GameClient/GXSupplyWarn.h"		// a supply pile is running low
 #include "GameClient/GXNewsFeed.h"			// every line the game tells the player, as a feed
 #include "GameClient/GXRebuildLost.h"		// rebuild what I lost
+#include "GameClient/GXAutoRepair.h"		// idle builders repair what is damaged nearby
 #include "GameLogic/GXOrderQueueList.h"		// orders one after another
 #include "GameLogic/Module/RebuildHoleBehavior.h"
 #include "GameClient/GXSceneSkip.h"			// Space skips a mission's scene

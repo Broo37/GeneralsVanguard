@@ -68,6 +68,7 @@
 #include "GameClient/GXHotKeyBatch.h"
 #if RTS_ZEROHOUR
 #include "GameLogic/GameLogic.h"
+#include "GameLogic/GXOrderQueueList.h"	// GeneralsX: orders one after another
 #endif
 //-----------------------------------------------------------------------------
 // DEFINES ////////////////////////////////////////////////////////////////////
@@ -110,12 +111,39 @@ static const char *gxHotKeyWindowCommand( const GameWindow *win )
 static Bool gxBatchHotKey( Int key, Int modState )
 {
 #if RTS_ZEROHOUR
-	return TheGameLogic != nullptr && GXHotKeyBatch::fires( TheGameLogic->getGxProRules(), ( modState & SHIFT ) != 0,
+	return TheGameLogic != nullptr && GXHotKeyBatch::fires( TheGameLogic->getGxProRules() | TheGameLogic->gxShiftRules(), ( modState & SHIFT ) != 0,
 		( modState & CTRL ) != 0, ( modState & ALT ) != 0, GXMetaOwnsChord( key, modState ) );
 #else
 	return FALSE;
 #endif
 }
+
+// GeneralsX: orders one after another (Common/GXOrderQueue.h) - Shift is held for the whole list, so the keys of Attack Move and
+// Guard must work with it. Every other button stays as it was.
+static Bool gxOrderHotKey( Int key, Int modState )
+{
+#if RTS_ZEROHOUR
+	return modState == SHIFT && gxOrderQueueOn() && !GXMetaOwnsChord( key, modState );
+#else
+	return FALSE;
+#endif
+}
+
+static Bool gxIsOrderButton( const CommandButton *command )
+{
+	switch( command->getCommandType() )
+	{
+		case GUI_COMMAND_ATTACK_MOVE:
+		case GUI_COMMAND_GUARD:
+		case GUI_COMMAND_GUARD_WITHOUT_PURSUIT:
+		case GUI_COMMAND_GUARD_FLYING_UNITS_ONLY:
+			return TRUE;
+		default:
+			return FALSE;
+	}
+}
+
+static Bool s_gxHeldBuilds = TRUE, s_gxHeldOrders = FALSE;	// what executeHotKey may press while a modifier is held
 
 //-----------------------------------------------------------------------------
 GameMessageDisposition HotKeyTranslator::translateGameMessage(const GameMessage *msg)
@@ -149,7 +177,9 @@ GameMessageDisposition HotKeyTranslator::translateGameMessage(const GameMessage 
 		}
 		// GeneralsX: SHIFT_PRODUCTION_QUEUE - retail fires no hotkey while a modifier is held; under the rule Shift/Ctrl reach a unit's
 		// build button (executeHotKey below), which queues the batch a click with those keys does.
-		if( newModState != 0 && !gxBatchHotKey( msg->getArgument(0)->integer, newModState ) )
+		s_gxHeldBuilds = newModState != 0 && gxBatchHotKey( msg->getArgument(0)->integer, newModState );
+		s_gxHeldOrders = newModState != 0 && gxOrderHotKey( msg->getArgument(0)->integer, newModState );
+		if( newModState != 0 && !s_gxHeldBuilds && !s_gxHeldOrders )
 		{
 			if( GXKeyTraceEnabled() )
 			{
@@ -323,7 +353,8 @@ Bool HotKeyManager::executeHotKey( const AsciiString& keyIn, Bool unitBuildOnly 
 	if( !win )
 		return FALSE;
 	const CommandButton *gxCommand = (const CommandButton *)GadgetButtonGetData( win );
-	if( unitBuildOnly && ( gxCommand == nullptr || gxCommand->getCommandType() != GUI_COMMAND_UNIT_BUILD ) )
+	if( unitBuildOnly && ( gxCommand == nullptr || !( gxCommand->getCommandType() == GUI_COMMAND_UNIT_BUILD ? s_gxHeldBuilds
+			: s_gxHeldOrders && gxIsOrderButton( gxCommand ) ) ) )
 		return FALSE;
 	s_gxHotKeyCommand = gxCommand ? (Int)gxCommand->getCommandType() : 0;
 	s_gxHotKeyResult = GX_HOTKEY_HIDDEN;

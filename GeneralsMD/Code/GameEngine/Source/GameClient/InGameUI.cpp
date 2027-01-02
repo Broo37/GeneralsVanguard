@@ -68,6 +68,8 @@
 #include "GameClient/GXSpectatorHud.h"
 #include "Common/GXSubtitle.h"				// mission subtitles: what a spoken line says
 #include "GameClient/GXSubtitleShow.h"
+#include "GameClient/GXSubtitleBox.h"			// the plate behind a caption and a spoken line
+#include "GameLogic/GXStance.h"				// unit stances: the chip asks the simulation
 #include "GameClient/GXMsgLayout.h"
 #include "GameClient/Anim2D.h"
 #include "GameClient/ControlBar.h"
@@ -140,7 +142,11 @@
 #include "GameClient/GXCaptureBar.h"
 #include "Common/GXKeptWrecks.h"
 #include "GameClient/GXAutoSave.h"			// the game saves itself
+#include "GameClient/GXQuickSave.h"			// quick save and quick load
+#include "GameClient/GXSupplyWarn.h"		// a supply pile is running low
+#include "GameClient/GXNewsFeed.h"			// every line the game tells the player, as a feed
 #include "GameClient/GXRebuildLost.h"		// rebuild what I lost
+#include "GameLogic/GXOrderQueueList.h"		// orders one after another
 #include "GameLogic/Module/RebuildHoleBehavior.h"
 #include "GameClient/GXSceneSkip.h"			// Space skips a mission's scene
 #include "GameClient/GXHostCamera.h"
@@ -1838,6 +1844,7 @@ InGameUI::InGameUI()
 }
 
 static void gxSpectatorHudFreeStrings();		// GeneralsX: GXSpectatorHud.inl, included at the end of this file
+static void gxStanceChipReset();					// unit stances, in GXSpectatorHud.inl too
 static void gxStrikeSoonBegin();					// strike warnings, in GXSpectatorHud.inl too
 static void gxStrikeSoon( const Object *launcher, const SpecialPowerTemplate *power, Int readySecs, Bool ready );
 static Bool gxSpectatorHudOn();
@@ -3267,7 +3274,9 @@ struct GXSubtitleLine
 	UnsignedInt bornMs;
 	UnsignedInt lifeMs;
 	Bool live;
+	Bool eva;		///< the base computer said it (the subtitle box's tag)
 };
+static Bool s_gxSubtitleFromEva = FALSE;
 static GXSubtitleLine s_gxSubtitles[GXSubtitle::SLOTS];
 static Int s_gxSubtitlesOn = -1;	// -1 = not read yet for this match
 static Int s_gxSubtitlesEva = -1;
@@ -3309,8 +3318,26 @@ Bool gxPatrolRoutesOn()
 	return s_gxPatrolRoutesOn == 1;
 }
 
+// GeneralsX: orders one after another (Common/GXOrderQueue.h). `OrderQueue = 0` in GXHud.ini: an order with Shift held is an order
+// like any other. Never in a network match, and nothing to order in a replay.
+static Int s_gxOrderQueueOn = -1;	// -1 = not read yet for this match
+
+Bool gxOrderQueueOn()
+{
+	if (s_gxOrderQueueOn < 0)
+	{
+		s_gxOrderQueueOn = gxHudSetting( "OrderQueue", 1 ) != 0 ? 1 : 0;
+		fprintf( stderr, "[GXORDERS] orders one after another %d\n", s_gxOrderQueueOn );
+	}
+	return s_gxOrderQueueOn == 1 && TheNetwork == nullptr && !TheGameLogic->isInMultiplayerGame() && !TheGameLogic->isInReplayGame();
+}
+
+#include "GXSubtitleBox.inl"
+
 static void gxSubtitleReset()
 {
+	s_gxOrderQueueOn = -1;
+	gxSubBoxReset();
 	s_gxFogOrdersOn = -1;
 	s_gxPatrolRoutesOn = -1;
 	for (Int i = 0; i < GXSubtitle::SLOTS; ++i)
@@ -3356,6 +3383,7 @@ void GXSubtitleShow( const UnicodeString &line )
 	slot.bornMs = now;
 	slot.lifeMs = GXSubtitle::showMs( (size_t)words.getLength() );
 	slot.live = TRUE;
+	slot.eva = s_gxSubtitleFromEva;
 }
 
 void GXSubtitleShowEva( const AsciiString &speechName )
@@ -3368,7 +3396,11 @@ void GXSubtitleShowEva( const AsciiString &speechName )
 	Bool found = FALSE;		// a label the text does not have comes back as "Missing: ..."
 	UnicodeString words = TheGameText->fetch( label, &found );
 	if (found)
+	{
+		s_gxSubtitleFromEva = TRUE;
 		GXSubtitleShow( words );
+		s_gxSubtitleFromEva = FALSE;
+	}
 }
 
 static void gxSubtitleDraw( const AsciiString &fontName )
@@ -3410,8 +3442,9 @@ static void gxSubtitleDraw( const AsciiString &fontName )
 		return;
 	const Int wrapW = screenW * 62 / 100;
 	const Int padX = pointSize;
-	const Int padY = pointSize / 3;
-	const Int gap = pointSize / 3;
+	const Bool boxed = gxSubBoxOn();		// the subtitle box: more air, and room for each line's tag
+	const Int padY = boxed ? pointSize / 2 : pointSize / 3;
+	const Int gap = boxed ? GXSubtitleBoxRule::tagHeight( pointSize ) + (pointSize / 3) : pointSize / 3;
 
 	Int w[GXSubtitle::SLOTS], h[GXSubtitle::SLOTS];
 	Int total = 0;
@@ -3433,6 +3466,15 @@ static void gxSubtitleDraw( const AsciiString &fontName )
 
 	// the block ends above the command bar; in a film (no bar) that is the lower part of the picture
 	Int y = (screenH * 76 / 100) - total;
+	if (boxed && s_gxCaptionBoxLive)
+	{
+		// the typed caption's plate is up: the spoken lines go above it, not across it
+		Int widest = 0;
+		for (Int n = 0; n < count; ++n)
+			widest = max( widest, w[n] + (padX * 2) );
+		y = GXSubtitleBoxRule::clearOf( s_gxCaptionBox, (screenW - widest) / 2, y - GXSubtitleBoxRule::tagHeight( pointSize ), widest,
+				total + GXSubtitleBoxRule::tagHeight( pointSize ) ) + GXSubtitleBoxRule::tagHeight( pointSize );
+	}
 	if (y < 0)
 		y = 0;
 	for (Int n = 0; n < count; ++n)
@@ -3440,7 +3482,11 @@ static void gxSubtitleDraw( const AsciiString &fontName )
 		const GXSubtitleLine &l = s_gxSubtitles[order[n]];
 		const Int alpha = GXSubtitle::alphaAt( now - l.bornMs, l.lifeMs );
 		const Int x = (screenW - w[n]) / 2;
-		TheDisplay->drawFillRect( x - padX, y, w[n] + (padX * 2), h[n] + (padY * 2), GameMakeColor( 0, 0, 0, alpha * 150 / 255 ) );
+		if (boxed)
+			gxSubBoxDraw( l.eva ? GXSubtitleBoxRule::EVA : GXSubtitleBoxRule::RADIO, x - padX, y, w[n] + (padX * 2), h[n] + (padY * 2), pointSize,
+					alpha, GXSubtitleBoxRule::accent( l.eva ? GXSubtitleBoxRule::EVA : GXSubtitleBoxRule::RADIO ), fontName );
+		else
+			TheDisplay->drawFillRect( x - padX, y, w[n] + (padX * 2), h[n] + (padY * 2), GameMakeColor( 0, 0, 0, alpha * 150 / 255 ) );
 		l.text->draw( x, y + padY, GameMakeColor( 255, 255, 255, alpha ), GameMakeColor( 0, 0, 0, alpha ) );
 		y += h[n] + (padY * 2) + gap;
 	}
@@ -3469,9 +3515,13 @@ void InGameUI::reset()
 	m_soloMapFromSkirmish = FALSE;
 	m_inputEnabled = true;
 	gxSubtitleReset();	// GeneralsX: a line said in the match that is ending is not this one's
+	gxStanceChipReset();
 	gxPhotoReset();		// GeneralsX: photo mode ends with the match
 	gxKeptWrecksReset();
 	gxAutoSaveReset();	// GeneralsX: the minutes count anew in the next match, or from a loaded save
+	gxQuickSaveReset();	// GeneralsX: a save or load asked for in the match that is ending is not this one's
+	gxSupplyWarnReset();	// GeneralsX: the piles of the match that is ending are not this one's
+	gxNewsReset();	// GeneralsX: the news of the match that is ending are not this one's
 	gxSceneSkipReset();
 	gxPendingRallyReset();	// GeneralsX: a rally point sent in the match that is ending is not this one's (HintSpy.h)
 	// reset the command bar
@@ -4281,6 +4331,8 @@ void InGameUI::addMessageText( const UnicodeString& formattedMessage, const RGBC
 		color1 = gxPlayerTextColor( colorKey );
 		color2 = color1;
 	}
+
+	gxNewsLine( formattedMessage.str(), rgbColor != nullptr, (unsigned)color1 );	// GeneralsX @feature the news feed shows it when it is on
 
 	// GeneralsX: an immediate repeat is folded in, not pushed: the list is six slots deep, so a burst of one line (an
 	// object upgrade dispatches to the whole selection) would wipe it. Identity is text AND requested style, since chat
@@ -5917,7 +5969,8 @@ void InGameUI::postDraw()
 		// the HUD draws after this list) starts under it.
 		Int toastX0 = 0, toastX1 = 0, toastY0 = 0, toastY1 = 0;
 		const Bool toastSpan = gxSpectatorHudToastZone( &toastX0, &toastX1, &toastY0, &toastY1 );
-		for( i = MAX_UI_MESSAGES - 1; i >= 0; i-- )
+		// GeneralsX @feature while the news feed shows the lines (GameClient/GXNewsFeed.h), this plain list draws none
+		for( i = gxNewsOwnsLines() ? -1 : MAX_UI_MESSAGES - 1; i >= 0; i-- )
 		{
 
 			if( m_uiMessages[ i ].displayString )
@@ -6043,6 +6096,18 @@ void InGameUI::postDraw()
 		UnsignedByte r, g, b, a;
 		GameGetColorComponents( m_militarySubtitle->color, &r, &g, &b, &a );
 		dropColor = GameMakeColor( 0, 0, 0, a );
+		{
+			// GeneralsX: the subtitle box (GXSubtitleBox.h) behind the typed words
+			Int drawnW = 0, drawnH = 0;
+			for(UnsignedInt i = 0; i <= m_militarySubtitle->currentDisplayString; i++)
+			{
+				Int lineW = 0, lineH = 0;
+				m_militarySubtitle->displayStrings[i]->getSize( &lineW, &lineH );
+				drawnW = max( drawnW, lineW );
+				drawnH += lineH;
+			}
+			gxCaptionPlate( pos.x, pos.y, drawnW, drawnH, m_militarySubtitle->displayStrings[0]->getFont()->height, m_militarySubtitle->color, m_messageFont );
+		}
 		for(UnsignedInt i = 0; i <= m_militarySubtitle->currentDisplayString; i++)
 		{
 			m_militarySubtitle->displayStrings[i]->draw(pos.x,pos.y, m_militarySubtitle->color,dropColor );
@@ -6074,6 +6139,7 @@ void InGameUI::postDraw()
 	}
 
 	gxSubtitleDraw( m_messageFont );	// GeneralsX: mission subtitles (Common/GXSubtitle.h)
+	s_gxCaptionBoxLive = FALSE;				// the subtitle box: the caption's plate is this frame's only
 
 	// draw superweapon timers
   // Also responsible for Eva saying "Superweapon is ready for launch"
@@ -6990,6 +7056,9 @@ void InGameUI::militarySubtitle( const AsciiString& label, Int duration )
 	m_militarySubtitle->displayStrings[0]->setFont(	TheFontLibrary->getFont( m_militaryCaptionTitleFont,
 		TheGlobalLanguageData->adjustFontSize(m_militaryCaptionTitlePointSize), m_militaryCaptionTitleBold ) );
 	m_militarySubtitle->color = GameMakeColor(m_militaryCaptionColor.red, m_militaryCaptionColor.green, m_militaryCaptionColor.blue, m_militaryCaptionColor.alpha);
+	// GeneralsX: the subtitle box (GXSubtitleBox.h) is as large as the whole caption from its first letter on
+	gxCaptionMeasure( title, m_militarySubtitle->displayStrings[0]->getFont(),
+		TheFontLibrary->getFont( m_militaryCaptionFont, TheGlobalLanguageData->adjustFontSize(m_militaryCaptionPointSize), m_militaryCaptionBold ), MAX_SUBTITLE_LINES );
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -9684,3 +9753,7 @@ bool RemasterBattleScars_On()
 #include "GXSceneSkip.inl"
 // GeneralsX @feature The game saves itself every few minutes, same reason.
 #include "GXAutoSave.inl"
+// GeneralsX @feature Quick save and quick load: one key each, same reason. After GXAutoSave.inl, whose helpers it shares.
+#include "GXQuickSave.inl"
+// GeneralsX @feature A supply pile at the player's supply centre is running low, same reason.
+#include "GXSupplyWarn.inl"

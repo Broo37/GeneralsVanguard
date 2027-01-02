@@ -804,6 +804,18 @@ inline void standSaid( StandList &list, unsigned id )
 			list.said[i] = true;
 }
 
+/// Tells all that were not told yet, however long they stand; how many those are.
+inline int standSayAll( StandList &list )
+{
+	int n = 0;
+	for( int i = 0; i < list.count; ++i )
+	{
+		n += list.said[i] ? 0 : 1;
+		list.said[i] = true;
+	}
+	return n;
+}
+
 struct RemindGate
 {
 	bool hadTold, hadPower;

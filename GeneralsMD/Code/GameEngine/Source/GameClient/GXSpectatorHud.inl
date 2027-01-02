@@ -5888,9 +5888,8 @@ static void girlReminders( UnsignedInt frame )
 		}
 		GXGirl::standEnd( s_girlPowers );
 		unsigned who = 0;
-		const Int due = may && GXGirl::mayRemindPower( s_girlGate, frame, LOGICFRAMES_PER_SECOND )
-				? GXGirl::standDue( s_girlPowers, frame, LOGICFRAMES_PER_SECOND, set.powerSeconds, &who ) : 0;
-		if (due > 0)
+		if (may && GXGirl::mayRemindPower( s_girlGate, frame, LOGICFRAMES_PER_SECOND )
+				&& GXGirl::standDue( s_girlPowers, frame, LOGICFRAMES_PER_SECOND, set.powerSeconds, &who ) > 0)
 			for (Int i = 0; i < readyCount && !told; ++i)
 				if (ready[i]->getSpecialPowerTemplate()->getID() == who)
 				{
@@ -5901,10 +5900,7 @@ static void girlReminders( UnsignedInt frame )
 							s_girlPower.concat( (WideChar)towupper( name.getCharAt( c ) ) );
 					if (GXGirl::Note *note = girlRemindOf( GXGirl::M_POWER_UNUSED, frame ))
 					{
-						note->count = due;		// one note for all that wait: "5 POWERS ARE READY"
-						for (Int p = 0; p < s_girlPowers.count; ++p)
-							if (GXGirl::standIsDue( s_girlPowers, p, frame, LOGICFRAMES_PER_SECOND, set.powerSeconds ))
-								s_girlPowers.said[p] = true;
+						note->count = GXGirl::standSayAll( s_girlPowers );		// one note for all: "5 POWERS ARE READY"
 						GXGirl::powerReminded( s_girlGate, frame );
 						told = TRUE;
 					}

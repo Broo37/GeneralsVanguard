@@ -6258,6 +6258,14 @@ static Bool drawGirlPanel( UnsignedInt frame )
 	Rect strip = { 0, 0, 0, 0 }, card = { 0, 0, 0, 0 };
 	GXGirlPlace::Box parts[2];
 	Int partCount = 0;
+	// beside the unit box they end left of the faction crest, which hangs over the box's corner (drawCornerLogo)
+	Int overW = r.w;
+	if (right)
+	{
+		const Rect up = screenRect( barChild( BW_UPGRADES ) );
+		if (up.w > 0)
+			overW = max( r.w / 2, min( r.w, up.x - S( 7 ) - S( 63 ) / 2 - S( 4 ) - r.x ) );
+	}
 	if (close)
 	{
 		stripHead = txt( "girl.phead", 0, 16, TRUE, sayKey, headText );
@@ -6265,11 +6273,11 @@ static Bool drawGirlPanel( UnsignedInt frame )
 		Int lineW = 0, lineH = th( 13 );
 		if (stripLine != nullptr)
 		{
-			stripLine->setWordWrap( r.w - 2 * bpad );
+			stripLine->setWordWrap( overW - 2 * bpad );
 			stripLine->getSize( &lineW, &lineH );
 			lineH = max( lineH, th( 13 ) );
 		}
-		strip.w = r.w;
+		strip.w = overW;
 		strip.h = th( 16 ) + lineH + S( 3.0f ) + 2 * bpad;
 		strip.x = r.x;
 		strip.y = r.y - S( 4.0f ) - strip.h;
@@ -6281,8 +6289,8 @@ static Bool drawGirlPanel( UnsignedInt frame )
 	}
 	if (report)
 	{
-		girlReportSize( n.from, r.w, &card.w, &card.h );
-		card.x = right ? r.x + r.w - card.w : r.x;
+		girlReportSize( n.from, overW, &card.w, &card.h );
+		card.x = r.x;
 		card.y = (close ? strip.y : r.y) - S( 4.0f ) - card.h;
 		parts[partCount].x = card.x;
 		parts[partCount].y = card.y;

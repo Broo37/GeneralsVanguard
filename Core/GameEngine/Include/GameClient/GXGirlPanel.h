@@ -4,7 +4,8 @@
 // "Both" shows a close-up of her face and her words in a strip over the panel while she talks; "Body" keeps the
 // whole body and lights the new line in the list. Her notes at the top right and the whole girl above the bar are
 // not drawn then: all she says is said here. A click on her gets an answer, a second click repeats what she said
-// last, and she minds being poked. Without the line, or where no corner is free: no panel, everything as before.
+// last, and she minds being poked. Without the line: "Both". "Panel = Off", or where no corner is free: no panel,
+// everything as before.
 // Nothing of the engine is included here: the rules are tested alone (tests/gx/girl_panel_test.cpp).
 
 #pragma once
@@ -25,18 +26,19 @@ inline Panel panelIn( const char *text )
 	{
 		if (const char *value = GXStrikeWarn::valueOf( line, "panel" ))
 		{
+			// the first line of the key counts; a word that is none of the three is the usual, as no line is
+			if (GXStrikeWarn::sameWord( value, "off" ) || GXStrikeWarn::sameWord( value, "no" ) || *value == '0')
+				return PN_OFF;
 			if (GXStrikeWarn::sameWord( value, "body" ) || *value == '1')
 				return PN_BODY;
-			if (GXStrikeWarn::sameWord( value, "both" ) || *value == '2')
-				return PN_BOTH;
-			return PN_OFF;		// the first line of the key counts
+			return PN_BOTH;
 		}
 		while (*line != 0 && *line != '\n')
 			++line;
 		if (*line == '\n')
 			++line;
 	}
-	return PN_OFF;
+	return PN_BOTH;		// her own panel is the usual (the user's pick, 2027-01-02); "Panel = Off" is the girl as before
 }
 
 // ---- what she said: the newest first ---------------------------------------------------------------------------------

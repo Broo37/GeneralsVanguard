@@ -27,13 +27,13 @@ inline bool motionIn( const char *text )
 	for (const char *line = text; line != nullptr && *line != 0; )
 	{
 		if (const char *value = GXStrikeWarn::valueOf( line, "motion" ))
-			return GXStrikeWarn::sameWord( value, "on" ) || GXStrikeWarn::sameWord( value, "yes" ) || *value == '1';
+			return !( GXStrikeWarn::sameWord( value, "off" ) || GXStrikeWarn::sameWord( value, "no" ) || *value == '0' );
 		while (*line != 0 && *line != '\n')
 			++line;
 		if (*line == '\n')
 			++line;
 	}
-	return false;
+	return true;		// she moves unless the file says "Motion = Off" (the user's pick, 2027-01-02)
 }
 
 /// "GXGirl_usa_happy_b.tga": a face's second frame. `out` holds 32 characters.

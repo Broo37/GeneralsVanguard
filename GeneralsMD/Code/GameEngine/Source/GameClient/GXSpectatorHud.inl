@@ -5414,7 +5414,7 @@ static Image *s_girlPic[GXGirl::G_COUNT][GXGirl::F_COUNT];
 static Bool s_girlPicLooked[GXGirl::G_COUNT][GXGirl::F_COUNT];
 static Image *s_girlPicB[GXGirl::G_COUNT][GXGirl::F_COUNT];		///< each face's second frame (GameClient/GXGirlAnim.h)
 static Bool s_girlPicBLooked[GXGirl::G_COUNT][GXGirl::F_COUNT];
-static Bool s_girlMotion = FALSE;		///< GXGirl.ini "Motion", read with her other settings
+static Bool s_girlMotion = TRUE;		///< GXGirl.ini "Motion", read with her other settings
 static UnsignedInt s_girlFrame = 0;
 static Bool s_girlGreeted = FALSE, s_girlWon = FALSE, s_girlLost = FALSE;
 static UnsignedInt s_girlSalt = 0;		///< mixed into the pick of a line, so a match does not open with the same words; the clock's, never the game's dice
@@ -5442,7 +5442,7 @@ static GirlReport s_girlReport;
 
 /// A new match: nothing of the last one counts, and the file is read again.
 // her own panel (GameClient/GXGirlPanel.h)
-static GXGirlPanel::Panel s_girlPanel = GXGirlPanel::PN_OFF;		///< GXGirl.ini "Panel", read with her other settings
+static GXGirlPanel::Panel s_girlPanel = GXGirlPanel::PN_BOTH;		///< GXGirl.ini "Panel", read with her other settings
 static GXGirlPanel::Log s_girlLog;			///< what she said this match, the newest first
 static GXGirlPanel::Poke s_girlPoke;
 static Int s_girlPokeLevel = 0;					///< how she took the last click (GXGirlPanel::POKE_*); 0 = no click yet
@@ -5492,8 +5492,8 @@ static const GXGirl::Settings &girlSettings()
 	s_girlSet = GXGirl::defaults();
 	s_girlText[0] = 0;
 	s_girlPlace = GXGirlPlace::P_RIGHT;
-	s_girlPanel = GXGirlPanel::PN_OFF;
-	s_girlMotion = FALSE;
+	s_girlPanel = GXGirlPanel::PN_BOTH;
+	s_girlMotion = TRUE;
 	AsciiString path = TheGlobalData->getPath_UserData();
 	path.concat( "GXGirl.ini" );
 	FILE *file = fopen( path.str(), "rb" );

@@ -32,6 +32,10 @@ inline bool shows( int mode, bool mine, bool selectable, float health, float max
 	return mine || mode == EVERYONE;
 }
 
+/// The least size of a bar while the switch is on, for a screen `displayHeight` pixels high: 40 x 6 at 1600.
+inline int leastWidth( int displayHeight ) { return displayHeight >= 800 ? displayHeight / 40 : 20; }
+inline int leastHeight( int displayHeight ) { const int h = displayHeight / 266; return h < 4 ? 4 : h; }
+
 }
 
 extern int gxHealthBarsMode();		// InGameUI.cpp: the setting, read once a match

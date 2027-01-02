@@ -139,7 +139,8 @@ int main()
 		CHECK( smallPartOf( "NeutronFlare" ).shared && smallPartOf( "NeutronDustRingDust" ).part == GXNuke::PART_CLOUD );
 		for( const char *stays : { "", "Nuke", "NukeRadiationInitial", "NukeCannonMuzzleFlash", "SeismicShockwave", "NewNukeMushroomStem", "NukeDustShockwave" } )
 			CHECK( smallPartOf( stays ).part == GXNuke::PART_NONE );
-		for( const float size : { 0.30f, 0.42f, 0.55f, 0.80f } )
+		CHECK( smallPartOf( "RadiationFieldMedium" ).part == GXNuke::PART_HAZE && smallPartOf( "RadiationFieldSmall" ).part == GXNuke::PART_HAZE && GXNuke::smallHazeLeft( 0.0f ) > 0.1f && GXNuke::smallHazeLeft( 14.0f ) > 0.99f );
+		for( const float size : { 0.32f, 0.46f, 0.56f, 0.66f, 0.80f } )
 			for( float s = 0.0f; s < GXNuke::LIFE; s += 0.05f )
 			{
 				TestCloud c;
@@ -206,11 +207,11 @@ int main()
 			CHECK( GXTruck::partOf( own ).part == GXTruck::PART_FIRE && !GXTruck::partOf( own ).shared );
 			CHECK( ZHRFuelAir::partOf( own ) == ZHRFuelAir::PART_NONE && GXNuke::partOf( own ) == GXNuke::PART_NONE && GXNuke::smallPartOf( own ).part == GXNuke::PART_NONE );
 		}
-		for( const char *shared : { "UpgradeCarpetBombWave", "UpgradeCarpetBombExplosionPuff" } )
+		for( const char *shared : { "BombTruckExplosion", "UpgradeCarpetBombWave", "UpgradeCarpetBombExplosionPuff" } )
 			CHECK( GXTruck::partOf( shared ).part == GXTruck::PART_FIRE && GXTruck::partOf( shared ).shared );
 		// the flare, the dust and the flying dirt stay, and so does every toxin truck's own
 		for( const char *stays : { "BombTruckDefaultLenzFlare", "Demo_BombTruckDefaultLenzFlare", "BombTruckHELenzFlare", "BombTruckSeismicDebris", "SeismicShockwave",
-			"seismicDust", "RodFromGodDebrisTwo", "RodFromGodDebrisThree", "B52MissileExplosionDirt", "BombTruckExplosion", "Demo_", "DaisyExplosion", "" } )
+			"seismicDust", "RodFromGodDebrisTwo", "RodFromGodDebrisThree", "B52MissileExplosionDirt", "BombTruckExplosionX", "Demo_", "DaisyExplosion", "" } )
 			CHECK( GXTruck::partOf( stays ).part == GXTruck::PART_NONE );
 		CHECK( GXTruck::OWN_WAIT > 0.1f && GXTruck::SHARED_WAIT > 0.0f && GXTruck::SHARED_WAIT <= GXTruck::OWN_WAIT );
 

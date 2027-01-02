@@ -294,10 +294,11 @@ namespace
 			// The last one before it at that spot. (The missile's hit, two seconds earlier, uses some of the same systems: those stay.)
 			const bool little = part > PART_SMALL;
 			const float reach = little ? SAME_SPOT : 50.0f;
-			const float wait = !little ? 1e9f : (part > PART_SHARED ? GXNuke::SHARED_WAIT : GXNuke::SMALL_WAIT);
+			const bool haze = part == PART_SMALL + (int)GXNuke::PART_HAZE;	// (the radiation makes a new one all the time)
+			const float wait = !little ? 1e9f : haze ? GXNuke::LIFE : (part > PART_SHARED ? GXNuke::SHARED_WAIT : GXNuke::SMALL_WAIT);
 			const Origin* last = nullptr;
 			for (const Origin& o : s_origins)
-				if (o.nuke && o.little == little && (float)born + 1.0f >= o.frame && seconds((float)born - o.frame) < wait
+				if (o.nuke && o.little == little && (float)born + 1.0f >= o.frame && seconds((float)born - o.frame) * (haze ? o.speed : 1.0f) < wait
 					&& distance2(o.x, o.y, pos.x, pos.y) < reach * reach && (last == nullptr || o.frame >= last->frame))
 					last = &o;
 			return last != nullptr ? last->id : 0;
@@ -481,12 +482,12 @@ float W3DRemasterBigBlast_Shows(ParticleSystem* sys)
 		for (const Origin& o : s_origins)
 			if (o.id == own->second.origin)
 				return ZHRFuelAir::gasLeft(o.lit < 0.0f ? -1.0f : seconds(s_now - o.lit));
-	const bool flash = part->second > PART_NUKE && part->second < PART_TRUCK && part->second % 100 == (int)GXNuke::PART_FLASH;
-	if (flash || part->second == PART_NUKE + (int)GXNuke::PART_HAZE)	// (the haze outlives the smoke)
+	const bool nukes = part->second > PART_NUKE && part->second < PART_TRUCK, flash = nukes && part->second % 100 == (int)GXNuke::PART_FLASH;
+	if (flash || (nukes && part->second % 100 == (int)GXNuke::PART_HAZE))	// (the haze outlives the smoke)
 	{
 		for (const Origin& o : s_origins)
 			if (o.id == own->second.origin)
-				return flash ? GXNuke::flashLeft(seconds(s_now - o.frame) * o.speed) : GXNuke::hazeLeft(seconds(s_now - o.frame));
+				return flash ? GXNuke::flashLeft(seconds(s_now - o.frame) * o.speed) : o.little ? GXNuke::smallHazeLeft(seconds(s_now - o.frame) * o.speed) : GXNuke::hazeLeft(seconds(s_now - o.frame));
 		return flash ? 0.0f : 1.0f;
 	}
 	return 0.0f;

@@ -30,19 +30,35 @@ struct TestFrame
 // A mod's list, as its gxlists.txt would have it
 static const char *const MOD_LIST =
 	"[NukeBlasts]\nFX_ChappoNuke = Big 1.0\nFX_MegaChappoNuke = Big 1.3\nMy_Shell = Small 0.66 1.6\n"
+	"FX_Nuke = Small 0.80 1.2\n"		// (a smaller one there, and its systems no part of the missile's)
 	"[NukeParts]\nNewNukeMushroomStem = Cloud\nMegaNewNukeMushroomStem = Cloud\nNukeDustShockwave = Cloud\nMegaNukeBlastWaveMidAir = Cloud\n"
 	"NewNukeFla* = Flash\nMegaNewNukeFla* = Flash\nPostNuclear* = Haze\nMegaPostNuclear* = Haze\n"
+	"NukeMushroomExplosion = None\nNukeMushroomCloudRing = None\nNukeMushroomRing = None\nNukeMushroomStem = None\nNukeRing = None\n"
+	"NukeBlastWave = None\nNukeShockwave = None\nNukeShockwaveInverted = None\nNukeFlare = None\nNukeRadiationInitial = None\n"
 	"[SmallNukeParts]\nMy_Flare = Flash Shared\nNukeBombTruck = Family\nSiegeCannonShockwaveTruck = Family\n"
 	"MushroomExplosion2 = Ending\nMushroomRingSmoke = Ending\nShockwaveInvertedThree = Ending\n"
 	"[FuelBombs]\nFX_FuelAirBombExplosion = Burning\nMy_BigGas = BlastAlone Moab\n";
+
+// The particle systems of the plain game's nuclear missile (FX_Nuke), and what a smaller nuke makes of them
+static const struct { const char *system; GXNuke::Part big, little; } MISSILE[] = {
+	{ "NukeMushroomExplosion", GXNuke::PART_CLOUD, GXNuke::PART_CLOUD }, { "NukeMushroomCloudRing", GXNuke::PART_CLOUD, GXNuke::PART_CLOUD },
+	{ "NukeMushroomRing", GXNuke::PART_CLOUD, GXNuke::PART_CLOUD }, { "NukeMushroomStem", GXNuke::PART_CLOUD, GXNuke::PART_CLOUD },
+	{ "NukeRing", GXNuke::PART_CLOUD, GXNuke::PART_CLOUD }, { "NukeBlastWave", GXNuke::PART_CLOUD, GXNuke::PART_CLOUD },
+	{ "NukeShockwave", GXNuke::PART_CLOUD, GXNuke::PART_CLOUD }, { "NukeShockwaveInverted", GXNuke::PART_CLOUD, GXNuke::PART_CLOUD },
+	{ "NukeFlare", GXNuke::PART_FLASH, GXNuke::PART_FLASH }, { "NukeRadiationInitial", GXNuke::PART_HAZE, GXNuke::PART_NONE } };
 
 static void plainGame()		// without a list: the plain game's names, and only those
 {
 	CHECK( GXPackLists::lists().names() == 0 );
 	using namespace GXNuke;
-	for( const char *fx : { "FX_ChappoNuke", "FX_MegaChappoNuke", "FX_Nuke", "My_Shell" } )
+	for( const char *fx : { "FX_ChappoNuke", "FX_MegaChappoNuke", "FX_NukeGLA", "FX_BaikonurNuke", "WeaponFX_NukeCannon", "My_Shell", "" } )
 		CHECK( sizeOf( fx ) == 0.0f );
-	CHECK( smallOf( "FX_Nuke" ).size == 0.80f && smallOf( "FX_Nuke" ).speed == 1.2f && smallOf( "WeaponFX_NukeCannon" ).size == 0.46f && smallOf( "My_Shell" ).size == 0.0f );
+	CHECK( sizeOf( "FX_Nuke" ) == SIZE && smallOf( "FX_Nuke" ).size == 0.0f && sizeOf( nullptr ) == 0.0f );
+	for( const auto &m : MISSILE )
+		CHECK( GXNuke::partOf( m.system ) == m.big && smallPartOf( m.system ).part == m.little && !smallPartOf( m.system ).shared );
+	for( const char *system : { "", "Nuke", "NukeCannonMushroomStem", "NukeGLARing", "NukeFlareX", "ExplosionNeutron" } )
+		CHECK( GXNuke::partOf( system ) == GXNuke::PART_NONE );
+	CHECK( smallOf( "FX_NukeGLA" ).size == 0.80f && smallOf( "FX_NukeGLA" ).speed == 1.2f && smallOf( "WeaponFX_NukeCannon" ).size == 0.46f && smallOf( "My_Shell" ).size == 0.0f );
 	for( const char *system : { "NewNukeMushroomStem", "MegaNewNukeMushroomStem", "NewNukeFlash", "PostNuclearBlastRadiationCore", "MegaRadiationFieldLarge" } )
 		CHECK( GXNuke::partOf( system ) == GXNuke::PART_NONE );
 	CHECK( GXNuke::partOf( "RadiationFieldLarge" ) == PART_HAZE );
@@ -54,18 +70,26 @@ static void plainGame()		// without a list: the plain game's names, and only tho
 
 static void overrides()		// a list's line for a name the engine knows counts, one that says nothing does not
 {
-	GXPackLists::lists() = GXPackLists::parse( "[NukeBlasts]\nFX_Nuke = Big\nFX_NukeGLA = None\nWeaponFX_NukeCannon = Small 0.5\nFX_BaikonurNuke = Huge 9\n"
-		"[NukeParts]\nNukeMushroomStem = Cloud\nRadiationFieldLarge = None\n[SmallNukeParts]\nNukeGLA* = None\nNukeGLARing = Haze\nNeutronFlare = Cloud\n"
+	GXPackLists::lists() = GXPackLists::parse( "[NukeBlasts]\nFX_Nuke = Big 1.2\nFX_NukeGLA = None\nWeaponFX_NukeCannon = Small 0.5\nFX_BaikonurNuke = Huge 9\n"
+		"[NukeParts]\nNukeMushroomStem = Haze\nNukeRing = None\nNukeFlare = Sparkle\nRadiationFieldLarge = None\n[SmallNukeParts]\nNukeGLA* = None\nNukeGLARing = Haze\nNeutronFlare = Cloud\n"
 		"[FuelBombs]\nFX_DaisyCutterIgnite = Blast\nFX_MOABExplode = None\nFX_MOABIgnite = Sparkle\n" );
 	using namespace GXNuke;
-	CHECK( sizeOf( "FX_Nuke" ) == SIZE && smallOf( "FX_Nuke" ).size == 0.0f && smallOf( "FX_NukeGLA" ).size == 0.0f );
+	CHECK( sizeOf( "FX_Nuke" ) == 1.2f && smallOf( "FX_Nuke" ).size == 0.0f && smallOf( "FX_NukeGLA" ).size == 0.0f );
 	CHECK( smallOf( "WeaponFX_NukeCannon" ).size == 0.5f && smallOf( "WeaponFX_NukeCannon" ).speed == 1.0f && smallOf( "FX_BaikonurNuke" ).size == 0.80f );
-	CHECK( GXNuke::partOf( "NukeMushroomStem" ) == PART_CLOUD && GXNuke::partOf( "RadiationFieldLarge" ) == GXNuke::PART_NONE );
+	CHECK( GXNuke::partOf( "NukeMushroomStem" ) == PART_HAZE && GXNuke::partOf( "NukeRing" ) == GXNuke::PART_NONE && GXNuke::partOf( "NukeFlare" ) == PART_FLASH && GXNuke::partOf( "RadiationFieldLarge" ) == GXNuke::PART_NONE );
 	CHECK( smallPartOf( "NukeGLAShockwave" ).part == GXNuke::PART_NONE && smallPartOf( "NukeGLARing" ).part == PART_HAZE && smallPartOf( "NukeCannonRing" ).part == PART_CLOUD );
 	CHECK( smallPartOf( "NeutronFlare" ).part == PART_CLOUD && !smallPartOf( "NeutronFlare" ).shared );
 	using ZHRFuelAir::signOf;
 	CHECK( signOf( "FX_DaisyCutterIgnite" ).step == ZHRFuelAir::STEP_BLAST && signOf( "FX_MOABExplode" ).step == ZHRFuelAir::STEP_NONE && !signOf( "FX_MOABExplode" ).moab );
 	CHECK( signOf( "FX_MOABIgnite" ).step == ZHRFuelAir::STEP_IGNITE && signOf( "FX_MOABIgnite" ).moab );
+	// the missile itself: another size, a smaller one, none, and lines that say nothing
+	const struct { const char *line; float big, little, speed; } MISSILES[] = { { "Big", SIZE, 0.0f, 1.0f }, { "Small 0.80 1.2", 0.0f, 0.80f, 1.2f },
+		{ "Small 0.5", 0.0f, 0.5f, 1.0f }, { "None", 0.0f, 0.0f, 1.0f }, { "Huge 9", SIZE, 0.0f, 1.0f }, { "Small", SIZE, 0.0f, 1.0f } };
+	for( const auto &m : MISSILES )
+	{
+		GXPackLists::lists() = GXPackLists::parse( std::string( "[NukeBlasts]\nFX_Nuke = " ) + m.line );
+		CHECK( sizeOf( "FX_Nuke" ) == m.big && smallOf( "FX_Nuke" ).size == m.little && smallOf( "FX_Nuke" ).speed == m.speed );
+	}
 }
 
 int main()
@@ -140,6 +164,9 @@ int main()
 		for( const char *other : { "", "FX_NukeInitial", "FX_Nuke", "WeaponFX_NukeCannon", "WeaponFX_MOAB_Blast" } )
 			CHECK( sizeOf( other ) == 0.0f );
 		CHECK( sizeOf( nullptr ) == 0.0f );
+		CHECK( GXNuke::smallOf( "FX_Nuke" ).size == 0.80f && GXNuke::smallOf( "FX_Nuke" ).speed == 1.2f );
+		for( const auto &m : MISSILE )
+			CHECK( partOf( m.system ) == GXNuke::PART_NONE && GXNuke::smallPartOf( m.system ).part == m.little );
 		CHECK( partOf( "NewNukeMushroomStem" ) == GXNuke::PART_CLOUD && partOf( "MegaNewNukeMushroomStem" ) == GXNuke::PART_CLOUD && partOf( "NukeDustShockwave" ) == GXNuke::PART_CLOUD && partOf( "MegaNukeBlastWaveMidAir" ) == GXNuke::PART_CLOUD );
 		for( const char *stays : { "", "Mega", "NukeRadiationInitial", "ChinaNukeInitialHeatRing", "NukeMushroomStem", "DaisyExplosion" } )
 			CHECK( partOf( stays ) == GXNuke::PART_NONE );

@@ -36,18 +36,6 @@ namespace GXNuke
 	const float LIFE = 18.0f;	///< seconds until the last glow in the ground has gone (the smoke: 17)
 	const float SIZE = 1.0f;	///< of a big one the list gives no size (one much bigger climbs out of the picture)
 
-	/// The effect list that raises the mushroom, two seconds after the missile hits: its size, 0 = not one. Only a pack's list names any:
-	/// the plain game's missile plays FX_Nuke, a smaller one's
-	inline float sizeOf(const char* fx)
-	{
-		const GXPackLists::Entry* e = GXPackLists::lists().find(GXPackLists::NUKE_BLASTS, fx);
-		if (e == nullptr || !e->has("Big"))
-			return 0.0f;
-		float size = SIZE;
-		e->numbers(&size, 1);
-		return size;
-	}
-
 	/// The smaller ones (SmallNukes): the same mushroom, smaller and quicker. By what sets them off: how far each really reaches.
 	struct Small { float size, speed; };	///< size 0 = not one; speed: how much faster than the missile's it lives
 	inline Small smallOf(const char* fx)
@@ -59,7 +47,6 @@ namespace GXNuke
 			{ "FX_ChinaPowerPlantDeath", { 0.46f, 2.0f } },
 			{ "FX_ChinaVehicleNukeCannonDeathExplosion", { 0.46f, 2.0f } },
 			{ "FX_NukeGLA", { 0.80f, 1.2f } },								// a missile silo dies
-			{ "FX_Nuke", { 0.80f, 1.2f } },
 			{ "FX_BaikonurNuke", { 0.80f, 1.2f } },
 			{ "WeaponFX_CINEConvoyNuke", { 0.80f, 1.2f } } };
 		if (const GXPackLists::Entry* e = GXPackLists::lists().find(GXPackLists::NUKE_BLASTS, fx))
@@ -76,6 +63,22 @@ namespace GXNuke
 				if (strcmp(fx, l.fx) == 0)
 					return l.is;
 		return { 0.0f, 1.0f };
+	}
+
+	/// The effect list that raises the big mushroom, two seconds after the missile hits: its size, 0 = not one. The plain game's missile
+	/// plays FX_Nuke; a pack's list may name others, and make this one a smaller one or none
+	inline float sizeOf(const char* fx)
+	{
+		const GXPackLists::Entry* e = GXPackLists::lists().find(GXPackLists::NUKE_BLASTS, fx);
+		if (e != nullptr && e->has("Big"))
+		{
+			float size = SIZE;
+			e->numbers(&size, 1);
+			return size;
+		}
+		if (fx == nullptr || strcmp(fx, "FX_Nuke") != 0 || (e != nullptr && e->has("None")) || smallOf(fx).size > 0.0f)
+			return 0.0f;
+		return SIZE;
 	}
 
 	/// The particle systems it takes the place of, and the orange haze of the radiation that comes half way through: it marks a deadly place,
@@ -99,8 +102,15 @@ namespace GXNuke
 		SmallPart listed = { PART_NONE, false };
 		if (listedPart(GXPackLists::NUKE_PARTS, system, listed))
 			return listed.part;
-		// (the glow on the ground adds up to one yellow patch: it waits with the haze)
-		return strcmp(system, "RadiationFieldLarge") == 0 ? PART_HAZE : PART_NONE;
+		static const struct { const char* system; Part part; } LIST[] = {	// what the plain game's FX_Nuke starts
+			{ "NukeMushroomExplosion", PART_CLOUD }, { "NukeMushroomCloudRing", PART_CLOUD }, { "NukeMushroomRing", PART_CLOUD },
+			{ "NukeMushroomStem", PART_CLOUD }, { "NukeRing", PART_CLOUD }, { "NukeBlastWave", PART_CLOUD }, { "NukeShockwave", PART_CLOUD },
+			{ "NukeShockwaveInverted", PART_CLOUD }, { "NukeFlare", PART_FLASH }, { "NukeRadiationInitial", PART_HAZE },
+			{ "RadiationFieldLarge", PART_HAZE } };	// (the glow on the ground adds up to one yellow patch: it waits with the haze)
+		for (const auto& l : LIST)
+			if (strcmp(system, l.system) == 0)
+				return l.part;
+		return PART_NONE;
 	}
 
 	/// The same for the smaller ones.

@@ -66,6 +66,20 @@ static Bool groupUnitHit( const Object *obj, const Player *me, UnsignedInt frame
 	return attacker == nullptr || attacker->getTeam() == nullptr || me->getRelationship( attacker->getTeam() ) == ENEMIES;
 }
 
+/// Did that unit fire at something lately? Not a shot that only hides or heals: some of Chaos's trucks hide themselves with a "weapon" that
+/// fires several times a second (CameleonCamoflaugeWeapon, damage type STATUS), and medics heal with one.
+static Bool groupUnitFired( const Object *obj, UnsignedInt frame, UnsignedInt span )
+{
+	for (Int slot = 0; slot < WEAPONSLOT_COUNT; ++slot)
+	{
+		const Weapon *weapon = obj->getWeaponInWeaponSlot( (WeaponSlotType)slot );
+		if (weapon != nullptr && GXGroupStrip::recent( frame, weapon->getLastShotFrame(), span )
+				&& weapon->getDamageType() != DAMAGE_STATUS && weapon->getDamageType() != DAMAGE_HEALING)
+			return TRUE;
+	}
+	return FALSE;
+}
+
 /// Counts one group. Called a few times a second; no object is remembered.
 static void groupGather( Player *me, Int group, UnsignedInt frame )
 {
@@ -99,7 +113,7 @@ static void groupGather( Player *me, Int group, UnsignedInt frame )
 				++are;
 		}
 		hit = hit || groupUnitHit( obj, me, frame, span );
-		fired = fired || GXGroupStrip::recent( frame, obj->getLastShotFiredFrame(), span );
+		fired = fired || groupUnitFired( obj, frame, span );
 		if (const BodyModuleInterface *body = obj->getBodyModule())
 		{
 			// an angry mob is one unit; its health is its people's, not that of the thing that leads them
@@ -234,8 +248,8 @@ static void drawGroupRow( Int group, const Rect &r, Int px )
 		fill( r, GameMakeColor( 6, 10, 18, 110 ) );		// all of it rides: there is nobody to select
 
 	box( r, sole || over ? white() : row.fight == GXGroupStrip::HIT ? red() : row.mark == GXGroupStrip::AMONG ? accent() : steelDim() );
-	if (sole)
-		box( Rect{ r.x - 1, r.y - 1, r.w + 2, r.h + 2 }, white() );
+	if (sole || row.mark == GXGroupStrip::AMONG)
+		box( Rect{ r.x - 1, r.y - 1, r.w + 2, r.h + 2 }, sole ? white() : accent() );
 	if (over && TheMouse != nullptr)
 		TheMouse->setCursorTooltip( UnicodeString::TheEmptyString );		// the battlefield behind it says nothing
 }

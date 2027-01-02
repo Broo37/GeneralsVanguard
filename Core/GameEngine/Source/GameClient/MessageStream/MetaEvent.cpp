@@ -121,6 +121,10 @@ static GXChord s_gxStrikeKey = { MK_K, NONE };
 /// Rebuild what I lost (GXRebuildLost.h). Ctrl+R: retail's CommandMap binds nothing to R. A chord another record holds wins
 /// (generateMetaMap).
 static GXChord s_gxRebuildKey = { MK_R, CTRL };
+/// Quick save and quick load (GXQuickSave.h). Ctrl+S and Ctrl+L: retail's CommandMap binds S and L only without a modifier.
+/// A chord another record holds wins (generateMetaMap).
+static GXChord s_gxQuickSave = { MK_S, CTRL };
+static GXChord s_gxQuickLoad = { MK_L, CTRL };
 /// The idle-worker record's key as generateMetaMap left it (the GENERAL override, a CommandMap binding or the
 /// default). The meta map fires it; onKeyEvent only guards its key-up.
 static GXChord s_gxIdleWorker = { MK_I, SHIFT_CTRL };
@@ -202,6 +206,10 @@ static Bool gxLoadGeneralKeys(GXChord *idle)
 	s_gxStrikeKey.mods = NONE;
 	s_gxRebuildKey.key = MK_R;
 	s_gxRebuildKey.mods = CTRL;
+	s_gxQuickSave.key = MK_S;
+	s_gxQuickSave.mods = CTRL;
+	s_gxQuickLoad.key = MK_L;
+	s_gxQuickLoad.mods = CTRL;
 	UserPreferences prefs;
 	if (!prefs.load("CommandButtonHotKeys.ini"))
 		return FALSE;
@@ -220,6 +228,8 @@ static Bool gxLoadGeneralKeys(GXChord *idle)
 		{ "GXUnitEyesKey", &s_gxEyesKey, nullptr, FALSE },
 		{ "GXStrikePlanKey", &s_gxStrikeKey, nullptr, TRUE },
 		{ "GXRebuildKey", &s_gxRebuildKey, nullptr, FALSE },
+		{ "GXQuickSaveKey", &s_gxQuickSave, nullptr, FALSE },
+		{ "GXQuickLoadKey", &s_gxQuickLoad, nullptr, FALSE },
 #endif
 #if GX_REMASTERED_UI	// the launcher offers the row only to an engine whose binary names it
 		{ "GXRemasteredKey", &s_gxRemastered, nullptr, FALSE },
@@ -761,6 +771,7 @@ static const char *gxArmGuardClose()
 #include "GameClient/GXIdleJets.h"
 #include "GameClient/GXLoadUpKey.h"
 #include "GameClient/GXPhotoMode.h"
+#include "GameClient/GXQuickSave.h"
 #include "GameClient/GXRebuildLost.h"
 #include "GameClient/GXStrikeKey.h"
 
@@ -782,8 +793,35 @@ const char *gxRebuildKeyText()
 	return s_text;
 }
 
-static Int gxModsOf(Int state)
+/// "Ctrl+S" for a chord, for the line that names the key; empty = no key.
+static const char *gxChordText(const GXChord &chord, char *text, size_t size)
 {
+	text[0] = '\0';
+	if (chord.key == MK_NONE)
+		return text;
+	const char *name = "";
+	for (const LookupListRec *r = KeyNames; r->name; ++r)
+		if (r->value == chord.key)
+			name = r->name;
+	if (strncmp(name, "KEY_", 4) == 0)
+		name += 4;
+	snprintf(text, size, "%s%s%s%s", (chord.mods & CTRL) ? "Ctrl+" : "", (chord.mods & SHIFT) ? "Shift+" : "", (chord.mods & ALT) ? "Alt+" : "", name);
+	return text;
+}
+
+const char *gxQuickSaveKeyText()
+{
+	static char s_text[48];
+	return gxChordText(s_gxQuickSave, s_text, sizeof(s_text));
+}
+
+const char *gxQuickLoadKeyText()
+{
+	static char s_text[48];
+	return gxChordText(s_gxQuickLoad, s_text, sizeof(s_text));
+}
+
+static Int gxModsOf(Int state){
 	Int mods = 0;
 	if (state & KEY_STATE_CONTROL)
 		mods |= CTRL;
@@ -821,6 +859,9 @@ static const char *gxEyesToggle() { return "Zero Hour only"; }
 static const char *gxStrikeGo() { return "Zero Hour only"; }
 static Bool gxStrikeKeyWorks() { return FALSE; }
 static const char *gxRebuildKey() { return "Zero Hour only"; }
+static const char *gxQuickSaveKey() { return "Zero Hour only"; }
+static const char *gxQuickLoadKey() { return "Zero Hour only"; }
+static Bool gxQuickSaveOn() { return FALSE; }
 #endif
 
 // Otherwise the chord held now is asked of the same records and usability onKeyEvent fires from.
@@ -841,7 +882,9 @@ Bool GXMetaOwnsChord(Int key, Int modState)
 			|| (s_gxIdleJet.key != MK_NONE && key == s_gxIdleJet.key && modState == s_gxIdleJet.mods)
 			|| (s_gxEyesKey.key != MK_NONE && key == s_gxEyesKey.key && modState == s_gxEyesKey.mods)
 			|| (s_gxStrikeKey.key != MK_NONE && key == s_gxStrikeKey.key && modState == s_gxStrikeKey.mods && gxStrikeKeyWorks())
-			|| (s_gxRebuildKey.key != MK_NONE && key == s_gxRebuildKey.key && modState == s_gxRebuildKey.mods)))
+			|| (s_gxRebuildKey.key != MK_NONE && key == s_gxRebuildKey.key && modState == s_gxRebuildKey.mods)
+			|| (s_gxQuickSave.key != MK_NONE && key == s_gxQuickSave.key && modState == s_gxQuickSave.mods && gxQuickSaveOn())
+			|| (s_gxQuickLoad.key != MK_NONE && key == s_gxQuickLoad.key && modState == s_gxQuickLoad.mods && gxQuickSaveOn())))
 		return TRUE;
 	for (const MetaMapRec *map = TheMetaMap->getFirstMetaMapRec(); map; map = map->m_next)
 		if (map->m_key == key && map->m_modState == modState && isMessageUsable(map->m_usableIn))
@@ -1071,6 +1114,10 @@ void MetaEventTranslator::onKeyEvent(const GameMessage *msg, GameMessageDisposit
 			&& usable && isDown && gxStrikeKeyWorks();
 		const Bool rebuild = s_gxRebuildKey.key != MK_NONE && key == s_gxRebuildKey.key && newModState == s_gxRebuildKey.mods
 			&& usable && isDown;
+		const Bool quickSave = s_gxQuickSave.key != MK_NONE && key == s_gxQuickSave.key && newModState == s_gxQuickSave.mods
+			&& usable && isDown && gxQuickSaveOn();
+		const Bool quickLoad = s_gxQuickLoad.key != MK_NONE && key == s_gxQuickLoad.key && newModState == s_gxQuickLoad.mods
+			&& usable && isDown && gxQuickSaveOn();
 		const Bool isUp = (systemKeyState & KEY_STATE_UP) != 0;
 		const Bool isPress = (systemKeyState & KEY_STATE_DOWN) && !(systemKeyState & KEY_STATE_AUTOREPEAT);
 		const Int slot = ((UnsignedInt)key < 256u) ? (Int)key : -1;
@@ -1078,13 +1125,13 @@ void MetaEventTranslator::onKeyEvent(const GameMessage *msg, GameMessageDisposit
 		// A fresh press decides again, so a key-up lost to a focus change cannot linger.
 		if (isPress && slot >= 0)
 		{
-			if (fire || idle || remastered || cameraReset || guardClose || loadUp || photo || idleJet || eyes || strike || rebuild)
+			if (fire || idle || remastered || cameraReset || guardClose || loadUp || photo || idleJet || eyes || strike || rebuild || quickSave || quickLoad)
 				m_gxChordHeld[slot >> 3] |= bit;
 			else
 				m_gxChordHeld[slot >> 3] &= (UnsignedByte)~bit;
 		}
 		const Bool held = slot >= 0 && (m_gxChordHeld[slot >> 3] & bit) != 0;
-		if (fire || remastered || cameraReset || guardClose || loadUp || photo || idleJet || eyes || strike || rebuild || (isUp && held))
+		if (fire || remastered || cameraReset || guardClose || loadUp || photo || idleJet || eyes || strike || rebuild || quickSave || quickLoad || (isUp && held))
 		{
 			if (fire && isPress)
 			{
@@ -1103,7 +1150,8 @@ void MetaEventTranslator::onKeyEvent(const GameMessage *msg, GameMessageDisposit
 			const char *guardDid = (guardClose && isPress) ? gxArmGuardClose() : (loadUp && isPress) ? gxLoadUp()
 				: (photo && isPress) ? gxPhotoToggle() : (idleJet && isPress) ? gxNextIdleJet()
 				: (eyes && isPress) ? gxEyesToggle() : (strike && isPress) ? gxStrikeGo()
-				: (rebuild && isPress) ? gxRebuildKey() : nullptr;
+				: (rebuild && isPress) ? gxRebuildKey() : (quickSave && isPress) ? gxQuickSaveKey()
+				: (quickLoad && isPress) ? gxQuickLoadKey() : nullptr;
 			if (GXKeyTraceEnabled())
 			{
 				fprintf(stderr, "[GXKEY] select-chord: key=0x%02x state=0x%x mods=%d -> %s\n", systemKey, systemKeyState, newModState,
@@ -1400,6 +1448,8 @@ static void gxWriteKeyList(const MetaMapRec *first)
 		{ "GXUnitEyesKey", s_gxEyesKey.key, s_gxEyesKey.mods, "A unit's eyes", "See the battle from the selected unit while it goes on. Left click: the next one you selected. Esc goes back." },
 		{ "GXStrikePlanKey", s_gxStrikeKey.key, s_gxStrikeKey.mods, "Strike plan", "With jets selected, point at a group of enemies: the jets share them, each gets the missiles that destroy it, then they fly home." },
 		{ "GXRebuildKey", s_gxRebuildKey.key, s_gxRebuildKey.mods, "Rebuild what I lost", "Free builders put every destroyed building back on its spot. Again: stop. Right click a price: forget that one." },
+		{ "GXQuickSaveKey", s_gxQuickSave.key, s_gxQuickSave.mods, "Quick save", "Saves the match at once, without the menu. One slot of its own: your numbered saves stay." },
+		{ "GXQuickLoadKey", s_gxQuickLoad.key, s_gxQuickLoad.mods, "Quick load", "Goes back to the quick save. Press it twice: the first press only asks." },
 #endif
 		{ "GXRemasteredKey", s_gxRemastered.mods != NONE ? s_gxRemastered.key : MK_NONE, s_gxRemastered.mods, "Remastered graphics on or off", "" },
 #if RTS_ZEROHOUR
@@ -1956,6 +2006,50 @@ void MetaMap::generateMetaMap()
 			fprintf(stderr, "[GXKEYS] GXRebuildKey: that key is already %s's - it keeps it, and the rebuild key is off\n", holder);
 			s_gxRebuildKey.key = MK_NONE;
 			s_gxRebuildKey.mods = NONE;
+		}
+	}
+
+	// GeneralsX: The quick save and quick load keys give way the same way; the load key also to the save key.
+	{
+		const struct { const char *name; GXChord *chord; } quick[] = { { "GXQuickSaveKey", &s_gxQuickSave }, { "GXQuickLoadKey", &s_gxQuickLoad } };
+		for (size_t q = 0; q < ARRAY_SIZE(quick); ++q)
+		{
+			GXChord &mine = *quick[q].chord;
+			if (mine.key == MK_NONE)
+				continue;
+			const struct { const char *name; GXChord chord; } ours[] =
+			{
+				{ "GXSelectInfantryKey", s_gxSelectInfantry },
+				{ "GXSelectAllKey", s_gxSelectAllUnits },
+				{ "GXRemasteredKey", s_gxRemastered },
+				{ "GXIdleWorkerKey", s_gxIdleWorker },
+				{ "GXCameraResetKey", s_gxCameraReset },
+				{ "GXGuardCloseKey", s_gxGuardClose },
+				{ "GXLoadUpKey", s_gxLoadUp },
+				{ "GXPhotoModeKey", s_gxPhotoKey },
+				{ "GXIdleAircraftKey", s_gxIdleJet },
+				{ "GXUnitEyesKey", s_gxEyesKey },
+				{ "GXStrikePlanKey", s_gxStrikeKey },
+				{ "GXRebuildKey", s_gxRebuildKey },
+				{ "GXQuickSaveKey", s_gxQuickSave },
+			};
+			const char *holder = nullptr;
+			for (size_t i = 0; holder == nullptr && i < ARRAY_SIZE(ours) - (q == 0 ? 1 : 0); ++i)
+			{
+				if (ours[i].chord.key == mine.key && ours[i].chord.mods == mine.mods)
+					holder = ours[i].name;
+			}
+			for (const MetaMapRec *r = getFirstMetaMapRec(); holder == nullptr && r != nullptr; r = r->m_next)
+			{
+				if (r->m_key == mine.key && r->m_modState == mine.mods)
+					holder = GameMessage::getCommandTypeAsString(r->m_meta);
+			}
+			if (holder != nullptr)
+			{
+				fprintf(stderr, "[GXKEYS] %s: that key is already %s's - it keeps it, and this key is off\n", quick[q].name, holder);
+				mine.key = MK_NONE;
+				mine.mods = NONE;
+			}
 		}
 	}
 

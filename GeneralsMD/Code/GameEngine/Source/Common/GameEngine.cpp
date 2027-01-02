@@ -121,6 +121,7 @@
 #include "GameClient/Drawable.h"
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/SaveLoadFeedback.h"
+#include "GameClient/GXQuickSave.h"	// GeneralsX: the quick load key's load
 
 #include "GameNetwork/NetworkInterface.h"
 #include "GameNetwork/WOLBrowser/WebBrowser.h"
@@ -1593,6 +1594,7 @@ static void autoLoadLatestSaveOnce()
 void GameEngine::update()
 {
 	autoLoadLatestSaveOnce();
+	gxQuickLoadUpdate();	// GeneralsX: the quick load key's load (GameClient/GXQuickSave.h), between two updates like the line above
 
 	USE_PERF_TIMER(GameEngine_update)
 	{

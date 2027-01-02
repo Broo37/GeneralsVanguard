@@ -26,6 +26,7 @@
 #include "GameClient/GXBuildClock.h"
 #include "GameClient/GXBuildTabs.h"
 #include "GameClient/GXBuildTabsHooks.h"
+#include "GameClient/GXRepeatBuildShow.h"	// repeat production: the build tabs' switch and mark
 #include "GameClient/GXFactionTheme.h"
 #include "GameClient/GXFactoryPicture.h"
 #include "GameClient/GXRankRing.h"
@@ -61,6 +62,7 @@
 #include "GameLogic/GXBuildPages.h"
 #include "GameLogic/GhostObject.h"
 #include "GameLogic/Module/DozerAIUpdate.h"
+#include "Common/GXProRules.h"
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/RankInfo.h"
 #include "GameNetwork/NetworkInterface.h"
@@ -603,6 +605,7 @@ static void tabsNewMatch();				// GXBuildTabs.inl
 static void lostNewMatch();				// GXRebuildLost.inl
 static void lostUpdate();
 static void drawLostTags();
+static void drawOrderMarks();			// GXOrderQueueMarks.inl
 
 static void loadMatchState()
 {
@@ -5321,7 +5324,10 @@ static void underWindows( Bool overlayHidden )
 		sampleStatuses();
 	s_hitCount = 0;
 	if (!overlayHidden)
+	{
 		drawLostTags();
+		drawOrderMarks();
+	}
 	GameWindow *bar = barWindow();
 	if (s_mode == MODE_SPECTATOR)
 		gxControlBarArtOff = FALSE;		// the spectator HUD hides the bar itself
@@ -7332,6 +7338,9 @@ static void drawStrikeWarning()
 #include "GXHudPicks.inl"
 #include "GXBuildTabs.inl"
 #include "GXRebuildLost.inl"
+#include "GXOrderQueueMarks.inl"
+#include "GXNewsFeed.inl"
+#include "GXStanceChip.inl"
 
 static Bool drawPlayerMode()
 {
@@ -7343,6 +7352,8 @@ static Bool drawPlayerMode()
 	drawAttackAlerts();
 	drawGirlCards();
 	drawObjectives();
+	drawNews();
+	drawStance();
 	drawLostLine();
 	fitAttackMark();
 	GameWindow *bar = barWindow();
@@ -8237,6 +8248,10 @@ GameMessageDisposition Translator::translateGameMessage( const GameMessage *msg 
 		GameMessageDisposition mine = KEEP_MESSAGE;		// the objective list, whatever the look: it draws with the bar hidden too
 		if (objMouse( msg, &mine ))
 			return mine;
+		if (newsMouse( msg, &mine ))
+			return mine;
+		if (stanceMouse( msg, &mine ))
+			return mine;
 	}
 	if (msg->getType() == GameMessage::MSG_RAW_MOUSE_RIGHT_DOUBLE_CLICK && spectatorInput())
 		return rightPressInstead( msg );
@@ -8633,6 +8648,42 @@ static void gxSpectatorHudUpdate() { GXSpecHud::trackGeneralPointUpdate(); }
 /// The caster layout is up: its VIEWING chip says how to leave at GAME OVER (InGameUI::update says it otherwise).
 static Bool gxSpectatorHudOn() { return GXSpecHud::s_modeOn; }
 Int gxSpectatorHudTopInset() { return GXSpecHud::s_topInset; }
+
+// GeneralsX @feature The news feed's doors (GameClient/GXNewsFeed.h).
+void gxNewsLine( const wchar_t *text, bool coloured, unsigned colour )
+{
+	if (TheGameLogic == nullptr)
+		return;
+	GXSpecHud::newsLine( text, coloured, colour, GXRenderSplit::get().logicFrame( TheGameLogic->getFrame() ) );
+}
+
+void gxNewsSpot( float x, float y, bool underAttack )
+{
+	if (TheGameLogic == nullptr)
+		return;
+	GXRenderSplit &split = GXRenderSplit::get();
+	const UnsignedInt frame = TheGameLogic->getFrame();
+	if (split.simSide())
+	{
+		// from inside the logic tick: with the lines of that tick, in their order
+		split.defer( GXRenderSplit::Message, frame, [x, y, underAttack, frame]() { GXSpecHud::newsSpot( x, y, underAttack, frame ); } );
+		return;
+	}
+	GXSpecHud::newsSpot( x, y, underAttack, split.logicFrame( frame ) );
+}
+
+bool gxNewsOwnsLines()
+{
+	return GXSpecHud::s_newsOn == 1 && (UnsignedInt)timeGetTime() - GXSpecHud::s_newsDrawnMs < 300;
+}
+
+void gxNewsReset()
+{
+	GXSpecHud::s_newsOn = -1;
+	GXSpecHud::s_newsOpen = FALSE;
+	GXNewsFeed::reset( GXSpecHud::s_news );
+}
+static void gxStanceChipReset() { GXSpecHud::s_stanceOn = -1; }		// GeneralsX: unit stances, the switch is read once a match
 /// The span [x0,x1) x [y0, inset) the inset protects, FALSE when there is no inset this frame. The bar's HOME rect (and the toast), never
 /// the dragged position: the message list must not move when the strip does.
 Bool gxSpectatorHudInsetSpan( Int *x0, Int *x1, Int *y0 )

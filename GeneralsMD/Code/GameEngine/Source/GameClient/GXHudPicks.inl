@@ -24,6 +24,7 @@ struct QueueCell
 	Int left;									///< frames until the first of the run is ready
 	Real done;
 	Bool still;
+	Bool waits;								///< a site placed with Shift: its builder gets to it
 	Rect r;										///< where it was drawn; w 0 = behind the row
 };
 
@@ -112,7 +113,7 @@ static void queueLook( Object *obj, void *userData )
 	c.newest = PRODUCTIONID_INVALID;
 	c.left = 0;
 	c.done = 0.0f;
-	c.still = FALSE;
+	c.still = c.waits = FALSE;
 	c.r = Rect{ 0, 0, 0, 0 };
 	if (obj->getStatusBits().test( OBJECT_STATUS_UNDER_CONSTRUCTION ))
 	{
@@ -120,6 +121,7 @@ static void queueLook( Object *obj, void *userData )
 			return;
 		c.thing = obj->getTemplate();
 		c.left = GXBuildFramesLeft( obj, &c.still );
+		c.waits = c.still && gxSiteWaits( obj );
 		c.done = GXBuildClock::done( obj->getConstructionPercent() );
 		out.push_back( c );
 		return;
@@ -226,7 +228,7 @@ static void drawQueueStrip()
 		const Bool over = mouseIn( r );
 		if (over)
 			hot = &c;
-		box( r, over ? white() : c.still ? red() : c.kind == QUEUE_SITE ? green() : c.kind == QUEUE_UPGRADE ? amber() : accent() );
+		box( r, over ? white() : c.waits ? steel() : c.still ? red() : c.kind == QUEUE_SITE ? green() : c.kind == QUEUE_UPGRADE ? amber() : accent() );
 
 		const Int seconds = GXFactoryPicture::secondsLeft( (UnsignedInt)max( 0, c.left ), LOGICFRAMES_PER_SECOND );
 		DisplayString *time = txt( "qs.time", (Int)i, 12, TRUE, seconds, [seconds]() {
@@ -237,7 +239,7 @@ static void drawQueueStrip()
 			return u;
 		} );
 		fill( r.x + 1, r.y + r.h - th( 12 ) - 1, tw( time ) + S( 6 ), th( 12 ), GameMakeColor( 0, 0, 0, 190 ) );
-		put( time, r.x + 1 + S( 3 ), r.y + r.h - th( 12 ) - 1, c.still ? red() : white() );
+		put( time, r.x + 1 + S( 3 ), r.y + r.h - th( 12 ) - 1, c.still && !c.waits ? red() : white() );
 		if (c.run > 1)
 		{
 			const Int run = c.run;
@@ -271,7 +273,8 @@ static void drawQueueStrip()
 		const QueueCell c = *hot;
 		DisplayString *name = txt( "qs.name", 0, 14, TRUE, (long long)(intptr_t)queueWhat( c ), [c]() { return queueName( c ); } );
 		DisplayString *how = c.kind == QUEUE_SITE
-			? (c.still ? fixed( "qs.howstill", 11, FALSE, L"No builder works on it   |   Click: go there" ) : fixed( "qs.howsite", 11, FALSE, L"Click: go there" ))
+			? (c.waits ? fixed( "qs.howwaits", 11, FALSE, L"Its builder comes here later   |   Click: go there" )
+				: c.still ? fixed( "qs.howstill", 11, FALSE, L"No builder works on it   |   Click: go there" ) : fixed( "qs.howsite", 11, FALSE, L"Click: go there" ))
 			: c.still ? fixed( "qs.howoff", 11, FALSE, L"The building is switched off   |   Click: go there   |   Right click: cancel" )
 			: fixed( "qs.how", 11, FALSE, L"Click: go there   |   Right click: cancel the newest" );
 		const Int pad = S( 8 );

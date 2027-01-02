@@ -54,6 +54,9 @@
 #include "GameLogic/Module/ContainModule.h"
 #include "GameLogic/Module/StealthUpdate.h"
 #include "GameClient/SaveLoadFeedback.h"	// notePreventedLoadCrash
+#if RTS_ZEROHOUR
+#include "GameClient/GXNewsFeed.h"	// gxNewsSpot
+#endif
 
 
 // GLOBALS ////////////////////////////////////////////////////////////////////////////////////////
@@ -984,6 +987,12 @@ void Radar::internalCreateEvent( const Coord3D *world, RadarEventType type, Real
 	// sanity
 	if( world == nullptr || color1 == nullptr || color2 == nullptr )
 		return;
+
+#if RTS_ZEROHOUR
+	// GeneralsX @feature the news feed gives the line of this moment its place, so a click on it goes there
+	if( type != RADAR_EVENT_FAKE && type != RADAR_EVENT_BEACON_PULSE )
+		gxNewsSpot( world->x, world->y, type == RADAR_EVENT_UNDER_ATTACK );
+#endif
 
 	// translate the world coord to radar coords
 	ICoord2D radar;

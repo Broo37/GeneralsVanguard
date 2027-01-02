@@ -212,6 +212,10 @@ static void drawNews()
 		y = max( y, s_objTab.y + s_objTab.h + S( 6.0f ) );
 	if (s_objTab.w > 0 && s_objOpen && s_objBody.w > 0)
 		y = max( y, s_objBody.y + s_objBody.h + S( 6.0f ) );
+	// The LOST BUILDINGS line has the same corner: the feed starts under it (the line is drawn after the feed, so this is
+	// its place in the frame before).
+	if (s_lostLine.w > 0 && now - s_lostLineMs < 300)
+		y = max( y, s_lostLine.y + s_lostLine.h + S( 6.0f ) );
 
 	if (s_news.logCount > 0)
 	{

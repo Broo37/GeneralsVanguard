@@ -32,6 +32,7 @@
 #include "Common/CRCDebug.h"
 #include "Common/file.h"
 #include "Common/GXPackCard.h"	// GeneralsX: -pack
+#include "Common/GXPackLists.h"
 #include "Common/LocalFileSystem.h"
 #include "Common/Recorder.h"
 #include "Common/version.h"
@@ -1998,6 +1999,28 @@ void CommandLine::parseCommandLineForPack()
 	fflush(stderr);
 }
 
+// GeneralsX: gxlists.txt of the mod folder, if it has one: the mod's own names for the engine's looks.
+static void gxReadPackLists()
+{
+	if (TheGlobalData->m_modDir.isEmpty())
+		return;
+	AsciiString path = TheGlobalData->m_modDir;
+	path.concat("gxlists.txt");
+	File *file = TheLocalFileSystem->doesFileExist(path.str())
+		? TheLocalFileSystem->openFile(path.str(), File::READ | File::BINARY) : nullptr;
+	if (file == nullptr)
+		return;
+
+	std::string text(GXPackLists::MAX_FILE_BYTES, '\0');
+	const Int got = file->read(&text[0], (Int)text.size());
+	file->close();
+	text.resize(got > 0 ? (size_t)got : 0);
+
+	GXPackLists::lists() = GXPackLists::parse(text);
+	fprintf(stderr, "[GXLISTS] %d names in %d sections from %s\n", GXPackLists::lists().names(), GXPackLists::lists().sections(), path.str());
+	fflush(stderr);
+}
+
 // GeneralsX: The same parser and the same handler as the full parse, so both find the same mod. It works on
 // a copy of the parsed-arguments list: startup arguments stay skipped, and -mod stays unparsed for the full parse.
 bool CommandLine::parseCommandLineForMod()
@@ -2008,6 +2031,7 @@ bool CommandLine::parseCommandLineForMod()
 
 	BoolVector parsedArguments = TheGlobalData->m_commandLineData.m_parsedArguments;
 	parseCommandLine(paramsForMod, ARRAY_SIZE(paramsForMod), parsedArguments);
+	gxReadPackLists();
 
 	return TheGlobalData->m_modDir.isNotEmpty() || TheGlobalData->m_modBIG.isNotEmpty();
 }

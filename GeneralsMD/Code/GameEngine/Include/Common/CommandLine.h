@@ -42,7 +42,7 @@ public:
 
 	// GeneralsX: Reads only -mod, ahead of the full engine-init parse, so the mod can be mounted before
 	// the game rules are read. Marks nothing as parsed: the full parse still sees every argument.
-	// Returns true if a mod that exists was given, here or with -pack.
+	// Returns true if a mod that exists was given, here or with -pack. Reads the mod folder's gxlists.txt (Common/GXPackLists.h) too.
 	static bool parseCommandLineForMod();
 
 	// Returns true if command-line parsing consumed the zero-based argument index.

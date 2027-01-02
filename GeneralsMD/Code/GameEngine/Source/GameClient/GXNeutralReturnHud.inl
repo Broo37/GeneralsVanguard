@@ -59,8 +59,12 @@ static void drawReturnMarks()
 		return;
 	const ThingTemplate *thing = hot.thing;
 	DisplayString *name = txt( "return.name", 0, 13, TRUE, (long long)(intptr_t)thing, [thing]() {
-		const UnicodeString own = thing->getDisplayName();
-		return own.isEmpty() ? UnicodeString( L"Building" ) : own;
+		// "Oil Derrick - Capture to receive additional funds": what comes after the dash is for who can capture it
+		std::wstring own = thing->getDisplayName().str();
+		for (size_t i = 1; i + 2 < own.size(); ++i)
+			if (own[i] == L' ' && own[i + 2] == L' ' && ( own[i + 1] == L'-' || own[i + 1] == 0x2013 || own[i + 1] == 0x2014 ))
+				own.resize( i );
+		return UnicodeString( own.empty() ? L"Building" : own.c_str() );
 	} );
 	DisplayString *price = number( "return.price", 0, 13, TRUE, hot.price, FALSE, TRUE );
 	const Bool dear = ThePlayerList->getLocalPlayer()->getMoney()->countMoney() < (UnsignedInt)hot.price;

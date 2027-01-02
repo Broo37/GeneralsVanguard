@@ -136,7 +136,7 @@ namespace
 		s_bombs.push_back(b);
 		s_origins.push_back({ pos.x, pos.y, s_now, -1.0f, b.id, nuke > 0.0f, speed, little, false, truck > 0.0f });
 		if (s_total <= 12)
-			gxLooksLog("BigBlasts: %u: %s at %.0f,%.0f, frame %.0f", s_total, truck > 0.0f ? "bomb truck" : little ? "small nuke" : nuke > 0.0f ? "nuclear missile" : moab ? "MOAB" : "fuel air bomb", b.x, b.y, s_now);
+			gxLooksLog("BigBlasts: %u: %s at %.0f,%.0f, frame %.0f", s_total, truck > 0.0f ? "fire blast" : little ? "small nuke" : nuke > 0.0f ? "nuclear missile" : moab ? "MOAB" : "fuel air bomb", b.x, b.y, s_now);
 		return &s_bombs.back();
 	}
 
@@ -297,7 +297,7 @@ namespace
 	unsigned int originAt(const Coord3D& pos, int part, UnsignedInt born)	///< 0 = none
 	{
 		if (part >= PART_TRUCK)
-			return truckAt(pos, { GXTruck::PART_FIRE, part >= PART_TRUCK_SHARED && part < PART_TRUCK_RIDES, part >= PART_TRUCK_RIDES }, born);
+			return truckAt(pos, { GXTruck::PART_FIRE, part >= PART_TRUCK_SHARED && part < PART_TRUCK_RIDES, part >= PART_TRUCK_RIDES }, born);	// (a flare waits as a fire does)
 		if (part > PART_NUKE)
 		{
 			// The last one before it at that spot. (The missile's hit, two seconds earlier, uses some of the same systems: those stay.)
@@ -343,7 +343,7 @@ bool W3DRemasterBigBlast_On()
 				| (gxLooksSetting("FireTrucks", 0) > 0 ? TRUCKS : 0);
 		gxLooksLog("BigNukes: %s", (s_mode & NUKES) == 0 ? "off" : "on (a nuclear missile raises a 3D mushroom; Native renderer only)");
 		gxLooksLog("SmallNukes: %s", (s_mode & SMALL) == 0 ? "off" : "on (Nuke Cannon shells and other smaller nukes raise a little 3D mushroom; Native renderer only)");
-		gxLooksLog("FireTrucks: %s", (s_mode & TRUCKS) == 0 ? "off" : "on (a bomb truck goes off as a rolling 3D fire cloud; Native renderer only)");
+		gxLooksLog("FireTrucks: %s", (s_mode & TRUCKS) == 0 ? "off" : "on (a bomb truck, oil derricks and some buildings go up as a rolling 3D fire cloud; Native renderer only)");
 		gxLooksLog("BigBlasts: %s", (s_mode & BOMBS) == 0 ? "off" : "on (fuel air bombs and MOABs are one 3D cloud; Native renderer only)");
 		if (s_mode != 0)
 			FXList::s_gxBigBlastHook = effectShown;
@@ -495,6 +495,13 @@ float W3DRemasterBigBlast_Shows(ParticleSystem* sys)
 		for (const Origin& o : s_origins)
 			if (o.id == own->second.origin)
 				return ZHRFuelAir::gasLeft(o.lit < 0.0f ? -1.0f : seconds(s_now - o.lit));
+	if (part->second >= PART_TRUCK && part->second % 100 == (int)GXTruck::PART_FLARE)
+	{
+		for (const Origin& o : s_origins)
+			if (o.id == own->second.origin)
+				return GXTruck::flareLeft(seconds(s_now - o.frame));
+		return 0.0f;
+	}
 	const bool nukes = part->second > PART_NUKE && part->second < PART_TRUCK, flash = nukes && part->second % 100 == (int)GXNuke::PART_FLASH;
 	if (flash || (nukes && part->second % 100 == (int)GXNuke::PART_HAZE))	// (the haze outlives the smoke)
 	{

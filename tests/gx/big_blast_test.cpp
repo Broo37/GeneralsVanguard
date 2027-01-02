@@ -187,13 +187,15 @@ int main()
 	// ---- bomb trucks (FireTrucks): which lists, which systems, and the fuel air bomb's cloud smaller and quicker
 	{
 		const char *const plain[] = { "WeaponFX_BombTruckDefaultBombDetonation", "Demo_WeaponFX_BombTruckDefaultBombDetonation",
-			"WeaponFX_BombTruckHighExplosiveBombDetonation", "Demo_WeaponFX_BombTruckHighExplosiveBombDetonation" };
+			"WeaponFX_BombTruckHighExplosiveBombDetonation", "Demo_WeaponFX_BombTruckHighExplosiveBombDetonation",
+			"WeaponFX_BombTruckHighExplosiveBioBombDetonation" };	// (the last: Chaos's GLA bomb truck itself)
+		CHECK( GXTruck::blastOf( plain[4] ).size == GXTruck::blastOf( plain[2] ).size && GXTruck::blastOf( plain[4] ).speed == GXTruck::blastOf( plain[2] ).speed );
 		for( const char *fx : plain )
 			CHECK( GXTruck::blastOf( fx ).size > 0.2f && GXTruck::blastOf( fx ).size < 0.8f && GXTruck::blastOf( fx ).speed >= 1.0f );
 		CHECK( GXTruck::blastOf( plain[2] ).size > GXTruck::blastOf( plain[0] ).size && GXTruck::blastOf( plain[1] ).size == GXTruck::blastOf( plain[0] ).size );
-		// the toxin trucks keep their poison cloud, the nuclear one is a small nuke's, the rest is no truck
+		// anthrax is blue on purpose, the nuclear one is a small nuke's, the rest is no truck
 		for( const char *fx : { "WeaponFX_BombTruckBioBombDetonation", "WeaponFX_BombTruckAnthraxBombDetonation", "WeaponFX_BombTruckAnthraxGammaBombDetonation",
-			"WeaponFX_BombTruckHighExplosiveBioBombDetonation", "WeaponFX_BombTruckHighExplosiveAnthraxBombDetonation", "FX_Demo_BombTruckNukeDetonation",
+			"WeaponFX_BombTruckHighExplosiveAnthraxBombDetonation", "FX_Demo_BombTruckNukeDetonation",
 			"FX_BombTruckDisguise", "FX_BombTruckDisguiseReveal", "FX_FuelAirBombExplosion", "WeaponFX_MOAB_Blast", "" } )
 			CHECK( GXTruck::blastOf( fx ).size == 0.0f );
 		CHECK( GXTruck::blastOf( nullptr ).size == 0.0f );
@@ -206,7 +208,10 @@ int main()
 			// what rides on the carriers' particles: the fire balls, their smoke, the burning trails and theirs
 			"BombTruckDefaultExplosion", "Demo_BombTruckDefaultExplosion", "BombTruckHEExplosion", "Demo_BombTruckHEExplosion", "BombTruckDefaultSmoke",
 			"BombTruckHESmoke", "Demo_BombTruckHESmoke", "BombTruckDefaultExplosionTrail", "BombTruckHEExplosionTrail", "Demo_BombTruckHEExplosionTrail",
-			"BombTruckDefaultExplosionTrailSmoke", "BombTruckHEExplosionTrailSmoke", "Demo_BombTruckDefaultExplosionTrailSmoke" } )
+			"BombTruckDefaultExplosionTrailSmoke", "BombTruckHEExplosionTrailSmoke", "Demo_BombTruckDefaultExplosionTrailSmoke",
+			// the GLA truck's own
+			"BombTruckHEBioExplosionArms", "BombTruckHEBioExplosionTrailArms", "BombTruckHEBioShockwave", "BombTruckHEBioExplosion", "BombTruckHEBioExplosionTrail",
+			"BombTruckHEBioExplosionTrailSmoke" } )
 		{
 			CHECK( GXTruck::partOf( own ).part == GXTruck::PART_FIRE && !GXTruck::partOf( own ).shared );
 			CHECK( GXTruck::partOf( own ).rides == ( strstr( own, "Arms" ) == nullptr && strstr( own, "Shockwave" ) == nullptr ) );
@@ -215,7 +220,12 @@ int main()
 		for( const char *shared : { "UpgradeCarpetBombWave", "UpgradeCarpetBombExplosionPuff" } )
 			CHECK( GXTruck::partOf( shared ).part == GXTruck::PART_FIRE && GXTruck::partOf( shared ).shared && !GXTruck::partOf( shared ).rides );
 		// the flare, the dust and the flying dirt stay, and so does every toxin truck's own
-		for( const char *stays : { "BombTruckDefaultLenzFlare", "Demo_BombTruckDefaultLenzFlare", "BombTruckHELenzFlare", "BombTruckSeismicDebris", "SeismicShockwave",
+		for( const char *flare : { "BombTruckDefaultLenzFlare", "Demo_BombTruckDefaultLenzFlare", "BombTruckHELenzFlare", "Demo_BombTruckHELenzFlare", "BombTruckHEBioLenzFlare" } )
+			CHECK( GXTruck::partOf( flare ).part == GXTruck::PART_FLARE && !GXTruck::partOf( flare ).shared && !GXTruck::partOf( flare ).rides );
+		CHECK( GXTruck::flareLeft( 0.0f ) == 1.0f && GXTruck::flareLeft( 0.3f ) == 1.0f && GXTruck::flareLeft( 0.55f ) < 0.9f && GXTruck::flareLeft( 0.8f ) == 0.0f && GXTruck::flareLeft( 5.0f ) == 0.0f );
+		// green smoke says poison, anthrax is blue: both stay
+		for( const char *stays : { "BombTruckHEBioSmoke", "BombTruckHEAnthraxExplosionArms", "BombTruckHEAnthraxExplosion", "BombTruckHEAnthraxSmoke", "BombTruckHEAnthraxLenzFlare",
+			"BombTruckHEAnthraxShockwave", "BombTruckHEAnthraxExplosionTrailArms", "BombTruckHEAnthraxExplosionTrail", "BombTruckSeismicDebris", "SeismicShockwave",
 			"seismicDust", "RodFromGodDebrisTwo", "RodFromGodDebrisThree", "B52MissileExplosionDirt", "BombTruckExplosion", "BombTruckDefault", "BombTruckBioExplosion", "BombTruckAnthraxSmoke", "BombTruckHEExplosionTrailSmokeX", "Demo_", "DaisyExplosion", "" } )
 			CHECK( GXTruck::partOf( stays ).part == GXTruck::PART_NONE );
 		CHECK( GXTruck::OWN_WAIT > 0.1f && GXTruck::SHARED_WAIT > 0.0f && GXTruck::SHARED_WAIT <= GXTruck::OWN_WAIT && GXTruck::RIDE_WAIT > 250.0f / 30.0f );
